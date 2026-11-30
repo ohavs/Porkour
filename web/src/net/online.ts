@@ -49,6 +49,9 @@ export class Online {
   rooms: RoomInfo[] = [];
   /** Round trip to the server (ms). */
   rtt = 0;
+  /** TURN servers + credentials from the server's welcome (Cloudflare, when it's set up): browsers behind strict
+   *  routers still get a direct-ish link instead of the relay. */
+  ice: RTCIceServer[] = [];
   private handlers = new Map<string, Set<Handler>>();
   private rtc = new Map<number, { pc: RTCPeerConnection; dc: RTCDataChannel | null; open: boolean }>();
   /** Game data from a peer (sync layer). */
@@ -116,7 +119,7 @@ export class Online {
           return;
         }
         let m: any; try { m = JSON.parse(ev.data); } catch { return; }
-        if (m.op === 'welcome') { done = true; clearTimeout(timer); this.me = m.you; this.googleOnServer = !!m.googleEnabled; resolve(); }
+        if (m.op === 'welcome') { done = true; clearTimeout(timer); this.me = m.you; this.googleOnServer = !!m.googleEnabled; if (Array.isArray(m.ice)) this.ice = m.ice; resolve(); }
         if (m.op === 'error' && m.code === 'version') { fail('version'); }
         if (m.op === 'error' && m.code === 'access') { this.leaving = true; fail('access'); }   // early access: no valid code
         this.control(m);
@@ -279,7 +282,7 @@ export class Online {
 
   // ---------------------------------------------------------------- WebRTC (peer-to-peer) — players connect to the host
   private newPc(peer: number) {
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers: [...ICE_SERVERS, ...this.ice] });
     const entry = { pc, dc: null as RTCDataChannel | null, open: false };
     this.rtc.set(peer, entry);
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ op: 'signal', to: peer, data: { ice: e.candidate.toJSON() } }); };

@@ -140,6 +140,12 @@ export const IC = {
   tongue: svg(`<path d="M5 8h14" stroke="#ffb3c7" stroke-width="3" stroke-linecap="round"/><path d="M8 8v6a4 4 0 0 0 8 0V8z" fill="#ff6f8f" ${O}/><path d="M12 9v5" stroke="#d94a6a" stroke-width="1.4" stroke-linecap="round"/>`),
   /** A filter tip (a little rolled card). */
   filter: svg(`<rect x="6" y="8" width="12" height="8" rx="4" fill="#e8c48a" ${O}/><path d="M9 9c1 2 1 4 0 6M12 9c1 2 1 4 0 6M15 9c1 2 1 4 0 6" fill="none" stroke="#b58a4a" stroke-width="1.2"/>`),
+  /** No (can't): a red ring with a slash. */
+  no: svg(`<circle cx="12" cy="12" r="8" fill="#fff6e6" stroke="#e0413a" stroke-width="3"/><path d="M6.5 17.5l11-11" stroke="#e0413a" stroke-width="3" stroke-linecap="round"/>`),
+  /** A sled (farm 5: ride it). */
+  sled: svg(`<path d="M3 16h15c2.5 0 3.5-1.5 3.5-3" fill="none" stroke="#3b2412" stroke-width="2.2" stroke-linecap="round"/><path d="M6 16v-3M15 16v-3" stroke="#3b2412" stroke-width="1.8"/><rect x="3" y="9" width="15" height="4" rx="1.5" fill="#e0413a" ${O}/><path d="M4 19c4 1 12 1 17-1" fill="none" stroke="#bfe3ff" stroke-width="1.6" stroke-linecap="round"/>`),
+  /** A drawstring pouch (pockets). */
+  pocket: svg(`<path d="M8 7c-3 3-4.5 6-4 9 .5 3.5 4 5 8 5s7.5-1.5 8-5c.5-3-1-6-4-9z" fill="#b5793f" ${O}/><path d="M7.5 7.2c2.5-1.4 6.5-1.4 9 0" fill="none" stroke="#3b2412" stroke-width="1.6" stroke-linecap="round"/><path d="M9 6.5 7.5 3.5M15 6.5l1.5-3" stroke="#e8c48a" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="14" r="2.4" fill="#ffd166" ${O}/>`),
   coin: svg(`<circle cx="12" cy="12" r="8" fill="#ffd166" ${O}/><circle cx="12" cy="12" r="5" fill="none" stroke="#c99a2a" stroke-width="1.4"/><path d="M12 9v6" stroke="#c99a2a" stroke-width="1.8" stroke-linecap="round"/>`),
   /** Circle the mouse (crank / stir). */
   circle: svg(`<path d="M18.5 8A8 8 0 1 0 20 13" fill="none" stroke="#fff6e6" stroke-width="2.6" stroke-linecap="round"/><path d="M15.5 7.5l3.3.6.4-3.4" fill="none" stroke="#ffd166" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.2" fill="#ffd166" ${O}/>`),

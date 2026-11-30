@@ -493,6 +493,9 @@ const basis = (axis: THREE.Vector3) => {
 export function crank(o: { c: THREE.Vector3; axis: THREE.Vector3; r: number; icon: IconId; max?: number; frame?: Frame;
   ready?(p: Pig): boolean; turn?(d: number, p: Pig): void }) {
   const B = basis(o.axis);
+  // any way turns it (user s29: "the grinder turnable any way"): circle either way, or just wiggle the mouse / stick —
+  // hoof movement the circle doesn't take keeps the crank going the way it last went
+  const last = new THREE.Vector3(NaN, 0, 0); let dir = 1, lastT = -1;
   return HANDS.handle<Handle>({
     icon: o.icon, v: 0, kind: 'crank',
     ready: o.ready ?? (() => true),
@@ -500,8 +503,15 @@ export function crank(o: { c: THREE.Vector3; axis: THREE.Vector3; r: number; ico
     drive(goal, p, dt) {
       const l = toLocal(o.frame, goal, v2).sub(o.c);
       const x = l.dot(B.u), y = l.dot(B.w);
-      if (Math.hypot(x, y) < o.r * 0.25) return;
-      const d = clamp(wrapAngle(Math.atan2(y, x) - this.v), -(o.max ?? 9) * dt, (o.max ?? 9) * dt);
+      const fresh = G.time - lastT > 0.25 || !Number.isFinite(last.x); lastT = G.time;
+      const moved = fresh ? 0 : Math.hypot(x - last.x, y - last.y);
+      last.set(x, y, 0);
+      const cap = (o.max ?? 9) * dt;
+      let d = Math.hypot(x, y) < o.r * 0.25 ? 0 : clamp(wrapAngle(Math.atan2(y, x) - this.v), -cap, cap);
+      if (Math.abs(d) > 1e-3) dir = Math.sign(d);
+      // the knob lags the circle? then the hoof's own movement (a wiggle, a straight push) turns it on the way it went
+      const wiggle = Math.min(cap, Math.max(0, moved - 0.004) / Math.max(0.05, o.r) * 0.8);   // (a body sway isn't a wiggle)
+      if (wiggle > Math.abs(d)) d = dir * wiggle;
       this.v = wrapAngle(this.v + d);
       if (Math.abs(d) > 1e-4) o.turn?.(d, p);
     },

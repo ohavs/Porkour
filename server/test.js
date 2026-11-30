@@ -188,6 +188,29 @@ try {
       c.ws.close();
     } finally { ea.kill(); }
   }
+  // TURN: credentials minted through the (here: fake) Cloudflare API reach the browser in the welcome, port 53 left out;
+  // no TURN env = no ice field
+  {
+    const http = await import('node:http');
+    let calls = 0, auth = '';
+    const api = http.createServer((req, res) => {
+      calls++; auth = req.headers.authorization;
+      res.writeHead(201, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:53?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: 'u1', credential: 'c1' }] }));
+    }).listen(PORT + 3);
+    const ts = await startServer({ EARLY_ACCESS: '0', TURN_KEY_ID: 'kid', TURN_KEY_API_TOKEN: 'tok', TURN_API: `http://localhost:${PORT + 3}` }, PORT + 2);
+    try {
+      for (let i = 0; i < 2; i++) {
+        const c = client(PORT + 2); await c.open; c.send({ op: 'hello', v: 1, name: 'T' + i });
+        const w = await c.next('welcome');
+        assert.equal(w.ice?.[0]?.username, 'u1'); assert.equal(w.ice[0].credential, 'c1');
+        assert.ok(w.ice[0].urls.includes('turns:turn.cloudflare.com:443?transport=tcp')); assert.ok(!w.ice[0].urls.some((u) => u.includes(':53')), 'no port 53');
+        c.ws.close();
+      }
+      assert.equal(calls, 1, 'credentials cached'); assert.equal(auth, 'Bearer tok');
+    } finally { ts.kill(); api.close(); }
+    const c = client(); await c.open; c.send({ op: 'hello', v: 1, name: 'NoTurn' }); assert.equal((await c.next('welcome')).ice, undefined); c.ws.close();
+  }
   console.log('server test: OK');
 } catch (e) {
   console.error('server test FAILED', e); process.exitCode = 1;

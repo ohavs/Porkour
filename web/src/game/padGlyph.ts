@@ -68,5 +68,5 @@ export function pg(g: PadG): string {
 
 /** Keyboard key (as written on the HUD key caps) → the pad button that does the same. */
 export const KEY_PAD: Record<string, PadG> = {
-  Q: 'B', C: 'X', E: 'Y', F: 'R3', R: 'RB', V: 'VIEW', B: 'DL', G: 'DR', Esc: 'MENU', W: 'LS', A: 'LS', S: 'LS', D: 'LS',
+  Q: 'B', C: 'X', E: 'Y', F: 'R3', R: 'RB', V: 'VIEW', B: 'DL', G: 'DR', X: 'DR', Esc: 'MENU', W: 'LS', A: 'LS', S: 'LS', D: 'LS',
 };

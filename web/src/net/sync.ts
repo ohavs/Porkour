@@ -40,7 +40,7 @@ const PRESS = ['jumpP', 'sprintP', 'fartP', 'standP', 'wallowP', 'grabP', 'grabR
 const rb = (e: NetEnt) => (e.body && typeof (e.body as { translation?: unknown }).translation === 'function' ? e.body : undefined);
 export function entities(game: Game): NetEnt[] {
   const extra = [game.farm.orchard, game.farm.bees, game.farm.dairy, game.farm.pumpkins, game.farm.winter, game.farm.chain, game.farm.chain?.visions].filter((x) => !!x);   // farm 2's orchard + beehives, farm 3's dairy (same farm on every browser)
-  return [...game.pigs, game.farmer!, game.farm.cage, game.round, game.traps, ...game.gates.list, ...game.loos, ...(game.phones ? [game.phones] : []), ...(game.hammock ? [game.hammock] : []), ...(game.porch ? [game.porch] : []), ...(game.lunch ? [game.lunch] : []), game.mines, ...(game.gulag ? [game.gulag] : []), ...(game.lounge ? [game.lounge] : []), game.interiors, ...extra, ...game.farm.critters, ...game.farm.props] as unknown as NetEnt[];
+  return [...game.pigs, game.farmer!, game.farm.cage, game.round, game.traps, ...game.gates.list, ...game.loos, ...(game.phones ? [game.phones] : []), ...(game.hammock ? [game.hammock] : []), ...(game.porch ? [game.porch] : []), ...(game.lunch ? [game.lunch] : []), ...(game.shower ? [game.shower] : []), game.mines, ...(game.gulag ? [game.gulag] : []), ...(game.lounge ? [game.lounge] : []), game.interiors, ...extra, ...game.farm.critters, ...game.farm.props] as unknown as NetEnt[];
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -49,7 +49,7 @@ const maskWords = (n: number) => new Array<number>((n + 31) >> 5).fill(0);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), qq = new THREE.Quaternion();
 
 // ====================================================================== host
-interface Remote { inp: PigInput; presses: number; seq: number; pose: RemotePose | null; at: number }
+interface Remote { inp: PigInput; presses: number; presses2: number; seq: number; pose: RemotePose | null; at: number }
 
 export class NetHost {
   private ents: NetEnt[];
@@ -83,7 +83,8 @@ export class NetHost {
       if (performance.now() - r.at > 500) { inp.mx = inp.mz = 0; HELD.forEach((k) => (inp[k] = false)); }
       PRESS.forEach((k, i) => (inp[k] = !!(r.presses & (1 << i))));
       inp.emote = (r.presses >> 12) & 7; inp.passP = !!(r.presses & (1 << 15));   // (the press word's top bits: an emote, the couch's pass)
-      r.presses = 0;
+      inp.pocketP = !!(r.presses2 & 1);
+      r.presses = 0; r.presses2 = 0;
       return inp;
     }
     return null;
@@ -103,7 +104,7 @@ export class NetHost {
     if (type !== T.INPUT) return;
     const seq = r.u32();
     let rm = this.remote.get(from);
-    if (!rm) { rm = { inp: emptyInput(), presses: 0, seq: -1, pose: null, at: 0 }; this.remote.set(from, rm); }
+    if (!rm) { rm = { inp: emptyInput(), presses: 0, presses2: 0, seq: -1, pose: null, at: 0 }; this.remote.set(from, rm); }
     if (seq <= rm.seq) return;
     rm.seq = seq; rm.at = performance.now();
     const inp = rm.inp;
@@ -111,6 +112,7 @@ export class NetHost {
     const held = r.u8r(); HELD.forEach((k, i) => (inp[k] = !!(held & (1 << i))));
     rm.presses |= r.u16();
     inp.ax = r.i8() / AIM; inp.ay = r.i8() / AIM; inp.az = r.i8() / AIM; { const rb = r.u8r(); inp.reach = (rb & 127) / 127; inp.face = (rb & 128) !== 0; }   // (the reach byte's top bit = first person)
+    rm.presses2 |= r.u8r();   // more one-step presses (bit 0 = pockets)
     if (r.left >= 28) {   // their own pig's pose (they move it themselves)
       const pose = rm.pose ?? (rm.pose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, at: 0 });
       pose.x = r.f32(); pose.y = r.f32(); pose.z = r.f32(); pose.vx = r.f32(); pose.vy = r.f32(); pose.vz = r.f32(); pose.yaw = r.f32();
@@ -238,7 +240,7 @@ export class NetClient {
   private keyAskedAt = -1e9;
   renderT = 0;
   delay = 0.1; private jitter = 0.01;
-  private inputSeq = 0; private pending = 0; private lastSend = 0; private lastSig = '';
+  private inputSeq = 0; private pending = 0; private pending2 = 0; private lastSend = 0; private lastSig = '';
   rtt = 0;
   started = false;
   onFirstFrame?: () => void;
@@ -331,19 +333,20 @@ export class NetClient {
     PRESS.forEach((k, i) => { if (inp[k]) this.pending |= 1 << i; });
     if (inp.emote) this.pending = (this.pending & ~(7 << 12)) | ((inp.emote & 7) << 12);
     if (inp.passP) this.pending |= 1 << 15;
+    if (inp.pocketP) this.pending2 |= 1;
     let held = 0; HELD.forEach((k, i) => { if (inp[k]) held |= 1 << i; });
     const mx = Math.round(inp.mx * 127), mz = Math.round(inp.mz * 127);
     const a = (v: number) => (Number.isFinite(v) ? Math.max(-127, Math.min(127, Math.round(v * AIM))) : 0);
     const ax = a(inp.ax), ay = a(inp.ay), az = a(inp.az), rc = Math.round(Math.min(1, Math.max(0, inp.reach ?? 0)) * 127) | (inp.face ? 128 : 0);
     const sig = `${mx},${mz},${held},${inp.yaw.toFixed(2)},${ax},${ay},${az},${rc}`;
     const now = performance.now();
-    if (!this.pending && !pose && sig === this.lastSig && now - this.lastSend < 100) return;
-    if (!this.pending && now - this.lastSend < (pose ? 33 : 30)) return;
+    if (!this.pending && !this.pending2 && !pose && sig === this.lastSig && now - this.lastSend < 100) return;
+    if (!this.pending && !this.pending2 && now - this.lastSend < (pose ? 33 : 30)) return;
     this.lastSend = now; this.lastSig = sig;
     const w = new Writer();
-    w.u8w(T.INPUT).u32(++this.inputSeq).i8(mx).i8(mz).f32(inp.yaw).f32(inp.pitch).u8w(held).u16(this.pending).i8(ax).i8(ay).i8(az).u8w(rc);
+    w.u8w(T.INPUT).u32(++this.inputSeq).i8(mx).i8(mz).f32(inp.yaw).f32(inp.pitch).u8w(held).u16(this.pending).i8(ax).i8(ay).i8(az).u8w(rc).u8w(this.pending2);
     if (pose) for (const x of pose) w.f32(x);
-    this.pending = 0;
+    this.pending = 0; this.pending2 = 0;
     this.on.sendData(this.on.hostId, w.bytes());
     if (now - this.pingT > 2000) { this.pingT = now; const p = new Writer(); p.u8w(T.PING).f64(now); this.on.sendData(this.on.hostId, p.bytes()); }
   }

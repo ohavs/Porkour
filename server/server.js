@@ -7,7 +7,8 @@
 //   binary frames [u8 target peer id (0 = everyone else)] + payload  →  delivered as [u8 sender id] + payload
 //
 // Env: PORT (8080), GOOGLE_CLIENT_ID (enables verified Google accounts), ALLOWED_ORIGINS (comma list, optional),
-//      EARLY_ACCESS=0 (anyone may play online, no tester code needed).
+//      EARLY_ACCESS=0 (anyone may play online, no tester code needed),
+//      TURN_KEY_ID + TURN_KEY_API_TOKEN (Cloudflare Realtime TURN: players behind strict routers still connect directly).
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
@@ -57,6 +58,39 @@ const GRACE = Number(process.env.GRACE_MS || 40000);
 /** A player whose connection can't keep up: relayed game data is dropped past this backlog (it asks for a fresh
  *  snapshot once it catches up) instead of piling up seconds of lag. */
 const BACKLOG = 256 * 1024;
+
+// TURN (optional, user 2026-11-30): two browsers whose routers won't let them talk directly (strict NAT / CGNAT, many
+// mobile networks) meet through a TURN server instead of this relay — faster, and it keeps game data off this free
+// server. Cloudflare Realtime TURN (free tier): TURN_KEY_ID + TURN_KEY_API_TOKEN as Render env vars (secret). This
+// server mints short-lived credentials (24 h, cached 6 h) and hands them to each browser in the welcome. Not set = STUN only.
+const TURN_ID = (process.env.TURN_KEY_ID || '').trim(), TURN_TOKEN = (process.env.TURN_KEY_API_TOKEN || '').trim();
+const TURN_API = (process.env.TURN_API || 'https://rtc.live.cloudflare.com').replace(/\/$/, '');
+const TURN_KEEP = 6 * 3600_000;
+let turn = { at: 0, ice: null, busy: null };
+/** ICE servers with TURN credentials (or null: not configured / the API didn't answer — STUN only then). */
+async function turnServers() {
+  if (!TURN_ID || !TURN_TOKEN) return null;
+  if (turn.ice && Date.now() - turn.at < TURN_KEEP) return turn.ice;
+  if (Date.now() - turn.at < 60_000 && !turn.ice) return null;   // (failed less than a minute ago: don't hammer it)
+  turn.busy ??= (async () => {
+    try {
+      const res = await fetch(`${TURN_API}/v1/turn/keys/${encodeURIComponent(TURN_ID)}/credentials/generate-ice-servers`, {
+        method: 'POST', headers: { authorization: `Bearer ${TURN_TOKEN}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ ttl: 86400 }), signal: AbortSignal.timeout(4000),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const j = await res.json();
+      let ice = j.iceServers; if (!Array.isArray(ice)) ice = ice ? [ice] : [];
+      // (port 53 is blocked in browsers: Cloudflare's docs say to leave those addresses out)
+      ice = ice.map((x) => ({ urls: [].concat(x.urls ?? []).filter((u) => typeof u === 'string' && !/:53(\?|$)/.test(u)), username: x.username, credential: x.credential }))
+        .filter((x) => x.urls.length);
+      turn.ice = ice.length ? ice : null;
+    } catch (e) { console.error('turn', e.message); turn.ice = null; }
+    turn.at = Date.now(); turn.busy = null;
+    return turn.ice;
+  })();
+  return turn.busy;
+}
 
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 /** code → room */
@@ -201,7 +235,8 @@ async function control(ws, m) {
       setTimeout(() => { try { ws.close(4003, 'access'); } catch { /* gone */ } }, 300);
       return;
     }
-    send(ws, { op: 'welcome', you: { uid: ws.user.uid, name: ws.user.name, picture: ws.user.picture, google: ws.user.google, owner: !!ws.user.owner }, authError: ws.user.error, googleEnabled: !!GOOGLE_CLIENT_ID });
+    const ice = await turnServers();
+    send(ws, { op: 'welcome', you: { uid: ws.user.uid, name: ws.user.name, picture: ws.user.picture, google: ws.user.google, owner: !!ws.user.owner }, authError: ws.user.error, googleEnabled: !!GOOGLE_CLIENT_ID, ...(ice ? { ice } : {}) });
     return;
   }
   if (!ws.user || ws.user.pending) return send(ws, { op: 'error', code: 'hello' });
@@ -304,7 +339,7 @@ const server = http.createServer((req, res) => {
   if (req.url?.startsWith('/rooms')) { res.writeHead(200, headers); res.end(JSON.stringify(publicRooms())); return; }
   let players = 0; for (const r of rooms.values()) players += r.peers.size;
   res.writeHead(200, headers);
-  res.end(JSON.stringify({ name: 'porkour-server', version: VERSION, rooms: rooms.size, players, google: !!GOOGLE_CLIENT_ID, access: EARLY_ACCESS, at: process.env.RENDER_SERVICE_NAME || '' }));
+  res.end(JSON.stringify({ name: 'porkour-server', version: VERSION, rooms: rooms.size, players, google: !!GOOGLE_CLIENT_ID, access: EARLY_ACCESS, turn: !!(TURN_ID && TURN_TOKEN), at: process.env.RENDER_SERVICE_NAME || '' }));
 });
 
 const wss = new WebSocketServer({

@@ -14,6 +14,7 @@ import type { Tone } from '../core/ragdoll';
 import { PIVOT, STAND_POS, STAND_ANGLE } from './pigModel';
 import { SNACK, SNACK_IDS, type SnackId } from '../world/snacks';
 import type { Prop } from '../world/props';
+import { POCKETS, pocketable } from '../game/pockets';
 import { Wheelbarrow } from '../world/barrow';
 import { SEATS } from '../world/seats';
 import { HANDS, type Handle } from '../world/hands';
@@ -35,6 +36,8 @@ export interface PigInput {
   emote?: number;
   /** The couch: pass what I hold (a joint…) to the pig next to me — a one-step press. */
   passP?: boolean;
+  /** Pockets: put what I hold in / take the last thing out (X) — a one-step press. */
+  pocketP?: boolean;
 }
 export const emptyInput = (): PigInput => ({
   mx: 0, mz: 0, yaw: 0, pitch: 0, jump: false, sprint: false, fart: false, stand: false, wallow: false, grab: false, attack: false,
@@ -190,43 +193,100 @@ export class Pig implements Holdable {
   private lagX = 0; private lagZ = 0;
   // ---- seats (world/seats.ts: the lounge, furniture in buildings): the seat I sit on (-1 = none); synced
   seat = -1;
+  /** When I sat down (the RMB that sat me on a sled isn't also the RMB that gets me off). */
+  private satAt = -10;
   /** RMB at a free seat: sit down (with whatever I hold), facing where the seat faces. */
   private sitDown(i: number) {
     const s = SEATS.at(i, v1); if (!s) return;
-    this.seat = i; this.danceId = 0;
-    if (!this.standing) this.setStanding(true);
+    this.seat = i; this.danceId = 0; this.satAt = this.now;
+    if (!this.standing && !SEATS.list[i]?.ride) this.setStanding(true);
     this.yaw = SEATS.yaw(i);
     G.audio.play('thud', { pos: s, vol: 0.6, pitch: 0.7 });
     G.events.push({ type: 'sat', who: this });
   }
   /** Sitting: held on the cushion (host and my own prediction); WASD / jump / sprint / C = up again. */
+  /** On a vehicle seat (a sled): the stick steers it (world/sleds.ts). */
+  get riding() { return this.seat >= 0 && !!SEATS.list[this.seat]?.ride; }
+  /** The sled I'm riding (no collisions between us while I'm on it). */
+  private rideProp: Prop | null = null;
   private seatStep(inp: PigInput): boolean {
+    const rp = this.riding ? SEATS.list[this.seat].prop ?? null : null;
+    if (rp !== this.rideProp) {
+      if (this.rideProp) ignorePair(this.body, this.rideProp.body, false);
+      if (rp) ignorePair(this.body, rp.body, true);
+      this.rideProp = rp;
+    }
     if (this.seat < 0) return false;
-    const s = SEATS.at(this.seat, v2);
-    if (!s || this.mode !== 'normal' || this.heldBy || this.out || Math.hypot(inp.mx, inp.mz) > 0.3 || inp.jumpP || inp.sprintP || inp.wallowP || inp.standP) {
+    const s = SEATS.at(this.seat, v2), ride = this.riding;
+    const off = ride ? inp.jumpP || inp.standP || (inp.grabP && this.now - this.satAt > 0.15) || inp.wallowP : Math.hypot(inp.mx, inp.mz) > 0.3 || inp.jumpP || inp.sprintP || inp.wallowP || inp.standP;
+    if (!s || this.mode !== 'normal' || this.heldBy || this.out || off) {
       const i = this.seat; this.seat = -1;
+      if (ride) { if (s) this.vel.y = Math.max(this.vel.y, 4); return false; }   // jump off the sled (it keeps its speed)
       const o = s && this.mode === 'normal' && !this.heldBy ? SEATS.standSpot(i, v1) : null;
       if (o) this.vel.set((o.x - this.pos.x) * 4, 2.5, (o.z - this.pos.z) * 4);   // hop off the cushion
       return false;
     }
-    if (!this.standing) this.setStanding(true);
-    // a soft spring onto the cushion (velocity, not teleports: a body yanked about every step upsets the solver)
-    const ty = s.y + CENTER[this.shape] - 0.12;
-    this.vel.set(clamp((s.x - this.pos.x) * 12, -4, 4), clamp((ty - this.pos.y) * 12, -4, 4), clamp((s.z - this.pos.z) * 12, -4, 4));
+    if (ride) { if (this.standing) this.setStanding(false); }   // a sled: on all fours, belly down
+    else if (!this.standing) this.setStanding(true);
+    // a soft spring onto the cushion (velocity, not teleports: a body yanked about every step upsets the solver), plus
+    // the seat's own speed (a sled carries its rider along)
+    const ty = s.y + CENTER[this.shape] - 0.12, sv = SEATS.list[this.seat].vel?.(v3);
+    const lim = ride ? 8 : 4;
+    this.vel.set(clamp((s.x - this.pos.x) * 12, -lim, lim), clamp((ty - this.pos.y) * 12, -lim, lim), clamp((s.z - this.pos.z) * 12, -lim, lim));
+    if (sv && ride) this.vel.add(sv);
     this.yaw = SEATS.yaw(this.seat); this.grounded = true;
     this.wobble = 0; this.leanX = this.leanZ = 0;
     return true;
   }
-  /** G: hand what I hold to the pig next to me (the joint goes round the couch). Host. */
-  private passHeld() {
+  // ---- pockets (game/pockets.ts): small things kept out of sight; synced as prop indices
+  pockets: Prop[] = [];
+  /** Host: X — what I hold goes in, or (empty hooves) the last thing comes out into them. */
+  private pocketStep() {
     const it = this.held;
-    if (!it || G.net === 'client' || coopOf(it) || it.kind === 'pig') return;
+    if (it) {
+      if (!pocketable(it) || this.pockets.length >= POCKETS) { G.events.push({ type: 'pocketNo', who: this }); return; }
+      this.release(false);
+      it.bank();
+      this.pockets.push(it);
+      G.audio.play('rustle', { pos: this.pos, vol: 0.6, pitch: 1.3 });
+      G.events.push({ type: 'pocketIn', who: this });
+      return;
+    }
+    if (this.handle || !this.pockets.length) return;
+    const pr = this.pockets.pop()!;
+    const f = v1.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    pr.unbank(v2.copy(this.pos).addScaledVector(f, 0.55).setY(this.pos.y + (this.standing ? 0.35 : 0)), this.yaw);
+    this.grab(pr);
+    G.audio.play('rustle', { pos: this.pos, vol: 0.5, pitch: 1.5 });
+    G.events.push({ type: 'pocketOut', who: this });
+  }
+  /** Host: everything in my pockets falls out around me (Bob caught me, the grill, a mine). */
+  spillPockets() {
+    const list = this.pockets.splice(0);
+    list.forEach((pr, i) => {
+      const a = this.yaw + i * 2.1 + 0.6;
+      pr.unbank(v2.copy(this.pos).add(v3.set(Math.sin(a) * 0.7, 0.3, Math.cos(a) * 0.7)), a);
+      pr.body.setLinvel({ x: Math.sin(a) * 2, y: 3, z: Math.cos(a) * 2 }, true);
+    });
+    if (list.length) { G.audio.play('thud', { pos: this.pos, vol: 0.5 }); G.events.push({ type: 'pocketSpill', who: this }); }
+  }
+  /** Host: loot in my pockets (the stash banks it). */
+  takePocketLoot() { const loot = this.pockets.filter((pr) => pr.value > 0); this.pockets = this.pockets.filter((pr) => pr.value <= 0); return loot; }
+  /** Who I'd pass to right now (null = nobody close): the pad's D-pad → pockets instead. */
+  passTarget(): Pig | null {
     let best: Pig | null = null, bd = 2.6;
     for (const o of G.pigs as Pig[]) {
       if (o === this || o.out || o.absent || o.held || o.heldBy || o.mode !== 'normal' || o.gulag) continue;
       const d = o.pos.distanceTo(this.pos) - (o.seat >= 0 ? 0.6 : 0);   // a pig on the couch first
       if (d < bd) { bd = d; best = o; }
     }
+    return best;
+  }
+  /** G: hand what I hold to the pig next to me (the joint goes round the couch). Host. */
+  private passHeld() {
+    const it = this.held;
+    if (!it || G.net === 'client' || coopOf(it) || it.kind === 'pig') return;
+    const best = this.passTarget();
     if (!best) return;
     this.release(false);
     const ip = best.pos; it.body.setTranslation({ x: ip.x, y: ip.y + 0.5, z: ip.z }, true);
@@ -420,6 +480,8 @@ export class Pig implements Holdable {
     const lv = this.body.linvel(); this.vel.set(lv.x, lv.y, lv.z);
     if (!Number.isFinite(lv.x + lv.y + lv.z)) this.vel.set(0, 0, 0);
     this.synced.beforeStep();
+    // caught by Bob / grilled / the gulag / blown up: the pockets spill
+    if (this.pockets.length && G.net !== 'client' && (this.out || this.absent || this.gulag || this.cage || this.heldBy?.kind === 'farmer' || this.now < this.baconUntil)) this.spillPockets();
 
     if (this.out) {
       if (this.now > this.outUntil) this.backFromGrill();
@@ -468,6 +530,7 @@ export class Pig implements Holdable {
     if (inp.fartP) this.tryFart();
     if (inp.sprintP && this.now >= this.sprintReady && this.mode === 'normal') this.startSprint();
     if (inp.oinkP) this.oink();
+    if (inp.pocketP && this.mode === 'normal' && G.net !== 'client') this.pocketStep();
     if (G.lobby && (inp.grabP || inp.attackP) && !this.held) this.yaw = inp.yaw;   // lobby: grab / hit where the pointer is
     this.grabStep(inp);
 
@@ -820,15 +883,18 @@ export class Pig implements Holdable {
     }
     if (this.heldBy) this.heldBy.release(false);
     const f = this.forward.clone();
+    const onSled = this.riding && G.net !== 'client' && !!G.sleds?.boost(this);   // on a sled: the fart pushes the sled
     const butt = v1.copy(this.pos).addScaledVector(f, this.standing ? -0.2 : -0.5).setY(this.pos.y + (this.standing ? -0.3 : 0.05));
     // launch: up + toward where you push (or forward)
     const mvLen = Math.hypot(this.input.mx, this.input.mz);
     const dir = mvLen > 0.1 ? v2.set(this.input.mx / mvLen, 0, this.input.mz / mvLen) : v2.copy(f);
-    this.vel.y = Math.max(this.vel.y, (this.grounded ? PIG.fartUp : PIG.fartUp * 0.85) * (beans ? SNACK.fartUp : 1));
-    this.vel.x += dir.x * PIG.fartFwd * big; this.vel.z += dir.z * PIG.fartFwd * big;
-    this.ownJump = false;
-    if (this.mode === 'ragdoll') this.getUp();
-    this.body.setLinvel(this.vel, true); this.setVel.copy(this.vel);
+    if (!onSled) {
+      this.vel.y = Math.max(this.vel.y, (this.grounded ? PIG.fartUp : PIG.fartUp * 0.85) * (beans ? SNACK.fartUp : 1));
+      this.vel.x += dir.x * PIG.fartFwd * big; this.vel.z += dir.z * PIG.fartFwd * big;
+      this.ownJump = false;
+      if (this.mode === 'ragdoll') this.getUp();
+      this.body.setLinvel(this.vel, true); this.setVel.copy(this.vel);
+    }
     // the cloud
     const vis = big * (G.lobby ? 0.55 : 1);   // the lobby camera is close: a smaller cloud
     G.fx.puff(butt, { count: Math.round(46 * vis), color: 0x9ccf4f, spread: 0.45 * vis, speed: 3.2 * vis, up: -0.8, life: 3.2, size: 1.9 * vis, grow: 2.4, drag: 2.0, alpha: 0.8, dir: v3.copy(f).negate().setY(-0.5) });
@@ -839,7 +905,7 @@ export class Pig implements Holdable {
     G.noise(this.pos, 22);
     // blast pushes everything nearby
     for (const h of G.holdables) {
-      if (h === this || h === this.held) continue;
+      if (h === this || h === this.held || h === this.rideProp) continue;   // (not the sled I'm on: the boost moves it)
       const hp = h.body.translation();
       const d = v3.set(hp.x - butt.x, hp.y - butt.y, hp.z - butt.z);
       const dist = d.length();
@@ -1023,7 +1089,7 @@ export class Pig implements Holdable {
   private grabStep(inp: PigInput) {
     const sitI = inp.grabP && this.mode === 'normal' && this.seat < 0 ? SEATS.seatFor(this) : -1;
     if (sitI >= 0) this.sitDown(sitI);   // RMB at a free seat: sit (keep what I hold)
-    else if (inp.grabP && this.mode === 'normal') {
+    else if (inp.grabP && this.mode === 'normal' && !this.riding) {
       if (this.handle) this.letGo();
       else if (this.held) this.release(false);
       else if (!this.cageLatchNear()) {
@@ -1405,6 +1471,7 @@ export class Pig implements Holdable {
     n.push(this.jailUntil, this.frozenUntil, this.flying ? 1 : 0, ...this.buzzState());
     n.push(this.handle ? this.handle.id : -1, this.mouthAt, this.touchAt, Math.round(this.touchP.x * 100) / 100, Math.round(this.touchP.y * 100) / 100, Math.round(this.touchP.z * 100) / 100);
     n.push(Math.round(this.hp * 10) / 10, this.baconUntil, this.gulag ? 1 : 0, this.danceId, this.danceAt, this.seat);
+    n.push(this.pockets.length, ...this.pockets.map((pr) => (G.props as Prop[]).indexOf(pr)));
   }
   netApply(n: number[]) {
     if (!n.length) return;
@@ -1460,6 +1527,7 @@ export class Pig implements Holdable {
       if (n[j + 10] !== undefined) { this.touchAt = n[j + 10]; this.touchP.set(n[j + 11], n[j + 12], n[j + 13]); }
     }
     if (n[j + 14] !== undefined) { this.hp = n[j + 14]; this.baconUntil = n[j + 15]; this.gulag = n[j + 16] === 1; this.danceId = n[j + 17] ?? 0; this.danceAt = n[j + 18] ?? 0; if (!this.predicting || n[j + 19] < 0) this.seat = n[j + 19] ?? -1; }
+    if (n[j + 20] !== undefined) { const c = n[j + 20]; this.pockets.length = 0; for (let k = 0; k < c; k++) { const pr = (G.props as Prop[])[n[j + 21 + k]]; if (pr) this.pockets.push(pr); } }
   }
   /** Player side: the host's pig is flying (admin). */
   netFly = false;
@@ -1599,7 +1667,7 @@ export class Pig implements Holdable {
       actK: this.eating ? (this.now - this.eatAt) / SNACK.eat : (this.now - this.puffAt) / SNACK.puff,
       cig: this.smoking, strong: this.boosted('spinach'),
       lookAt: this.danceId ? null : this.glance(), red: this.smoking ? 1 : clamp(this.high * 1.6, 0, 1), bacon: this.bacon,
-      dance: this.danceId && this.mode === 'normal' ? this.danceId : 0, danceT: this.now - this.danceAt, sit: this.seat >= 0 && this.mode === 'normal',
+      dance: this.danceId && this.mode === 'normal' ? this.danceId : 0, danceT: this.now - this.danceAt, sit: this.seat >= 0 && this.mode === 'normal' && !this.riding,
       speed: sp, grounded: this.grounded, vy: this.vel.y, standing: this.standing, mode: this.mode,
       sprinting: this.sprinting, muddy: this.muddy, mudLeft: this.mudLeft, holding: !!this.held, charging: this.charge(), dt, t: this.now,
       burnt: clamp((this.burntUntil - this.now) / 5, 0, 1), wobble: this.wobble, punch: this.punchT, beam: !!this.onBeam,

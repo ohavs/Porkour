@@ -1,5 +1,6 @@
 import { PADDEV } from './padGlyph';
 import * as THREE from 'three';
+import { clamp, wrapAngle } from '../core/util';
 import { step, owners, world, raycast, L as L_ } from '../core/physics';
 import type { Input } from '../core/input';
 import type { Audio } from '../core/audio';
@@ -7,7 +8,7 @@ import { Gfx } from '../render/gfx';
 import { Grass } from '../render/grass';
 import { Fx } from '../render/fx';
 import { googly } from '../render/googly';
-import { Round, ROUND } from './round';
+import { Round, ROUND, WHERE_IC } from './round';
 const ROUND_START_HOUR = ROUND.startHour;
 import type { FarmBuild } from '../world/farmKit';
 import { FARM_BUILDERS, farmId } from '../world/farms';
@@ -15,7 +16,7 @@ import { Farmer } from '../farmer/farmer';
 import { Nav } from '../farmer/nav';
 import { Pig, emptyInput, type PigInput } from '../pig/pig';
 import { randomOutfit, defaultOutfit } from '../pig/cosmetics';
-import { Prop } from '../world/props';
+import { Prop, PROPS } from '../world/props';
 import { DayNight } from '../world/daynight';
 import { MOD, type ModId } from './modifiers';
 import { WolfPack } from '../world/wolf';
@@ -33,6 +34,8 @@ import { Gulag } from '../world/gulag';
 import { EmoteWheel } from './emotes';
 import { Lounge } from '../world/lounge';
 import { SEATS } from '../world/seats';
+import { Sleds } from '../world/sleds';
+import { Shower } from '../world/shower';
 import { Interiors } from '../world/interiors';
 import { Fireballs } from '../world/fireball';
 import { Gadgets, type PoolId } from '../world/gadgets';
@@ -52,7 +55,7 @@ import { SETTINGS, setPreset, saveSettings } from './settings';
 import { GRASS_LEVEL, LAMP_LIGHTS, DETAIL_DIST, PRESET_ORDER, presetOf, setTuned } from '../render/quality';
 import { cullDetail } from '../render/batch';
 import { t, type Key } from '../i18n';
-import type { IconId } from './icons';
+import { IC, type IconId } from './icons';
 import { NetHost, NetClient } from '../net/sync';
 import { online, type Peer } from '../net/online';
 import { parseOutfit } from '../pig/cosmetics';
@@ -91,6 +94,8 @@ export class Game {
   porch: Porch | null = null;
   /** Bob's lunch in his farmhouse kitchen (world/lunch.ts). */
   lunch: Lunch | null = null;
+  /** Bob's shower + the bathroom mirror (world/shower.ts), when the farm has the house. */
+  shower: Shower | null = null;
   /** Land mines (a few each round). */
   mines!: Mines;
   /** The pigs' gulag (dead pigs work their way out), when the farm has room for it. */
@@ -164,6 +169,8 @@ export class Game {
   /** Online player: my own pig's prediction clock and presses that haven't had a step yet. */
   private pacc = 0; private pendP: PigInput | null = null;
 
+  /** Rush mode (energy drink + running): extra field of view, eased. */
+  private rushFov = 0;
   constructor(public gfx: Gfx, public audio: Audio, public input: Input) {
     this.cam = new CamRig(gfx.camera);
   }
@@ -228,7 +235,9 @@ export class Game {
       G.lounge = this.lounge;
       // furniture inside every building a pig can walk into
       this.interiors = new Interiors(scene, f.props, this.nav, f.buildings ?? [], f.places.stash, f.house ?? null);
-      G.uses.push({ near: (p: Pig) => p.seat < 0 && SEATS.seatFor(p) >= 0, icon: () => 'couch' });   // RMB at any free seat: sit
+      // farm 5: sleds you ride (their seats after the furniture's: the same order on every machine)
+      if (f.props.some((pr) => pr.def === PROPS.sled)) G.sleds = new Sleds(f.props, (x, z) => G.terrain.height(x, z));
+      G.uses.push({ near: (p: Pig) => p.seat < 0 && SEATS.seatFor(p) >= 0, icon: (p: Pig) => (G.sleds?.list.some((s) => s.seat === SEATS.seatFor(p)) ? 'sled' : 'couch') });   // RMB at any free seat: sit
       // Bob's lunch in his kitchen: his chair = the one nearest the front door (his back to it)
       const h = f.house;
       if (h?.oven && h.table && h.chairs.length) {
@@ -237,6 +246,9 @@ export class Game {
         this.lunch = new Lunch(scene, f.props, h, h.oven, h.table, chair, h.fridge);
       }
       G.lunch = this.lunch;
+      // his shower in the bathroom (+ the water heater out back, his towel, the mirror)
+      if (h) this.shower = new Shower(h, f.props);
+      G.shower = this.shower;
     }
     G.chain = this.farm.chain ?? null;
     if (G.chain) { ADMIN.chill = true; this.gfx.useBuzz(); }   // chain modes: Bob is laid-back by default (admin → Bob can switch it)
@@ -345,6 +357,9 @@ export class Game {
       inp.grabR = released.has('grab'); inp.oinkP = pressed.has('oink');
       inp.attackP = pressed.has('attack'); inp.attackR = released.has('attack');
       inp.passP = pressed.has('pass');
+      inp.pocketP = pressed.has('pocket');
+      // the pad has one button for both: D-pad → passes when a pig is close, else it's the pockets
+      if (inp.passP && PADDEV.on && !this.local.passTarget()) { inp.passP = false; inp.pocketP = true; }
       if (this.pendingEmote) { inp.emote = this.pendingEmote; this.pendingEmote = 0; }
     }
     if (this.mode === 'lobby') {
@@ -485,9 +500,10 @@ export class Game {
       this.farm.dairy?.stepHost();
       this.farm.pumpkins?.stepHost();
       this.farm.winter?.stepHost(FIXED);
+      G.sleds?.step(FIXED);
       if (this.mode === 'play') this.farm.chain?.stepHost(FIXED);
       for (const o of this.loos) o.step(FIXED);
-      if (this.mode === 'play') { this.phones?.stepHost(); this.heavy.stepHost(); this.hammock?.step(FIXED); this.farm.house?.step(); this.porch?.step(); this.lunch?.step(); this.mines.step(); this.gulag?.step(); this.lounge?.step(); this.interiors.step(); }
+      if (this.mode === 'play') { this.phones?.stepHost(); this.heavy.stepHost(); this.hammock?.step(FIXED); this.farm.house?.step(); this.porch?.step(); this.lunch?.step(); this.shower?.step(FIXED); this.mines.step(); this.gulag?.step(); this.lounge?.step(); this.interiors.step(); }
       this.fireballs.step();
       for (const pr of this.farm.props) pr.scrape();
       for (let i = ev0; i < G.events.length; i++) this.round.onEvent(G.events[i].type, G.events[i].text, G.events[i].why);
@@ -495,7 +511,7 @@ export class Game {
     host?.endStep();
     if (G.net !== 'client') HANDS.stepHost(FIXED);
     if (G.net !== 'client' && (++this.nanT & 15) === 0) this.nanWatch();
-    if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; }
+    if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; }
   }
 
   private handleEvents() {
@@ -514,7 +530,7 @@ export class Game {
         case 'caught': if (!me) H.emote(e.who, 'carry'); break;
         case 'cage-open': H.toast(t('e.cageOpen'), 1.4, '', 'lock'); break;
         case 'grilled': H.toast(me ? t('e.grilledMe') : t('e.grilledOther', { who }), 1.8, '', 'flame'); break;
-        case 'knockdown': case 'stagger': case 'bobSlipped': case 'bullBob': case 'cheeseBob': case 'catapultBob': case 'bobDunked': case 'bigSnowballBob':
+        case 'knockdown': case 'stagger': case 'bobSlipped': case 'bullBob': case 'cheeseBob': case 'catapultBob': case 'bobDunked': case 'bigSnowballBob': case 'sledBob':
           H.emote(bob, 'stars', 1.4, 2.4); break;
         case 'slapped': H.emote(e.who, 'stars', 1.2, 1.2); break;
         // mines, HP, the gulag
@@ -529,6 +545,15 @@ export class Game {
         case 'vomit': H.emote(e.who, 'vomit', 1.4, 1.4); break;
         case 'bobDance': H.emote(bob, 'note', 1.6, 2.4); break;
         case 'ate': H.emote(e.who, ('boost_' + e.text) as IconId, 1.8, 1.5); break;
+        case 'pocketIn': case 'pocketOut': H.emote(e.who, 'pocket', 1.0, 1.4); break;
+        case 'pocketNo': if (me) H.emote(e.who, 'no', 0.9, 1.4); break;
+        case 'pocketSpill': H.emote(e.who, 'pocket', 1.4, 1.6); break;
+        case 'sledCrash': H.emote(e.who, 'stars', 1.2, 1.4); break;
+        case 'coldShower': H.emote(bob, 'snow', 1.8, 2.4); break;
+        case 'towelGone': H.emote(bob, 'question', 1.6, 2.4); break;
+        case 'bobShower': H.emote(bob, 'water', 1.4, 2.4); break;
+        case 'showerCold': H.emote(e.who, 'snow', 1.2, 1.4); break;
+        case 'showered': H.emote(e.who, 'splash', 1.2, 1.3); break;
         case 'lightUp': H.emote(e.who, 'cig', 1.4, 1.5); break;
         case 'pigCough': H.emote(e.who, 'cough', 1.4, 1.5); break;
         case 'wolves': H.toast(t('e.wolves'), 1.8, '', 'wolf'); break;
@@ -638,13 +663,14 @@ export class Game {
     HANDS.reset();
     this.farmer?.resetRound(this.farm.farmerSpawn);
     for (const p of this.pigs) if (!p.absent) { if (p.out && !p.absent) p.outUntil = G.time; p.respawn(); }
-    for (const p of this.pigs) { p.clearSnacks(); p.clearBuzz(); }
+    for (const p of this.pigs) { p.clearSnacks(); p.clearBuzz(); p.pockets.length = 0; }
     for (const c of this.farm.critters) c.reset();
     for (const pr of this.farm.props) { if (pr.heldBy) pr.heldBy.release?.(false); if (pr.heldBy) pr.heldBy.release?.(false); pr.reset(); }
     this.wolves.clear();
     this.traps.clear();
     this.gates.reset();
     for (const o of this.loos) o.reset();
+    this.shower?.reset();
     this.phones?.reset();
     this.heavy.reset();
     this.hammock?.reset();
@@ -741,6 +767,11 @@ export class Game {
       case 'nap:swing': this.hammock?.push(2.2, tmpV.set(this.hammock.side.x, 0, this.hammock.side.z)); break;
       case 'nap:mud': if (f && f.mudMarks < 3) f.setMud(f.mudMarks + 1); else f?.setMud(0); break;
       case 'lunch:go': f?.forceMeal(); this.menu.toggleAdmin(); break;
+      case 'shower:go': f?.showerNow(false); this.menu.toggleAdmin(); break;
+      case 'shower:in': f?.showerNow(true); break;
+      case 'shower:cold': if (this.shower) { this.shower.cold = 1; G.events.push({ type: 'showerCold', who: L }); } break;
+      case 'tp:bath': { const sh = this.shower; if (sh) tp(sh.standAt.x, sh.standAt.z); this.menu.toggleAdmin(); break; }
+      case 'tp:heater': { const sh = this.shower; if (sh) { const b = sh.back; tp(b.x + (sh.valveAt.x - b.x) * 0.55, b.z + (sh.valveAt.z - b.z) * 0.55); } this.menu.toggleAdmin(); break; }
       case 'lunch:hot': this.lunch?.spike(1); break;
       case 'lunch:mud': this.lunch?.spike(2); break;
       case 'lunch:chair': {   // drag his chair 1.3 m out from the table (as a pig would)
@@ -1014,7 +1045,7 @@ export class Game {
     this.pacc += dt;
     let n = 0;
     while (this.pacc >= FIXED && n < 8) {
-      L.input = n === 0 ? pin : { ...pin, ...NO_PRESSES, emote: 0, passP: false };
+      L.input = n === 0 ? pin : { ...pin, ...NO_PRESSES, emote: 0, passP: false, pocketP: false };
       G.mute = true;
       try { L.predictStep(FIXED); } finally { G.mute = false; }
       step();
@@ -1126,7 +1157,7 @@ export class Game {
         this.predict(dt, inp);
         this.net.sendInput(inp, this.local.predicting ? this.local.pose() : null);
         if (!this.local.predicting) this.local.input = inp;   // (the HUD's crosshair pick reads it)
-        if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; }   // test hook: a press is one frame
+        if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; }   // test hook: a press is one frame
       }
       alpha = Math.max(0, this.net.frame(dt));
       // nothing from the host for a while (its link is down / reconnecting): say so instead of a silent freeze
@@ -1157,6 +1188,7 @@ export class Game {
     this.farm.house?.render(dt, this.mode === 'play' ? this.local : null, this.fpNow(), !!this.farmer && !this.farmer.asleep && this.farmer.state !== 'off');
     this.porch?.render(dt);
     this.lunch?.render(dt);
+    this.shower?.render(dt);
     if (this.mode === 'play') this.mines.render(dt);
     this.gulag?.render();
     this.lounge?.render(dt);
@@ -1176,10 +1208,13 @@ export class Game {
     const L0 = this.local, work = this.mode === 'play' && ((!!L0.held && L0.held.mass <= L0.liftMax) || !!L0.handle) ? 1 : 0;
     // sitting down on the couch: the camera swings round in front of me (I see my pig's face); up again: back behind
     if (L0.seat !== this.seatWas) {
-      if (L0.seat >= 0) { this.cam.yaw = SEATS.yaw(L0.seat) + Math.PI; this.cam.pitch = 0.1; this.cam.dist = 3.4; }
+      if (L0.riding) { this.cam.yaw = SEATS.yaw(L0.seat); this.cam.pitch = 0.28; this.cam.dist = 5.6; }   // a sled: behind, like a racing game
+      else if (L0.seat >= 0) { this.cam.yaw = SEATS.yaw(L0.seat) + Math.PI; this.cam.pitch = 0.1; this.cam.dist = 3.4; }
       else if (this.seatWas >= 0) { this.cam.yaw = L0.yaw; this.cam.dist = 4.8; }
       this.seatWas = L0.seat;
     }
+    // on a sled the camera swings round behind it as it turns (a chase camera)
+    if (L0.riding && this.mode === 'play') { const d = wrapAngle(SEATS.yaw(L0.seat) - this.cam.yaw); this.cam.yaw += d * Math.min(1, dt * 2.2); }
     if (this.mode === 'lobby') this.stage.placeCamera(this.gfx.camera);
     else if (this.fpNow()) {
       // first person: eyes in the pig's head (a little in front of the neck pivot), my own pig hidden, its arms on screen
@@ -1199,7 +1234,10 @@ export class Game {
       const L = this.local, b = this.mode === 'play' ? L.buzz : 0, dr = L.buzzKind === 2, tt = G.time, cam = this.gfx.camera;
       this.gfx.buzz.set(dr ? 0 : b, dr ? b : 0, tt);
       if (b > 0.02) cam.rotateZ(Math.sin(tt * (dr ? 0.9 : 0.5)) * (dr ? 0.075 : 0.03) * b);
-      const fov = 58 + (dr ? 0 : Math.sin(tt * 0.7) * 5 * b);
+      // rush mode: energy drink + running fast = the view widens (speed)
+      const lv = L.body.linvel(), rush = this.mode === 'play' && L.boosted('energy') && !L.out ? clamp((Math.hypot(lv.x, lv.z) - 4.5) / 3, 0, 1) : 0;
+      this.rushFov += (rush * 8 - this.rushFov) * Math.min(1, dt * 4);
+      const fov = 58 + this.rushFov + (dr ? 0 : Math.sin(tt * 0.7) * 5 * b);
       if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
     }
     this.grass.update(G.time, this.gfx.camera.position, this.pigs.map((p) => p.visual.root.position));
@@ -1211,7 +1249,7 @@ export class Game {
     this.frames++; this.fpsT += dt;
     if (this.fpsT > 0.5) { this.fps = this.frames / this.fpsT; this.frames = 0; this.fpsT = 0; }
     const goal = this.round.targetFor(this.local.held);
-    this.hud.update(this.local, SETTINGS.fps ? this.fps : 0, goal ? t(('where.' + goal.where) as Key) : '');
+    this.hud.update(this.local, SETTINGS.fps ? this.fps : 0, goal ? IC[WHERE_IC[goal.where]] : '');
     this.hud.reticle(this.local, this.gfx.camera, this.mode !== 'play' ? 0 : fp ? 2 : 1);
     if (G.net !== 'solo') this.hud.updateTags(this.pigs, this.local, this.gfx.camera);
     // caged: a lock pulses over the latch (that's where you pick it) instead of a sentence
