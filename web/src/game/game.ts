@@ -657,40 +657,42 @@ export class Game {
   /** Host / solo: everything back to the start, new mission list. */
   restartRound() {
     if (G.net === 'client') return;
+    // every part resets on its own: one that throws must not leave the rest of the farm (and the round) half-reset
+    const safe = (f: () => void) => { try { f(); } catch (e) { console.error('reset', e); } };
     const cage = this.farm.cage;
-    if (!cage.open) cage.setOpen(true, '');
-    for (const p of this.pigs) { if (p.heldBy) p.heldBy.release?.(false); p.letGo(); }
-    HANDS.reset();
-    this.farmer?.resetRound(this.farm.farmerSpawn);
-    for (const p of this.pigs) if (!p.absent) { if (p.out && !p.absent) p.outUntil = G.time; p.respawn(); }
-    for (const p of this.pigs) { p.clearSnacks(); p.clearBuzz(); p.pockets.length = 0; }
-    for (const c of this.farm.critters) c.reset();
-    for (const pr of this.farm.props) { if (pr.heldBy) pr.heldBy.release?.(false); if (pr.heldBy) pr.heldBy.release?.(false); pr.reset(); }
-    this.wolves.clear();
-    this.traps.clear();
-    this.gates.reset();
-    for (const o of this.loos) o.reset();
-    this.shower?.reset();
-    this.phones?.reset();
-    this.heavy.reset();
-    this.hammock?.reset();
-    this.porch?.reset();
-    this.lunch?.reset();
-    this.mines.reset();
-    this.gulag?.reset();
-    this.interiors.reset();
-    for (const p of this.pigs) p.resetHealth();
-    this.farm.orchard?.reset();
-    this.farm.bees?.clear();
-    this.farm.dairy?.reset();
-    this.farm.pumpkins?.reset();
-    this.farm.winter?.reset();
-    this.farm.chain?.reset();
-    this.gadgets.clear();
-    this.daynight.setHour(this.farm.clock?.start ?? ROUND_START_HOUR);
-    G.grills = 0;
-    cage.setOpen(false);
-    this.round.start();
+    safe(() => { if (!cage.open) cage.setOpen(true, ''); });
+    for (const p of this.pigs) safe(() => { if (p.heldBy) p.heldBy.release?.(false); p.letGo(); });
+    safe(() => { HANDS.reset(); });
+    safe(() => { this.farmer?.resetRound(this.farm.farmerSpawn); });
+    for (const p of this.pigs) if (!p.absent) safe(() => { if (p.out) p.outUntil = G.time; p.respawn(); });
+    for (const p of this.pigs) safe(() => { p.clearSnacks(); p.clearBuzz(); p.pockets.length = 0; });
+    safe(() => { for (const c of this.farm.critters) c.reset(); });
+    for (const pr of this.farm.props) safe(() => { if (pr.heldBy) pr.heldBy.release?.(false); if (pr.heldBy) pr.heldBy.release?.(false); pr.reset(); });
+    safe(() => { this.wolves.clear(); });
+    safe(() => { this.traps.clear(); });
+    safe(() => { this.gates.reset(); });
+    safe(() => { for (const o of this.loos) o.reset(); });
+    safe(() => { this.shower?.reset(); });
+    safe(() => { this.phones?.reset(); });
+    safe(() => { this.heavy.reset(); });
+    safe(() => { this.hammock?.reset(); });
+    safe(() => { this.porch?.reset(); });
+    safe(() => { this.lunch?.reset(); });
+    safe(() => { this.mines.reset(); });
+    safe(() => { this.gulag?.reset(); });
+    safe(() => { this.interiors.reset(); });
+    safe(() => { for (const p of this.pigs) p.resetHealth(); });
+    safe(() => { this.farm.orchard?.reset(); });
+    safe(() => { this.farm.bees?.clear(); });
+    safe(() => { this.farm.dairy?.reset(); });
+    safe(() => { this.farm.pumpkins?.reset(); });
+    safe(() => { this.farm.winter?.reset(); });
+    safe(() => { this.farm.chain?.reset(); });
+    safe(() => { this.gadgets.clear(); });
+    safe(() => { this.daynight.setHour(this.farm.clock?.start ?? ROUND_START_HOUR); });
+    safe(() => { G.grills = 0; });
+    safe(() => { cage.setOpen(false); });
+    safe(() => { this.round.start(); });
     this.hud.toast(t('e.roundStart'), 2.2);
   }
 

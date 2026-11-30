@@ -632,6 +632,21 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
   code (`/` → `at: porkour-server-eu` / `porkour-server`, `access: true`). This session's cloud environment "Porkour"
   allows those two hosts (HTTP only: the sandbox proxy can't carry WebSocket upgrades, so no real game connection from
   here). Pages deploy OK.
+- 2026-11-30 (session 32, user: "do everything that's left, then test everything"): see Roadmap s32 + the new rows
+  in Structure. Found + fixed while testing: the sled's RMB also got the pig off it in the same step; the stick pushed
+  away from the sled (seated camera faced the pig) → chase camera; sleds couldn't slide (the ground's friction won:
+  Min rule while ridden); the fart blast flipped your own sled; online: the player's own sit was undone by the host's
+  late "not seated" (own seat change wins 1 s), the rider trailed the sled on the player's screen (no prediction while
+  riding). Checked: `npm test` (+ TURN credentials through a fake Cloudflare API), solo soak on all 7 farms (120 game s
+  of random controls + admin actions each: 0 frame errors, 0 NaN, no console errors, round end → restart), UI in
+  English + Spanish (lobby, wardrobe, controls page, pause menu, help card), 2 browsers (pockets, sled ride, shower,
+  rush, 150 ms lag, **20 % packet loss: 40 snapshots lost, every event still arrived once, Bob in place**), the
+  4-browser suite `mp4.cjs` (55 checks: rejoin, relay, server restart, host F5, kick, late join, regroup, farm
+  switch, duplicate tab — all OK; ≈ 41 kB/s per player, delta ≈ 1.6 kB, keyframe ≈ 16 kB). **Found + fixed (old bug,
+  s23+)**: "play again" / a new round threw half-way when any TV in a house was switched on (`Prop.setBroken` set a
+  glow on the TV's channel material) → only Bob's old TV cracks now, and `restartRound` resets every part on its own
+  (`safe()`: one failing piece can't leave the farm half-reset). Full 10-minute rounds (day → night) on farms 1 + 4
+  with random controls: clean. Sim cost per step ≈ the live version (~1.7 ms).
 - Ideas noted: real oink set is from VoxeLibre/0 A.D. — the user may want more pig variety; Bob voice lines ("Hey!") need a recording.
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)

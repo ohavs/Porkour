@@ -264,10 +264,13 @@ Prop.prototype.crack = function (this: Prop) {
   G.events.push({ type: 'tvBroken' });
 };
 Prop.prototype.setBroken = function (this: Prop, on: boolean) {
+  // (only Bob's old TV cracks: every prop's reset calls this, and a TV in a house shows its channel on a plain
+  // material while it's on — no glow to set: "play again" with a TV switched on used to throw half-way through)
+  if (!this.def.screen && !this.broken && !on) return;
   this.broken = on;
   const c = this.obj.getObjectByName('crackG'); if (c) c.visible = on;
   const s = this.obj.getObjectByName('screen') as THREE.Mesh | undefined;
-  if (s) { const m = s.material as THREE.MeshToonMaterial; m.color.setHex(on ? 0x2b3338 : 0x9fd3ea); m.emissive.setHex(on ? 0x000000 : 0x3f7f9a); }
+  if (s) { const m = s.material as THREE.MeshToonMaterial; m.color?.setHex(on ? 0x2b3338 : 0x9fd3ea); m.emissive?.setHex(on ? 0x000000 : 0x3f7f9a); }
 };
 /** Breakables: shards + splat, gone for the round (host; the event counts for the pranks). */
 Prop.prototype.smash = function (this: Prop, how = '') {
