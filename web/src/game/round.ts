@@ -40,7 +40,7 @@ export type MissionId = 'quota' | 'knockBob' | 'staggerBob' | 'fartBob' | 'mugPo
   // farm 4 (pumpkin farm at night)
   | 'lanternsOut' | 'catapultBob' | 'pigLaunch' | 'giantPumpkin' | 'pumpkinSmash'
   // farm 5 (winter)
-  | 'snowballBob' | 'bigSnowball' | 'snowmanDown' | 'bobIce' | 'iceHole' | 'bigPresent'
+  | 'snowballBob' | 'bigSnowball' | 'snowmanDown' | 'bobIce' | 'iceHole' | 'bigPresent' | 'sledBob'
   // every farm: Bob's outhouse, his safe (heavy: two pigs)
   | 'looLock' | 'looTip' | 'safeSteal'
   // every farm: Bob's phone (cut him off mid-call, prank-call him from the payphone), more heavy loot
@@ -68,7 +68,9 @@ export type MissionId = 'quota' | 'knockBob' | 'staggerBob' | 'fartBob' | 'mugPo
   // s26: Bob's walk-in farmhouse (his piggy bank on the nightstand, tip him out of his bed at night)
   | 'piggyBank' | 'bedTumble'
   // s27: Bob's lunch in his kitchen (pull his chair, steal his plate, spike his food)
-  | 'chairPull' | 'lunchSteal' | 'lunchSpike';
+  | 'chairPull' | 'lunchSteal' | 'lunchSpike'
+  // s32: his shower (the water heater out back, his towel)
+  | 'coldShower' | 'towelSteal';
 /** Chain-mode challenges (done buzzed): the cannabis farm's pool and the beer farm's pool. */
 const HIGH_POOL: MissionId[] = ['beamWalk', 'visions', 'munchies', 'hugBob', 'cloudGaze', 'couchSesh'];
 const DRUNK_POOL: MissionId[] = ['beamWalk', 'visions', 'hugBob', 'tableDance', 'serenade', 'cloudGaze'];
@@ -77,10 +79,10 @@ const REQ_POOL: MissionId[] = ['knockBob', 'fartBob', 'mugPond', 'hensOut', 'pum
   'shakeTrees', 'appleBob', 'ciderPress', 'beeBob', 'honeySteal', 'goldApple',
   'bullBob', 'bullOut', 'cowTip', 'cheeseBob', 'prizeCheese', 'spillMilk', 'milkSlip',
   'lanternsOut', 'catapultBob', 'pigLaunch', 'giantPumpkin', 'pumpkinSmash',
-  'snowballBob', 'bigSnowball', 'snowmanDown', 'bobIce', 'iceHole', 'bigPresent', 'looLock', 'looTip', 'prankCall', 'hammockFlip', 'coffeeSpike',
-  'wallJump', 'cheeseRiver', 'peakClimb', 'danceBob', 'fridgeRaid', 'yardSale', 'radioLure', 'pieBob', 'discoBob', 'floodSlip', 'fireballBob', 'piggyBank'];
+  'snowballBob', 'bigSnowball', 'snowmanDown', 'bobIce', 'iceHole', 'bigPresent', 'sledBob', 'looLock', 'looTip', 'prankCall', 'hammockFlip', 'coffeeSpike',
+  'wallJump', 'cheeseRiver', 'peakClimb', 'danceBob', 'fridgeRaid', 'yardSale', 'radioLure', 'pieBob', 'discoBob', 'floodSlip', 'fireballBob', 'piggyBank', 'coldShower'];
 const BONUS_POOL: MissionId[] = ['mineBob', 'catBath', 'wolfScare', 'staggerBob', 'henPond', 'melonSmash', 'mazeTrophy', 'safeSteal', 'hangUp', 'tvSteal', 'clockSteal', 'mudFace',
-  'bobSoak', 'highUp', 'bedNap', 'sofaSwim', 'toiletFlush', 'bubbleBath', 'fireball', 'bedTumble', 'chairPull', 'lunchSteal', 'lunchSpike', ...REQ_POOL];
+  'bobSoak', 'highUp', 'bedNap', 'sofaSwim', 'toiletFlush', 'bubbleBath', 'fireball', 'bedTumble', 'chairPull', 'lunchSteal', 'lunchSpike', 'towelSteal', ...REQ_POOL];
 /** Bonus pranks per round (user: "add more missions"; was 2). */
 const BONUS_N = 3;
 interface Mission { id: MissionId; req: boolean; done: boolean; n: number }
@@ -106,7 +108,7 @@ const MDEF: Partial<Record<MissionId, { props?: string[]; critters?: string[]; t
   spillMilk: { props: ['milkChurn'] }, milkSlip: { props: ['milkChurn'] },
   giantPumpkin: { props: ['giantPumpkin'], to: 'stash' }, pumpkinSmash: { props: ['patchPumpkin', 'patchPumpkinY'] },
   safeSteal: { props: ['safe'], to: 'stash' }, tvSteal: { props: ['tv'], to: 'stash' }, clockSteal: { props: ['clock'], to: 'stash' },
-  snowballBob: { props: ['snowball'], to: 'bob', noArrow: true }, bigSnowball: { props: ['snowboulder'], to: 'bob' }, bigPresent: { props: ['bigPresent'], to: 'stash' },
+  snowballBob: { props: ['snowball'], to: 'bob', noArrow: true }, bigSnowball: { props: ['snowboulder'], to: 'bob' }, bigPresent: { props: ['bigPresent'], to: 'stash' }, sledBob: { props: ['sled'] },
   cheeseRiver: { props: ['cheeseWheel', 'prizeCheese'], to: 'river' },
   piggyBank: { props: ['piggyBank'], to: 'stash' },
   // his plate (user s30: "I took it, didn't know where to — banked it, the mission stayed"): to the stash like loot
@@ -132,12 +134,18 @@ const FIRE_MISSIONS: MissionId[] = ['fireball', 'fireballBob'];
 export interface MissionMark { at: THREE.Vector3; top: number; color: string; i: number }
 
 /** Waypoint icons (the place a held thing goes). */
-const WHERE_IC: Record<Where, IconId> = { pond: 'water', well: 'well', stash: 'stash', porch: 'house', bob: 'bob', press: 'apple', hole: 'water', river: 'water' };
+export const WHERE_IC: Record<Where, IconId> = { pond: 'water', well: 'well', stash: 'stash', porch: 'house', bob: 'bob', press: 'apple', hole: 'water', river: 'water' };
 
 const inRect = (r: { x0: number; x1: number; z0: number; z1: number } | null, p: { x: number; z: number }) => !!r && p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1;
 const v1 = new THREE.Vector3();
 
 const CSS = `
+#guide { position:absolute; left:50%; bottom:156px; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:4px 12px 4px 8px; border-radius:16px;
+  background: rgba(30,16,6,.62); box-shadow: 0 0 0 2px var(--gc, #ffd166), 0 0 14px rgba(0,0,0,.25); opacity:0; transition: opacity .3s; pointer-events:none; }
+#guide.on { opacity:1; } #guide.pop { animation: guidePop .45s cubic-bezier(.3,1.6,.6,1); }
+#guide .ic { width:32px; height:32px; } #guide .nx { display:flex; align-items:center; }
+#guide svg.arr { width:22px; height:22px; }
+@keyframes guidePop { from { transform: translateX(-50%) scale(.6); } to { transform: translateX(-50%) scale(1); } }
 #missions { position:absolute; left:16px; top:62px; width: 260px; padding: 8px 12px 9px; border-radius: 14px; background: var(--panel); font-size: 15px; }
 #missions .mh { display:flex; justify-content:space-between; align-items:center; font-family: Title; font-size: 18px; color: var(--gold); }
 #missions .mh .tm.low { color:#ff6a4a; }
@@ -204,6 +212,10 @@ export class Round {
   private panel: HTMLElement; private mark: HTMLElement; private mark2: HTMLElement; private res: HTMLElement;
   private ring: THREE.Mesh; private coin: THREE.Object3D;
   private panelKey = ''; private resNo = -1;
+  /** The next step, right above the prompts (user s29: "I watered it — now what?"): the how-to icons of the mission I
+   *  just moved on (its next step changed / it counted up) or the one the thing in my hooves is for. */
+  private guide: HTMLElement; private guideKey = ''; private focus: { id: MissionId; until: number } | null = null;
+  private howWas = new Map<MissionId, string>(); private nWas = new Map<MissionId, number>();
   private events = new Set<string>();
 
   constructor(scene: THREE.Scene, private game: Game, at: THREE.Vector3) {
@@ -223,6 +235,7 @@ export class Round {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const hud = document.getElementById('hud')!;
     this.panel = el('div', 'missions', 'txt'); hud.appendChild(this.panel);
+    this.guide = el('div', 'guide', 'txt'); hud.appendChild(this.guide);
     this.mark = el('div', 'stashmark', 'txt wpt'); hud.appendChild(this.mark);
     this.mark2 = el('div', 'stashmark2', 'txt wpt'); hud.appendChild(this.mark2);
     this.res = el('div', 'results'); document.body.appendChild(this.res);
@@ -268,7 +281,9 @@ export class Round {
       ...(this.game.farm.props.some((p) => p.def === PROPS.piggyBank) ? ['piggyBank'] as MissionId[] : []),
       ...(this.game.farm.house?.bed && this.game.farm.chores.some((c) => c.id === 'bed') ? ['bedTumble', 'mudFace'] as MissionId[] : []),
       // s27: his lunch in the kitchen (once a round: bonus only)
-      ...(this.game.lunch ? ['chairPull', 'lunchSteal', 'lunchSpike'] as MissionId[] : [])];
+      ...(this.game.lunch ? ['chairPull', 'lunchSteal', 'lunchSpike'] as MissionId[] : []),
+      // s32: his shower — while he's in it (morning + evening): the heater out back, his towel on the washer
+      ...(this.game.shower ? ['coldShower'] as MissionId[] : []), ...(this.game.shower?.towel ? ['towelSteal'] as MissionId[] : [])];
     const ch = this.game.farm.chain;
     if (ch) {   // chain modes: the chain's own goals + challenges done buzzed (no random pranks)
       const c3 = pick((ch.kind === 1 ? HIGH_POOL : DRUNK_POOL).filter((m) => m !== 'couchSesh' || this.game.lounge), 3);
@@ -331,6 +346,8 @@ export class Round {
     if (type === 'bobDisco') this.done('discoBob');
     if (type === 'bedTumble') this.done('bedTumble');
     if (type === 'chairPull') this.done('chairPull');
+    if (type === 'coldShower') this.done('coldShower');
+    if (type === 'towelGone') this.done('towelSteal');
     if (type === 'lunchGone') this.done('lunchSteal');
     if (type === 'lunchSpit') this.done('lunchSpike');
     if (type === 'bath') this.done('bubbleBath');
@@ -353,6 +370,7 @@ export class Round {
     if (type === 'bobFireball') { this.done('fireball'); this.done('fireballBob'); }
     if (type === 'bobDunked') this.done('bobIce');
     if (type === 'bigSnowballBob') this.done('bigSnowball');
+    if (type === 'sledBob') this.done('sledBob');
     if (type === 'snowmanDown') this.done('snowmanDown');
     if (type === 'iceHole') this.count('iceHole');
     if (type === 'lanternOut') this.count('lanternsOut');
@@ -396,6 +414,8 @@ export class Round {
       const lv = pr.body.linvel();
       if (Math.hypot(lv.x, lv.y, lv.z) < 2.5) this.bankProp(pr);
     }
+    // loot in a pig's pockets: banked as soon as it's in the stash
+    for (const pg of this.game.pigs) if (pg.pockets.length && !pg.out && !pg.absent && this.inStash(pg.pos)) for (const pr of pg.takePocketLoot()) this.bankProp(pr, pg.pos);
     // pranks that are places / states
     const inWater = this.game.farm.inWater;
     if (this.wants('mugPond')) this.check('mugPond', props.some((p) => (p.def === PROPS.mug || p.def === PROPS.coffeeMug) && !p.banked && inWater(p.synced.currP.x, p.synced.currP.z)));
@@ -503,8 +523,8 @@ export class Round {
     G.farmer?.raise('prank');   // he notices the mess: the farm gets more alert
     G.audio.play('fanfare', { vol: 0.5 });
   }
-  bankProp(pr: Prop) {
-    const p = v1.copy(pr.synced.currP);
+  bankProp(pr: Prop, at?: THREE.Vector3) {
+    const p = v1.copy(at ?? pr.synced.currP);
     pr.bank();
     const value = Math.round(pr.value * (this.mod === 'grumpy' ? MOD.grumpy.loot : 1));
     this.banked += value;
@@ -573,6 +593,7 @@ export class Round {
     m.opacity = 0.55 + Math.sin(tt * (hot ? 7 : 3)) * 0.3;
     this.ring.scale.setScalar(hot ? 1 + Math.sin(tt * 7) * 0.03 : 1);
     this.renderPanel();
+    this.renderGuide();
     this.renderMark(camera);
     this.renderResults();
     this.useGadget();
@@ -618,6 +639,9 @@ export class Round {
     if (x.id === 'bobSoak') return IC.fist + IC.bob + IC.water;
     if (x.id === 'cheeseRiver') return IC.grab + IC.water;
     if (x.id === 'peakClimb') return IC.feet + IC.stars;
+    if (x.id === 'coldShower') return (G.farmer?.state === 'inShower' ? IC.circle : IC.water + IC.bob + IC.clock) + IC.gear;
+    if (x.id === 'towelSteal') return IC.rmb + IC.pocket + IC.water + IC.bob;
+    if (x.id === 'sledBob') return this.game.local.riding ? kc('Q') + IC.cloud + IC.bob : IC.rmb + IC.sled;
     if (x.id === 'chairPull') return IC.rmb + IC.chair + IC.bob;
     if (x.id === 'lunchSteal') return IC.rmb + IC.plate + IC.stash;
     if (x.id === 'lunchSpike') {
@@ -722,6 +746,8 @@ export class Round {
         }
         case 'chairPull': { const lu = g.lunch; if (lu && !lu.chair.banked) mark(i, lu.chair.obj.position, lu.chair.half); return; }
         case 'lunchSteal': { const lu = g.lunch; if (lu && !lu.plate.banked) mark(i, lu.plate.obj.position, 0.4); return; }
+        case 'coldShower': { const sh = g.shower; if (sh) mark(i, sh.valveAt, 0.4); return; }
+        case 'towelSteal': { const tw = g.shower?.towel; if (tw && !tw.banked && !tw.heldBy) mark(i, tw.obj.position, 0.3); return; }
         case 'lunchSpike': {   // hot sauce in hand (or a muddy pig): his plate; else the bottle on his table
           const lu = g.lunch; if (!lu) return;
           const sauce = !lu.sauce.banked && lu.sauce.left > 0.01 ? lu.sauce : null;
@@ -833,6 +859,33 @@ export class Round {
     this.panel.innerHTML = `<div class="mh"><span class="tm${left < 60 ? ' low' : ''}">⏱ ${mm}:${ss}</span><span><i class="coin"></i>${this.banked} / ${this.quota}</span></div>` +
       `<div class="bar"><div style="width:${pct}%"></div></div>${this.modLine()}${rows}` + (this.phase === 'escape' ? `<div class="goal">${t('m.escape')}${this.finishN ? ` 🏁 ${this.finishN}` : this.missions.some((m) => !m.req && !m.done) ? ` · ★ ${t('m.bonusLeft')}` : ''}</div>` : '');
     if (this.finishN !== this.shownN) { this.shownN = this.finishN; if (this.finishN) this.game.hud.toast(`🏁 ${this.finishN}`, 0.9); }
+  }
+
+  private renderGuide() {
+    const now = performance.now() / 1000, L = this.game.local;
+    if (this.phase === 'play' || this.phase === 'escape') this.missions.forEach((m) => {
+      if (m.id === 'quota') return;
+      const h = this.mHow(m), wasH = this.howWas.get(m.id), wasN = this.nWas.get(m.id);
+      // its next step just changed (watered → wait; harvested → into the barrow…) or it counted up: show what's next
+      if (!m.done && h && ((wasH !== undefined && wasH !== h) || (wasN !== undefined && wasN !== m.n))) this.focus = { id: m.id, until: now + 9 };
+      this.howWas.set(m.id, h); this.nWas.set(m.id, m.n);
+    });
+    const tg = L && !L.out ? this.targetFor(L.held) : null;
+    if (tg) this.focus = { id: tg.id, until: now + 1.5 };   // what's in my hooves is for this one
+    const i = this.focus ? this.missions.findIndex((m) => m.id === this.focus!.id) : -1;
+    const m = i >= 0 ? this.missions[i] : null;
+    const show = !!m && !m.done && now < this.focus!.until && this.phase !== 'end' && !L?.out;
+    const how = show ? this.mHow(m!) : '';
+    const key = how ? m!.id + '|' + how : '';
+    if (key === this.guideKey) return;
+    const changed = !!key && this.guideKey.split('|')[0] !== m!.id;
+    this.guideKey = key;
+    this.guide.classList.toggle('on', !!key);
+    if (!key) return;
+    this.guide.style.setProperty('--gc', missionColor(i));
+    this.guide.innerHTML = `${arrowSvg(missionColor(i), 22).replace('<svg', '<svg class="arr"')}<span class="nx">${how}</span>`;
+    this.guide.title = this.mText(m!).replace(/<[^>]+>/g, '');
+    if (changed) { this.guide.classList.remove('pop'); void this.guide.offsetWidth; this.guide.classList.add('pop'); }
   }
 
   /** Waypoints: where the thing you hold goes (a prank's place, the stash), Bob's porch when you're muddy for that prank. */

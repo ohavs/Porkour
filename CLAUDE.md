@@ -116,8 +116,12 @@ Dead by Daylight, Party Animals.
   inputs; the host's copy follows it (`Pig.follow`, capped catch-up). Anything that pushes the pig on the host (knock,
   ram, respawn, ragdoll, carried, divergence > 3 m) → `hostTakes()` window (netState flag 64): the player stops predicting,
   shows the host's pig, then resumes from the latest snapshot. What I hold is drawn relative to my predicted pig (`carryAlong`).
-  Transport (`online.ts`): WebRTC data channel host↔player (P2P,
-  STUN only) with fallback through the server relay. **Two servers (s31)**: `porkour-server-eu` (Render Frankfurt, ≈ 60 ms from Israel) first, `porkour-server` (Oregon)
+  Transport (`online.ts`): WebRTC host↔player (P2P: channel 'game' reliable = inputs + keyframes, channel 'snap'
+  unreliable = the 30 Hz deltas; STUN + **TURN when the server has Cloudflare keys** (s32: `TURN_KEY_ID` +
+  `TURN_KEY_API_TOKEN` Render env vars → 24 h credentials in the welcome, `server/README.md`)) with fallback through the
+  server relay. **Acked deltas (s32)**: every snapshot = a delta against the newest one that player acked (u32 in each
+  input), host keeps 64 (`HIST`), events of every snapshot since the ack ride along (the client fires each seq once) —
+  a lost snapshot is just skipped, no head-of-line freeze; `ADMIN.netLoss` = fake loss for tests. **Two servers (s31)**: `porkour-server-eu` (Render Frankfurt, ≈ 60 ms from Israel) first, `porkour-server` (Oregon)
   as the fallback (`config.ts` `BUILT_IN_SERVERS`; render.yaml has both). A page moves to the next only when the first
   refuses before opening (no such service / down — a sleeping free service holds the connection, so no false
   fallback); the tab keeps its pick (sessionStorage) and room / invite links carry `&srv=1`. Server `server/server.js` (Node, `ws` + `jose`): Google ID-token
@@ -188,6 +192,7 @@ Dead by Daylight, Party Animals.
 | `world/lunch.ts` | **Bob's lunch (s27)** = breathing window #6 (farms 1–5, the house built from code; farm 4 = dinner 1.6 h after its evening start): once a round after `MEAL.hour` 11.4–11.9 (between chores, before the nap; called away before it's served = he retries, twice) Bob walks to his stove (`Farmhouse.oven`), fries 10 s (state `meal`, `PH` phases synced by the `Lunch` entity after the porch; pan + sausages = Bob tool `pan`, burner flames + sizzle loop + `G.flames` = fart fireballs), carries the pan to the table, dishes up onto **his plate** (`bobLunch` prop, loot 20, `left` = bites 6, food meshes `food:k` hide bite by bite) and sits on **his chair** (the one nearest the front door: his back to it; body off, `Lunch.bobPose`; no contact with his chair / table / plate during lunch: `mealPass`). Eats (`eat` pose, fork tool, view `meal` = narrow 7 m, hears ≤ 10 m), after 3 bites up to the fridge (3.2 s head in it), back, sits again. Pranks: chair not at its spot when he sits (> 0.4 m / tipped / held) or shoved > 0.55 m while seated = `chairFall` (down on his back, `chairPull`); plate gone at a bite / at dish-up = `lunchGone` (search); hot sauce (the bottle stands on his table) or a muddy RMB on the food = spit-take at the next bite (`lunchSpit`, the plate flies, fire breath → water like the coffee); a pig sitting on his chair = he sits on it (`satOnPig`: it flies, he chases). Missions `chairPull`, `lunchSteal`, `lunchSpike` (bonus only). His own clatter (furniture he bumps, his clock striking at home) no longer sends him investigating (`Noise.byBob`). Admin → Bob "lunch now", Farm "Lunch" (pull his chair, hot / mud, teleport kitchen). |
 | `world/fireball.ts` | **Fart + fire = FIREBALL (s25)**: `G.flames` (`Flame { at(out) → pos | null, r }`): the BBQ grill (always), lit fireplaces, ovens baking, jack-o'-lanterns, chain-mode lighters / lit joints / bong bowl / brew fire pit, + any smoking pig's cigarette (own too). A fresh fart cloud (`Cloud.by/born`, ≤ 2.2 s) within r × 0.5 + flame r of one → `boom`: HDR flash + flame ball + smoke + sparks (bloom glow), noise 30 m, a `bang` cloud (animals run), pigs ≤ 4.2 m knocked + soot (`burntUntil`, smoke wisps), props fly, Bob ≤ 4.2 m = `Farmer.fireballed` (down, drops a carried pig, black face `sootUntil` 45 s synced + smoking hair, then hunts), ≤ 7 m startled; a burst lights other fresh farts next to it (chain). Missions `fireball` (bonus), `fireballBob`. Admin → World "Fire": fireball on me / on Bob, teleport to the grill. |
 | `game/padNav.ts`, `game/padGlyph.ts` | **Full controller support (s23)**. `padGlyph`: `PADDEV.on` = the last input was a gamepad (`Input` flips it: pad buttons / sticks → on, a key / mouse move → off; body class `padOn`), `ps` = a Sony pad (from its id) → `pg(id)` draws Xbox (A/B/X/Y, LB/RB, LT/RT) or PlayStation (✕○□△, L1/R1, L2/R2) glyphs, sticks, D-pad, View / Menu; `kc(key)` + `IC.lmb / rmb / mouse` turn into pad glyphs by themselves (`KEY_PAD`), so every prompt / mission how-to / help card / ability ring / lock-pick hint shows the pad. `PadNav` (main.ts, own rAF): the topmost open overlay (`root()`: gfx-lost, wardrobe, admin, menu, saves, online lobby, results) gets a gold focus ring — D-pad / left stick = nearest button that way (spatial), A = click, B = Esc, Start = menu / resume (play) or PLAY (lobby), LB / RB = tabs (`.atabs`, `#wTabs`), right stick = scroll, sliders / selects: left / right; text fields: A = a pad keyboard (`#padKeys`). The ring survives re-renders (`sigOf` = tag + id + data-* attrs). Lobby = "soft": the pig keeps the sticks, the D-pad shows the ring (A / B go to the menu while it shows), View = dance wheel there (`Input.lobby`), right stick = aim on the stage (`Game.padAim`). While a menu owns the pad, `Input.padBlock` releases the pig's pad buttons. Right stick look: curve + per second + sensitivity + invert. Rumble with my camera shakes (`fx.shake` → `vibrationActuator`, settings "Controller vibration"). Pause menu → 🎮 Controls. |
+| `game/pockets.ts`, `world/sleds.ts`, `world/shower.ts` | **s32**: **Pockets** — X (pad: D-pad → when no pig to pass to) puts a small thing you hold (≤ 3 kg, ≤ 0.62 m; `pocketable`) in a pocket (3; `Pig.pockets`, hidden like banked = Bob can't see it, synced as prop indices), X with empty hooves takes the last out; loot in pockets banks itself in the stash; Bob grabbing you / the grill / the gulag / a mine spills them; HUD badge = real little pictures (`pocketThumb`: the main renderer into a 64 px target). **Sleds** (farm 5): RMB = sit (`Seat.ride`: belly down on all fours, the stick steers camera-relative, ahead = paddle, back = brake, Space / E / RMB = off), real sliding (Min friction rule while ridden), keel, upright nudge, Q = fart boost, crash = thrown off, chase camera; a fast sled into Bob = knock-down (mission `sledBob`). **Bob's shower**: a stall in the farmhouse bathroom (the washer moved by the sink, his towel on it), water heater + red valve wheel outside the back wall, a real `Reflector` mirror over the sink only while the camera is within 5 m inside (else a flat one). Bob showers when the round starts + an evening wash (`SHOWER.eveHour` 18.5–19.2): state `shower` → `inShower` (hidden, blind, hears ≤ 6 m), the wheel turned (any way, a crank) = ice-cold → bursts out (`coldShower`), towel gone = searches (`towelSteal`), fixes the wheel when he sees it (job). Pigs: RMB = water on / off, mud washes off under it. Admin → Farm "Shower". |
 | `game/emotes.ts` | **Emote wheel (s20)**: hold B (pad D-pad left), steer with mouse / stick (lobby: pointer), let go = dance (`PigInput.emote`, 3 bits in the press word; `Pig.startDance`, synced `danceId/danceAt`; any move / action stops it). 6 dances in pigVisual.ts `danceFrame` (Hula Hog, Robo Pork, Pork Fever, Bacon Spin = on its back, Cluck Strut, Wiggle) with beat sounds; tiles = offscreen snapshots of my own pig in each pose (`icons`, drawn at idle). Seated dances stay seated. |
 | `world/snacks.ts` | **Snacks (s13)**: 3 cigarette packs (5 each) + 8 food cans scattered per farm (seeded, walkable, not water / stash). Grab + LMB click = eat / light up (`Pig.useSnack`; the grip brings the can to the mouth, `MOUTH`). Boosts (`Pig.boostUntil`, synced): beans = fart cd ×0.3 + launch ×1.3 + bigger cloud, spinach = punches / whacks / rams / throws / lift stronger + Popeye arms, energy = speed ×1.3 + sprint cd ×0.35, dog food = guard dog ignores you. Cigarette 14 s: a puff every 3.2 s (hoof to mouth, ember glows, smoke out of the snout), wobble ×0.5, bees ignore you, Bob finds a smoking pig suspicious (0.5), 35 % coughing fit (noise) at the end. HUD: LMB + eat / cig prompt, badges with seconds. |
 | `net/` | `online.ts` (server link, rooms, WebRTC P2P + relay), `sync.ts` (NetHost / NetClient snapshots + inputs), `codec.ts`, `refs.ts` (who-holds-what ids), `lobby.ts` (UI), `auth.ts` (Google / guest), `config.ts`. |
@@ -234,8 +239,8 @@ Dead by Daylight, Party Animals.
 WASD move · mouse look · Space jump · **RMB grab / drop** (user 2026-11-13) · **LMB click = hit** (punch standing, headbutt on four legs,
 weapon whack, bash with what you hold) · **LMB hold = wind up + throw** what you hold · Shift sprint · Q fart · C wallow (hold = play dead) ·
 E stand · F oink · **V first / third person** · H controls · M sound · P next graphics preset · Esc menu / **closes any open overlay** · `` ` `` admin.
-**s29: LMB click with something held = throw it (hold = further); hold LMB on a crank = it turns; padlocks = hold RMB / LMB / Space.** **LMB click with a snack = eat it / light a cigarette** (a click up to 0.45 s; highlighted prompt). **B hold = dance wheel**, **G = pass what you hold**, **Q while very drunk = throw up** (blasts you backward). **R hold = tip what you hold (pour)**, **mouse wheel = reach further / back** (s18). The crosshair aims your hooves (what you hold goes there; RMB takes what it's on: things, machine parts — cranks, levers, the bolt, the plug —, dispensers). RMB at a latch = open it (no grab there). Lobby: WASD on the screen, the pointer aims (grab / hit / throw toward it).
-Gamepad: A jump, B fart, X wallow, Y stand, LT grab, RT hit / throw, LB/L3 sprint, RB tip (pour), R3 oink, D-pad up / down reach, D-pad ← dances (hold), D-pad → pass, View = first / third person, Start = menu. Menus: D-pad / left stick + A / B, LB / RB tabs (`padNav.ts`); lobby: D-pad = menu ring, Start = PLAY, View = dances. Input `Button`s
+**s29: LMB click with something held = throw it (hold = further); hold LMB on a crank = it turns; padlocks = hold RMB / LMB / Space.** **LMB click with a snack = eat it / light a cigarette** (a click up to 0.45 s; highlighted prompt). **B hold = dance wheel**, **G = pass what you hold**, **X = pocket it / take it out** (s32), **Q while very drunk = throw up** (blasts you backward). **R hold = tip what you hold (pour)**, **mouse wheel = reach further / back** (s18). The crosshair aims your hooves (what you hold goes there; RMB takes what it's on: things, machine parts — cranks, levers, the bolt, the plug —, dispensers). RMB at a latch = open it (no grab there). Lobby: WASD on the screen, the pointer aims (grab / hit / throw toward it).
+Gamepad: A jump, B fart, X wallow, Y stand, LT grab, RT hit / throw, LB/L3 sprint, RB tip (pour), R3 oink, D-pad up / down reach, D-pad ← dances (hold), D-pad → pass (nobody close = pockets), View = first / third person, Start = menu. Menus: D-pad / left stick + A / B, LB / RB tabs (`padNav.ts`); lobby: D-pad = menu ring, Start = PLAY, View = dances. Input `Button`s
 `grab` (RMB) + `attack` (LMB) + `tilt` (R); `PigInput` has `attack*` + `pickP` / `pickFailP` (12 press bits on the wire) + the aim / reach bytes.
 
 ## Legacy
@@ -352,9 +357,16 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    Session 31 (user away from a PC for days: "switch the server as agreed + the early-access code"): ✅ **Frankfurt
    server** (second Render service in render.yaml, the game tries it first, Oregon = fallback), ✅ **early access**
    (12 tester codes, gate screen, server check, owner panel shows tester #).
-   **Next**: later Cloudflare TURN so fewer players go ☁ relay; once EU is proven, maybe delete the Oregon service
-   (remove its block from render.yaml FIRST, or the Blueprint recreates it), the font pick (user), more interior pieces (shower, mirror), test the pad on a real controller (user),
-   the early-access entry code (waiting for the user's choice), Bob uses the bathroom / shower in the morning?
+   Session 32 (user: "do everything that's left, then test everything — no crashes, connections fine, smooth"): ✅
+   **TURN** ready (needs the user's Cloudflare keys on Render), ✅ **unreliable snapshot channel + acked deltas** (no
+   freeze on a lost packet), ✅ **pockets**, ✅ **rideable sleds** (farm 5), ✅ **rush mode** on screen (coloured
+   edges, the boosted ability glows, a countdown ring, speed lines + wider view on energy), ✅ cranks turn **any way**
+   (circle either way or just wiggle), ✅ **next-step guide** above the prompts (`Round.renderGuide`: the mission whose
+   next step just changed / counted up, or the one the thing in your hooves is for) + held things show where they go
+   (`goal` pill), ✅ **Bob's shower + mirror** (morning + evening, cold-water + towel pranks).
+   **Next**: the user's Cloudflare TURN keys (steps in server/README.md); once EU is proven, maybe delete the Oregon
+   service (remove its block from render.yaml FIRST, or the Blueprint recreates it), the font pick (user), test the
+   pad on a real controller (user).
 
 ## Status / next step
 - 2026-11-12: M3 built & checked headless (see the PR). User to do: drop missing sounds (`web/sfx_user/README.md`), feedback on
@@ -620,10 +632,33 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
   code (`/` → `at: porkour-server-eu` / `porkour-server`, `access: true`). This session's cloud environment "Porkour"
   allows those two hosts (HTTP only: the sandbox proxy can't carry WebSocket upgrades, so no real game connection from
   here). Pages deploy OK.
+- 2026-11-30 (session 32, user: "do everything that's left, then test everything"): see Roadmap s32 + the new rows
+  in Structure. Found + fixed while testing: the sled's RMB also got the pig off it in the same step; the stick pushed
+  away from the sled (seated camera faced the pig) → chase camera; sleds couldn't slide (the ground's friction won:
+  Min rule while ridden); the fart blast flipped your own sled; online: the player's own sit was undone by the host's
+  late "not seated" (own seat change wins 1 s), the rider trailed the sled on the player's screen (no prediction while
+  riding). Checked: `npm test` (+ TURN credentials through a fake Cloudflare API), solo soak on all 7 farms (120 game s
+  of random controls + admin actions each: 0 frame errors, 0 NaN, no console errors, round end → restart), UI in
+  English + Spanish (lobby, wardrobe, controls page, pause menu, help card), 2 browsers (pockets, sled ride, shower,
+  rush, 150 ms lag, **20 % packet loss: 40 snapshots lost, every event still arrived once, Bob in place**), the
+  4-browser suite `mp4.cjs` (55 checks: rejoin, relay, server restart, host F5, kick, late join, regroup, farm
+  switch, duplicate tab — all OK; ≈ 41 kB/s per player, delta ≈ 1.6 kB, keyframe ≈ 16 kB). **Found + fixed (old bug,
+  s23+)**: "play again" / a new round threw half-way when any TV in a house was switched on (`Prop.setBroken` set a
+  glow on the TV's channel material) → only Bob's old TV cracks now, and `restartRound` resets every part on its own
+  (`safe()`: one failing piece can't leave the farm half-reset). Full 10-minute rounds (day → night) on farms 1 + 4
+  with random controls: clean. Sim cost per step ≈ the live version (~1.7 ms).
 - Ideas noted: real oink set is from VoxeLibre/0 A.D. — the user may want more pig variety; Bob voice lines ("Hey!") need a recording.
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
+- **Session 32 (new)**: **pockets** — X puts a small thing you hold away (cigarettes, a can, an apple, Bob's towel…),
+  X again takes it out; loot in your pockets counts as soon as you walk into the stash — handy? · **sleds** on the
+  winter farm: RMB = sit, steer, Q = fart boost, run Bob over — fun? · **rush mode**: eat a can → the screen edge
+  glows and the ring of what it boosts shines — clear? · **next step** bubble above the prompts after you finish a
+  step — helpful or too much? · cranks (grinder, stirring): now just wiggle the mouse any way — easier? · **Bob's
+  shower** at the start of a round (and ~19:00): turn the red wheel behind the house = ice-cold, or hide his towel ·
+  the **bathroom mirror** (see your outfit) · **TURN** (optional, makes connecting easier for everyone): 4 steps in
+  server/README.md "TURN" (a free Cloudflare account, 2 keys into Render).
 - **Session 31 (new)**: **early access** — hand out the tester links (in the chat); does a friend get in with theirs?
   Open link #1 once on your own PC too. · **Frankfurt server**: in the online panel a room should feel faster; if
   online stops working, tell Claude (it falls back to the old server by itself).
@@ -739,10 +774,13 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
   as the default OK, or should the title remember one farm?
 
 ## Known issues / TODO
-- s28 online: snapshots ride a reliable ordered channel (a lost packet holds the next ones ~1 RTT; the interpolation delay
-  hides most of it) — an unreliable channel + acked deltas would be the next step; no TURN server (a player behind a strict
-  NAT / CGNAT goes through the relay); a seat is held 40 s (longer drop = rejoin as a new seat); if the host is away > 40 s
-  the room closes for the players (the host's page re-creates it, they must rejoin with the link).
+- s28/s32 online: snapshots ride an unreliable channel only on direct (P2P) links — through the relay (WebSocket) they
+  are still reliable + ordered (a lost TCP packet holds the next ones ~1 RTT); TURN works only once the Cloudflare keys
+  are on Render; a seat is held 40 s (longer drop = rejoin as a new seat); if the host is away > 40 s the room closes
+  for the players (the host's page re-creates it, they must rejoin with the link).
+- s32: the mirror is a second (small, 256 px) render of the scene while you stand near it; the sled hides under a pig
+  (it's 1.4 m, the pig 1.6); Bob walking out of the shower stall can bump the glass side (not in his nav grid);
+  pocketed things are hidden like banked ones (a pocketed weapon / snack keeps its state).
 - s27: Bob's lunch: walking in the house he still nudges other furniture (only his own chair / table / plate pass
   through him); he arrives "close enough" when wedged (≤ 1.2 m after 6 s) and slides onto the seat; the pan is a tool
   in his hand (no pan on the stove when he's not cooking); farm 4's dinner keeps the word "lunch"; lunch waits for the

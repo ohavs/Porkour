@@ -347,7 +347,7 @@ const en = {
   'a.patch': 'Pumpkin patch', 'a.giant': 'Giant pumpkin', 'a.catapult': 'Catapult', 'a.graves': 'Graveyard',
   // farm 5: the winter farm
   'farm.farm5': 'Winter farm',
-  'm.snowballBob': 'Hit Bob with {n} snowballs', 'm.bigSnowball': 'Bowl Bob over with a giant snowball', 'm.snowmanDown': 'Knock over Bob\'s prize snowman',
+  'm.snowballBob': 'Hit Bob with {n} snowballs', 'm.sledBob': 'Sled into Bob and bowl him over', 'm.bigSnowball': 'Bowl Bob over with a giant snowball', 'm.snowmanDown': 'Knock over Bob\'s prize snowman',
   'm.bobIce': 'Make Bob slip on the ice (or fall in the ice hole)', 'm.iceHole': 'Drop {n} things down Bob\'s ice-fishing hole',
   'm.bigPresent': 'Steal the big present to the stash',
   'item.snowball': 'Snowball', 'item.snowboulder': 'Rolling snowball', 'item.present': 'Present', 'item.bigPresent': 'Big present',
@@ -711,7 +711,7 @@ const es: Record<Key, string> = {
   'a.patch': 'Huerto de calabazas', 'a.giant': 'Calabaza gigante', 'a.catapult': 'Catapulta', 'a.graves': 'Cementerio',
   // granja 5: la granja de invierno
   'farm.farm5': 'Granja de invierno',
-  'm.snowballBob': 'Dale a Bob con {n} bolas de nieve', 'm.bigSnowball': 'Derriba a Bob con una bola de nieve gigante', 'm.snowmanDown': 'Tira el muñeco de nieve premiado de Bob',
+  'm.snowballBob': 'Dale a Bob con {n} bolas de nieve', 'm.sledBob': 'Atropella a Bob con un trineo', 'm.bigSnowball': 'Derriba a Bob con una bola de nieve gigante', 'm.snowmanDown': 'Tira el muñeco de nieve premiado de Bob',
   'm.bobIce': 'Haz que Bob resbale en el hielo (o caiga al agujero)', 'm.iceHole': 'Tira {n} cosas por el agujero de pesca de Bob',
   'm.bigPresent': 'Lleva el regalo grande al escondite',
   'item.snowball': 'Bola de nieve', 'item.snowboulder': 'Bola de nieve rodante', 'item.present': 'Regalo', 'item.bigPresent': 'Regalo grande',

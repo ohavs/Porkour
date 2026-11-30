@@ -8,6 +8,8 @@ export interface Peer { id: number; uid: string; name: string; picture: string; 
 export interface RoomInfo { code: string; name: string; public: boolean; state: 'lobby' | 'playing'; players: number; max: number; host: string; farm: string; save?: string }
 
 type Handler = (m: any) => void;
+/** A direct link to a peer: the reliable 'game' channel + the unreliable 'snap' channel. */
+interface Rtc { pc: RTCPeerConnection; dc: RTCDataChannel | null; dcU: RTCDataChannel | null; open: boolean }
 
 /**
  * This browser tab's id (survives a reload of the tab, not shared with other tabs): when the page reloads onto the
@@ -37,7 +39,9 @@ try {
 /**
  * Connection to the Porkour server: identity, rooms, chat, and game data.
  * Game data goes peer-to-peer (WebRTC data channel, host ↔ each player) when the browsers can reach each other,
- * otherwise through the server (relay). Both paths are ordered + reliable, so the sync layer doesn't care which.
+ * otherwise through the server (relay). Direct links have two channels: 'game' (ordered + reliable: inputs, keyframes)
+ * and 'snap' (unordered, no retransmits: the 30 Hz delta snapshots — a lost one is simply skipped instead of holding
+ * up the ones behind it; the sync layer acks what arrived and deltas against that). The relay is reliable for all.
  */
 export class Online {
   ws: WebSocket | null = null;
@@ -49,8 +53,11 @@ export class Online {
   rooms: RoomInfo[] = [];
   /** Round trip to the server (ms). */
   rtt = 0;
+  /** TURN servers + credentials from the server's welcome (Cloudflare, when it's set up): browsers behind strict
+   *  routers still get a direct-ish link instead of the relay. */
+  ice: RTCIceServer[] = [];
   private handlers = new Map<string, Set<Handler>>();
-  private rtc = new Map<number, { pc: RTCPeerConnection; dc: RTCDataChannel | null; open: boolean }>();
+  private rtc = new Map<number, Rtc>();
   /** Game data from a peer (sync layer). */
   onData?: (from: number, data: Uint8Array) => void;
   /** A direct connection to this peer opened / closed. */
@@ -116,7 +123,7 @@ export class Online {
           return;
         }
         let m: any; try { m = JSON.parse(ev.data); } catch { return; }
-        if (m.op === 'welcome') { done = true; clearTimeout(timer); this.me = m.you; this.googleOnServer = !!m.googleEnabled; resolve(); }
+        if (m.op === 'welcome') { done = true; clearTimeout(timer); this.me = m.you; this.googleOnServer = !!m.googleEnabled; if (Array.isArray(m.ice)) this.ice = m.ice; resolve(); }
         if (m.op === 'error' && m.code === 'version') { fail('version'); }
         if (m.op === 'error' && m.code === 'access') { this.leaving = true; fail('access'); }   // early access: no valid code
         this.control(m);
@@ -247,20 +254,21 @@ export class Online {
 
   // ---------------------------------------------------------------- game data
   /** Send to one peer (or 0 = everyone else). Direct when possible, else through the server. */
-  sendData(to: number, payload: Uint8Array, now = false) {
-    if (!now && ADMIN.netLag > 0) { setTimeout(() => this.sendData(to, payload, true), ADMIN.netLag); return; }
+  sendData(to: number, payload: Uint8Array, now = false, unreliable = false) {
+    if (!now && ADMIN.netLag > 0) { setTimeout(() => this.sendData(to, payload, true, unreliable), ADMIN.netLag); return; }
     if (to !== 0) {
       const r = this.rtc.get(to);
+      if (unreliable && r?.open && r.dcU && r.dcU.readyState === 'open') { r.dcU.send(payload as Uint8Array<ArrayBuffer>); this.stats.up += payload.length; return; }
       if (r?.open && r.dc && r.dc.readyState === 'open') { r.dc.send(payload as Uint8Array<ArrayBuffer>); this.stats.up += payload.length; return; }
       this.relay(to, payload);
       return;
     }
-    for (const id of this.peers.keys()) if (id !== this.myId) this.sendData(id, payload, true);
+    for (const id of this.peers.keys()) if (id !== this.myId) this.sendData(id, payload, true, unreliable);
   }
   /** Bytes still queued for that peer (its direct channel, or the server link for the relay). */
   backlog(to: number) {
     const r = this.rtc.get(to);
-    if (r?.open && r.dc && r.dc.readyState === 'open') return r.dc.bufferedAmount;
+    if (r?.open && r.dc && r.dc.readyState === 'open') return r.dc.bufferedAmount + (r.dcU?.bufferedAmount ?? 0);
     return this.ws?.bufferedAmount ?? 0;
   }
   private relay(to: number, payload: Uint8Array) {
@@ -279,16 +287,22 @@ export class Online {
 
   // ---------------------------------------------------------------- WebRTC (peer-to-peer) — players connect to the host
   private newPc(peer: number) {
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    const entry = { pc, dc: null as RTCDataChannel | null, open: false };
+    const pc = new RTCPeerConnection({ iceServers: [...ICE_SERVERS, ...this.ice] });
+    const entry: Rtc = { pc, dc: null, dcU: null, open: false };
     this.rtc.set(peer, entry);
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ op: 'signal', to: peer, data: { ice: e.candidate.toJSON() } }); };
     pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) this.closeRtc(peer); };
     setTimeout(() => { if (this.rtc.get(peer) === entry && !entry.open) this.closeRtc(peer); }, 12_000);   // no direct path: stay on the server
     return entry;
   }
-  private wire(peer: number, entry: { pc: RTCPeerConnection; dc: RTCDataChannel | null; open: boolean }, dc: RTCDataChannel) {
-    entry.dc = dc; dc.binaryType = 'arraybuffer';
+  private wire(peer: number, entry: Rtc, dc: RTCDataChannel) {
+    dc.binaryType = 'arraybuffer';
+    if (dc.label === 'snap') {   // the unreliable channel: data only (the link's open / closed state follows 'game')
+      entry.dcU = dc;
+      dc.onmessage = (ev) => { const u8 = new Uint8Array(ev.data as ArrayBuffer); this.stats.down += u8.length; this.onData?.(peer, u8); };
+      return;
+    }
+    entry.dc = dc;
     dc.onopen = () => { entry.open = true; this.onDirect?.(peer, true); this.emit('direct', { op: 'direct', peer, open: true }); };
     dc.onclose = () => { if (entry.open) { entry.open = false; this.onDirect?.(peer, false); } };
     dc.onmessage = (ev) => { const u8 = new Uint8Array(ev.data as ArrayBuffer); this.stats.down += u8.length; this.onData?.(peer, u8); };
@@ -297,6 +311,7 @@ export class Online {
     if (typeof RTCPeerConnection === 'undefined' || new URLSearchParams(location.search).get('p2p') === '0') return;
     const e = this.newPc(peer);
     this.wire(peer, e, e.pc.createDataChannel('game', { ordered: true }));
+    this.wire(peer, e, e.pc.createDataChannel('snap', { ordered: false, maxRetransmits: 0 }));
     try {
       await e.pc.setLocalDescription(await e.pc.createOffer());
       this.send({ op: 'signal', to: peer, data: { sdp: e.pc.localDescription } });
@@ -320,7 +335,7 @@ export class Online {
     const e = this.rtc.get(peer); if (!e) return;
     this.rtc.delete(peer);
     const was = e.open; e.open = false;
-    try { e.dc?.close(); e.pc.close(); } catch { /* ignore */ }
+    try { e.dc?.close(); e.dcU?.close(); e.pc.close(); } catch { /* ignore */ }
     if (was) {
       this.onDirect?.(peer, false);
       // a player's direct link to the host broke mid-game (a network switch): the relay carries on, try direct again

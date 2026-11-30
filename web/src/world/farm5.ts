@@ -66,7 +66,7 @@ const CHORES: Chore[] = [
 ];
 
 /** Pranks that work here: the shared ones whose places / things exist + the winter farm's own (featured). */
-const FEATURED: MissionId[] = ['snowballBob', 'bigSnowball', 'snowmanDown', 'bobIce', 'iceHole', 'bigPresent', 'peakClimb'];
+const FEATURED: MissionId[] = ['snowballBob', 'bigSnowball', 'snowmanDown', 'bobIce', 'iceHole', 'bigPresent', 'peakClimb', 'sledBob'];
 const MISSIONS: MissionId[] = [...FEATURED, 'knockBob', 'staggerBob', 'fartBob', 'hensOut', 'wolfScare', 'loseBob', 'whackBob', 'eggBob',
   'undiesWell', 'pieSteal', 'gateBreak', 'smashPots', 'cowsOut'];
 

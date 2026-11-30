@@ -41,6 +41,21 @@ everyone (and `EARLY_ACCESS = false` in access.ts for the game's own code screen
 The free plan sleeps after ~15 minutes without players; the first connection then waits up to a minute (the lobby
 says so). Any Node host with WebSockets works the same way (Railway, Fly.io, a VPS: `PORT=80 node server.js`).
 
+## TURN (optional) — players behind strict routers
+
+Most players connect to the host directly (⚡, peer-to-peer). Some routers / mobile networks don't allow that; those
+players go through this server (☁ relay: slower, and it uses the free server's traffic). A TURN server fixes that.
+Cloudflare's is free up to 1,000 GB / month:
+
+1. https://dash.cloudflare.com → sign up (free) → left menu **Realtime** → **TURN Server** → **Create** (any name).
+2. It shows a **Turn Token ID** and an **API Token** (copy both; the API token is shown once).
+3. Render → **porkour-server-eu** → **Environment** → **Add Environment Variable**:
+   `TURN_KEY_ID` = the Turn Token ID, `TURN_KEY_API_TOKEN` = the API token → **Save, rebuild and deploy**.
+   Do the same on **porkour-server**.
+4. Check: open https://porkour-server-eu.onrender.com — it says `"turn": true`.
+
+The server mints 24-hour credentials and hands them to each browser; nothing else to change in the game.
+
 ## Sign in with Google — the Client ID
 
 1. https://console.cloud.google.com → create a project (e.g. "Porkour").

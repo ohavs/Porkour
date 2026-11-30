@@ -3,10 +3,13 @@
  * AND a Spanish entry (ES_X is typed against EN_X, so a missing one fails `tsc`).
  */
 export const EN_X = {
+  'bob.toShower': 'Bob is off to his shower', 'bob.inShower': 'Bob is in the shower', 'bob.fixShower': 'Bob is fixing his water heater',
+  'item.towel': "Bob's towel", 'm.coldShower': "Turn Bob's shower ice-cold (the heater out back)", 'm.towelSteal': "Hide Bob's towel before he's out of the shower",
+  'a.shower': 'Shower', 'a.showerGo': 'Bob: shower now', 'a.showerIn': 'Bob: straight into the shower', 'a.showerCold': 'Water heater: cold', 'a.tpBath': 'Bathroom', 'a.tpHeater': 'Water heater',
   'pw.drop': 'Drop', 'pw.throw': 'Throw', 'pw.holdThrow': 'Hold: throw', 'pw.grab': 'Grab', 'pw.pour': 'Pour', 'pw.pass': 'Pass',
   'pw.eat': 'Eat', 'pw.smoke': 'Smoke', 'pw.hit': 'Hit', 'pw.punch': 'Punch', 'pw.harvest': 'Harvest', 'pw.fill': 'Fill',
   'pw.two': 'Needs 2', 'pw.far': 'Too far', 'pw.light': 'Light', 'pw.lick': 'Lick', 'pw.turn': 'Turn', 'pw.holdTurn': 'Hold: turn',
-  'm.bonusLeft': 'bonus left', 'pw.mud': 'Mud', 'pw.lock': 'Pick', 'pw.dest': 'Goes here', 'pw.grow': 'Growing…', 'pw.holdOpen': 'Hold: open',
+  'm.bonusLeft': 'bonus left', 'pw.mud': 'Mud', 'pw.lock': 'Pick', 'pw.dest': 'Goes here', 'pw.grow': 'Growing…', 'pw.holdOpen': 'Hold: open', 'pw.pocket': 'Pocket',
   // admin panel (tabs + powers + punishments)
   'at.me': 'Me', 'at.players': 'Players', 'at.bob': 'Bob', 'at.world': 'World', 'at.farm': 'Farm', 'at.items': 'Items',
   'a.fp': 'First person (V)', 'a.powers': 'Powers', 'a.fly': 'Fly (Space up · C down · Shift fast)', 'a.ghost': 'Ghost (Bob, dog, animals ignore me)',
@@ -57,7 +60,7 @@ export const EN_X = {
   'a.minesNew': 'New mines', 'a.tpGulag': 'Teleport: gulag', 'a.hurtMe': 'Hurt me (−30 HP)', 'a.killMe': 'Kill me (gulag)',
   // the emote wheel (hold B)
   'em.hula': 'Hula Hog', 'em.robot': 'Robo Pork', 'em.disco': 'Pork Fever', 'em.spin': 'Bacon Spin', 'em.chicken': 'Cluck Strut', 'em.wiggle': 'Wiggle',
-  'key.emote': 'Dances (hold)', 'key.pass': 'Pass it',
+  'key.emote': 'Dances (hold)', 'key.pass': 'Pass it', 'key.pocket': 'Pocket it / take it out',
   'menu.rumble': 'Controller vibration', 'menu.soundOn': 'Sound on',
   'm.radioLure': 'Lure Bob: switch on a radio or TV and let him come to turn it off', 'm.pieBob': 'Bake a pie and throw it in Bob\'s face',
   'm.bubbleBath': 'Take a bubble bath', 'a.interiors': 'Inside the buildings', 'a.intRoom': 'Teleport: next furnished room',
@@ -77,7 +80,7 @@ export const EN_X = {
   'pm.exit': 'Main menu', 'pm.leave': 'Leave', 'pm.end': 'End game', 'pm.exitQ': 'Back to the main menu?', 'pm.leaveQ': 'Leave the room?',
   'pm.endQ': 'End the game for everyone?', 'pm.roundLost': 'This round will be lost', 'pm.yes': 'Yes', 'pm.no': 'No', 'pm.onScreen': 'Show on screen',
   'cx.move': 'Move', 'cx.look': 'Look', 'cx.jump': 'Jump', 'cx.hit': 'Hit · throw', 'cx.oink': 'Oink', 'cx.tilt': 'Pour', 'cx.reach': 'Reach',
-  'cx.view': 'View', 'cx.dance': 'Dance', 'cx.pass': 'Pass',
+  'cx.view': 'View', 'cx.dance': 'Dance', 'cx.pass': 'Pass', 'cx.pocket': 'Pockets',
   'm.discoBob': 'Put a record on and make Bob dance to it', 'a.intGramo': 'Record player on / off', 'a.intDisco': 'Bob: dance to the record',
   'm.floodSlip': 'Leave a tap running: Bob slips on the flooded floor', 'm.fireball': 'Fart next to a fire: FIREBALL',
   'm.fireballBob': 'Blow Bob up with a fart fireball', 'bob.tapOff': 'Bob is turning the tap off',
@@ -98,10 +101,13 @@ export const EN_X = {
 };
 
 export const ES_X: Record<keyof typeof EN_X, string> = {
+  'bob.toShower': 'Bob va a ducharse', 'bob.inShower': 'Bob está en la ducha', 'bob.fixShower': 'Bob está arreglando el calentador',
+  'item.towel': 'Toalla de Bob', 'm.coldShower': 'Pon la ducha de Bob helada (el calentador de atrás)', 'm.towelSteal': 'Esconde la toalla de Bob antes de que salga de la ducha',
+  'a.shower': 'Ducha', 'a.showerGo': 'Bob: a la ducha ya', 'a.showerIn': 'Bob: directo a la ducha', 'a.showerCold': 'Calentador: frío', 'a.tpBath': 'Baño', 'a.tpHeater': 'Calentador',
   'pw.drop': 'Soltar', 'pw.throw': 'Lanzar', 'pw.holdThrow': 'Mantén: lanzar', 'pw.grab': 'Agarrar', 'pw.pour': 'Verter', 'pw.pass': 'Pasar',
   'pw.eat': 'Comer', 'pw.smoke': 'Fumar', 'pw.hit': 'Golpear', 'pw.punch': 'Puñetazo', 'pw.harvest': 'Cosechar', 'pw.fill': 'Llenar',
   'pw.two': 'Hacen falta 2', 'pw.far': 'Muy lejos', 'pw.light': 'Encender', 'pw.lick': 'Lamer', 'pw.turn': 'Girar', 'pw.holdTurn': 'Mantén: girar',
-  'm.bonusLeft': 'quedan extras', 'pw.mud': 'Barro', 'pw.lock': 'Forzar', 'pw.dest': 'Va aquí', 'pw.grow': 'Creciendo…', 'pw.holdOpen': 'Mantén: abrir',
+  'm.bonusLeft': 'quedan extras', 'pw.mud': 'Barro', 'pw.lock': 'Forzar', 'pw.dest': 'Va aquí', 'pw.grow': 'Creciendo…', 'pw.holdOpen': 'Mantén: abrir', 'pw.pocket': 'Bolsillo',
   'at.me': 'Yo', 'at.players': 'Jugadores', 'at.bob': 'Bob', 'at.world': 'Mundo', 'at.farm': 'Granja', 'at.items': 'Objetos',
   'a.fp': 'Primera persona (V)', 'a.powers': 'Poderes', 'a.fly': 'Volar (Espacio sube · C baja · Mayús rápido)', 'a.ghost': 'Fantasma (Bob, el perro y los animales me ignoran)',
   'a.respawn': 'Volver a la pocilga', 'a.jail': 'Cárcel', 'a.unjail': 'Liberar', 'a.freezeP': 'Congelar', 'a.unfreeze': 'Descongelar',
@@ -146,7 +152,7 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'a.mines': 'Minas', 'a.minesOn': 'Minas en cada ronda', 'a.mineMe': 'Mina delante de mí', 'a.mineBob': 'Mina delante de Bob',
   'a.minesNew': 'Minas nuevas', 'a.tpGulag': 'Teletransporte: gulag', 'a.hurtMe': 'Hacerme daño (−30 PV)', 'a.killMe': 'Matarme (gulag)',
   'em.hula': 'Hula cerdito', 'em.robot': 'Robo-cerdo', 'em.disco': 'Fiebre porcina', 'em.spin': 'Giro beicon', 'em.chicken': 'Baile del pollo', 'em.wiggle': 'Meneíto',
-  'key.emote': 'Bailes (mantén)', 'key.pass': 'Pásalo',
+  'key.emote': 'Bailes (mantén)', 'key.pass': 'Pásalo', 'key.pocket': 'Al bolsillo / sacarlo',
   'menu.rumble': 'Vibración del mando', 'menu.soundOn': 'Sonido activado',
   'm.radioLure': 'Atrae a Bob: enciende una radio o una tele y deja que venga a apagarla', 'm.pieBob': 'Hornea una tarta y tírasela a Bob a la cara',
   'm.bubbleBath': 'Date un baño de burbujas', 'a.interiors': 'Dentro de los edificios', 'a.intRoom': 'Teletransporte: siguiente sala amueblada',
@@ -165,7 +171,7 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'pm.exit': 'Menú principal', 'pm.leave': 'Salir', 'pm.end': 'Terminar', 'pm.exitQ': '¿Volver al menú principal?', 'pm.leaveQ': '¿Salir de la sala?',
   'pm.endQ': '¿Terminar la partida para todos?', 'pm.roundLost': 'Se perderá esta ronda', 'pm.yes': 'Sí', 'pm.no': 'No', 'pm.onScreen': 'Ver en pantalla',
   'cx.move': 'Moverse', 'cx.look': 'Mirar', 'cx.jump': 'Saltar', 'cx.hit': 'Golpe · lanzar', 'cx.oink': 'Oink', 'cx.tilt': 'Verter', 'cx.reach': 'Alcance',
-  'cx.view': 'Vista', 'cx.dance': 'Bailar', 'cx.pass': 'Pasar',
+  'cx.view': 'Vista', 'cx.dance': 'Bailar', 'cx.pass': 'Pasar', 'cx.pocket': 'Bolsillos',
   'm.discoBob': 'Pon un disco y haz que Bob baile', 'a.intGramo': 'Tocadiscos sí / no', 'a.intDisco': 'Bob: baila con el disco',
   'm.floodSlip': 'Deja un grifo abierto: Bob resbala en el suelo inundado', 'm.fireball': 'Tírate un pedo junto al fuego: ¡BOLA DE FUEGO!',
   'm.fireballBob': 'Haz volar a Bob con una bola de fuego de pedo', 'bob.tapOff': 'Bob está cerrando el grifo',

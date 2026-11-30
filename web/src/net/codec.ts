@@ -25,6 +25,8 @@ export class Writer {
     if (b.length < 255) this.u8w(b.length); else { this.u8w(255); this.u32(b.length); }
     this.need(b.length); this.u8.set(b, this.n); this.n += b.length; return this;
   }
+  /** Raw bytes as they are (a block written by another Writer). */
+  bytesRaw(b: Uint8Array) { this.need(b.length); this.u8.set(b, this.n); this.n += b.length; return this; }
   /** Copy of the written bytes, with `head` free bytes in front (relay header). */
   bytes(head = 0) { const out = new Uint8Array(this.n + head); out.set(this.u8.subarray(0, this.n), head); return out; }
 }

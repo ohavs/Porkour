@@ -8,12 +8,12 @@
  */
 import { setPadDev, isPS } from '../game/padGlyph';
 
-export type Button = 'jump' | 'sprint' | 'fart' | 'stand' | 'wallow' | 'grab' | 'attack' | 'oink' | 'tilt' | 'view' | 'emote' | 'pass';
+export type Button = 'jump' | 'sprint' | 'fart' | 'stand' | 'wallow' | 'grab' | 'attack' | 'oink' | 'tilt' | 'view' | 'emote' | 'pass' | 'pocket';
 
 const KEYS: Record<string, Button> = {
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyQ: 'fart', KeyE: 'stand',
   KeyC: 'wallow', ControlLeft: 'wallow', KeyF: 'oink', KeyR: 'tilt', KeyV: 'view',
-  KeyB: 'emote', KeyG: 'pass',
+  KeyB: 'emote', KeyG: 'pass', KeyX: 'pocket',
 };
 /** Gamepad: RB = tip (pour), R3 = oink, D-pad up / down = reach further / back, View (Back) = first ↔ third person. */
 const PAD: Partial<Record<number, Button>> = { 0: 'jump', 1: 'fart', 2: 'wallow', 3: 'stand', 6: 'grab', 7: 'attack', 4: 'sprint', 10: 'sprint', 5: 'tilt', 11: 'oink', 8: 'view', 14: 'emote', 15: 'pass' };

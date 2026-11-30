@@ -53,6 +53,7 @@ export const ADMIN = {
   daySpeed: 1,          // × clock speed
   gameSpeed: 1,         // × simulation speed
   netLag: 0,            // online test: extra delay (ms) on everything this browser sends
+  netLoss: 0,           // online test: share (0..1) of the delta snapshots this browser drops on arrival (packet loss)
   predict: true,        // online player: move my own pig on my machine at once (client-side prediction)
   roundMins: 10,        // round length (minutes)
   showSight: false,     // HUD line: does Bob see me right now
@@ -96,6 +97,8 @@ export const G = {
   cage: null as any,
   /** Bob's bear traps (world/traps.ts). */
   traps: null as any,
+  /** Farm 5's rideable sleds (world/sleds.ts), or null. */
+  sleds: null as import('../world/sleds').Sleds | null,
   /** Pen gates (world/gates.ts). */
   gates: null as any,
   /** Bob's outhouses (world/outhouse.ts). */
@@ -118,6 +121,8 @@ export const G = {
   porch: null as any,
   /** Bob's lunch in his farmhouse kitchen (world/lunch.ts), when the farm has the house. */
   lunch: null as any,
+  /** Bob's shower (world/shower.ts), when the farm has the house. */
+  shower: null as any,
   /** Land mines (world/mines.ts) and the pigs' gulag (world/gulag.ts: dead pigs work their way out). */
   mines: null as any, gulag: null as any,
   /** Cannabis mode's smoking lounge (world/lounge.ts: the couch). */

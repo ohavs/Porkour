@@ -10,7 +10,13 @@ import { t, onLang, type Key } from '../i18n';
 import { sightPoint } from '../world/cover';
 import { IC, kc, type IconId } from './icons';
 import { HANDS } from '../world/hands';
-import { SNACK_IDS } from '../world/snacks';
+import { SNACK, SNACK_IDS, type SnackId } from '../world/snacks';
+import { POCKETS, pocketable, pocketThumb } from './pockets';
+/** Rush mode per boost: its glow colour + the ability ring it powers. */
+const RUSH: Record<SnackId, { c: string; ring: string }> = {
+  beans: { c: 'rgba(150,200,60,.55)', ring: 'fart' }, spinach: { c: 'rgba(60,200,90,.55)', ring: 'grab' },
+  energy: { c: 'rgba(80,190,255,.55)', ring: 'sprint' }, dogfood: { c: 'rgba(210,150,80,.55)', ring: 'wallow' },
+};
 
 const v1 = new THREE.Vector3();
 
@@ -39,7 +45,7 @@ export const SVG = {
 const WORD: Partial<Record<IconId, string>> = {
   drop: 'pw.drop', throw: 'pw.throw', grab: 'pw.grab', pour: 'pw.pour', pass: 'pw.pass', eat: 'pw.eat', cookie: 'pw.eat',
   cig: 'pw.smoke', joint: 'pw.smoke', whack: 'pw.hit', fist: 'pw.punch', sickle: 'pw.harvest', water: 'pw.fill',
-  two: 'pw.two', reach: 'pw.far', lighter: 'pw.light', tongue: 'pw.lick', circle: 'pw.turn', mud: 'pw.mud', lock: 'pw.lock',
+  two: 'pw.two', reach: 'pw.far', lighter: 'pw.light', tongue: 'pw.lick', circle: 'pw.turn', mud: 'pw.mud', lock: 'pw.lock', pocket: 'pw.pocket',
 };
 let wordOf: Map<string, string> | null = null;
 function pill(...xs: string[]) {
@@ -93,6 +99,25 @@ kbd.kc { font-family: system-ui, 'Segoe UI', sans-serif; font-weight:700; font-s
 @keyframes emPop { from { transform: var(--tr) scale(.2); } to { transform: var(--tr) scale(1); } }
 .wpt .ic { width:30px; height:30px; margin: 0 auto 1px; }
 #toast .ic { display:inline-block; width:38px; height:38px; vertical-align:-8px; margin-right:6px; }
+/* rush mode (user s29: food boosts = a visible temporary "rush" on screen): coloured pulsing screen edges, the ability
+   it powers glows, a big badge with a countdown ring; energy + running = speed lines */
+#rush { position:fixed; inset:0; pointer-events:none; z-index:4; opacity:0; transition: opacity .4s; }
+#rush.on { opacity:1; }
+#rush .edge { position:absolute; inset:0; box-shadow: inset 0 0 90px 22px var(--rc, rgba(255,209,102,.5)); animation: rushPulse .9s ease-in-out infinite alternate; }
+#rush .lines { position:absolute; inset:-20%; opacity:0; transition: opacity .25s;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,.0) 0deg 5deg, rgba(255,255,255,.22) 5deg 5.6deg, rgba(255,255,255,0) 5.6deg 11deg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 38%, #000 70%); mask: radial-gradient(circle at 50% 50%, transparent 38%, #000 70%); animation: rushSpin 1.6s linear infinite; }
+#rush.fast .lines { opacity:1; }
+@keyframes rushPulse { from { opacity:.55; } to { opacity:1; } }
+@keyframes rushSpin { to { transform: rotate(11deg); } }
+.ab.boost { box-shadow: inset 0 0 0 3px var(--rc), 0 0 18px var(--rc); animation: abBoost .7s ease-in-out infinite alternate; }
+@keyframes abBoost { to { transform: scale(1.09); } }
+.sb.rush { padding:3px 9px 3px 4px; background: rgba(30,16,6,.62); box-shadow: 0 0 0 2px var(--rc), 0 0 14px var(--rc); }
+.sb.rush .rt { position:relative; width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; background: conic-gradient(var(--rc) var(--f), rgba(0,0,0,.35) 0); }
+.sb.rush .rt::before { content:''; position:absolute; inset:4px; border-radius:50%; background:#3b2412; }
+.sb.rush .rt .ic { position:relative; width:30px; height:30px; }
+.sb.rush.ending { animation: sbFlash .35s ease-in-out infinite alternate; }
+.sb.pk { gap:4px; } .sb.pk img { width:34px; height:34px; border-radius:8px; background: rgba(255,246,230,.16); }
 `;
 
 /** HTML HUD: ability rings with cooldowns, clock, Bob's chip + marker, prompts, toasts, a controls card that fades out. */
@@ -117,6 +142,7 @@ export class Hud {
   showHelp = true;
   /** Farm alert meter under Bob's chip: his face (redder per level), 3 pips filling toward the next level, the level name. */
   private alertEl: HTMLElement; private alertKey = '';
+  private rushEl!: HTMLElement; private rushKey = '';
 
   constructor() {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -133,6 +159,8 @@ export class Hud {
     this.renderHelp();
     onLang(() => this.renderHelp());
     onPadDev(() => this.renderHelp());
+    this.rushEl = document.createElement('div'); this.rushEl.id = 'rush'; this.rushEl.innerHTML = '<div class="lines"></div><div class="edge"></div>';
+    document.body.appendChild(this.rushEl);
     this.alertEl = document.createElement('div'); this.alertEl.id = 'alert'; this.alertEl.className = 'txt l0';
     document.getElementById('hud')!.appendChild(this.alertEl);
     // hidden on the title screen (it covered the logo); shown when the game starts (flashHelp)
@@ -155,11 +183,11 @@ export class Hud {
       this.help.innerHTML = `<h3>${t('help.title')}</h3>` +
         pr('LS', 'help.move') + pr('RS', 'help.look') + pr('A', 'help.jump') + pr('LT', 'help.grab') + pr('RT', 'help.punch') + pr('LB', 'help.sprint') +
         pr('B', 'help.fart') + pr('X', 'help.wallow') + pr('Y', 'help.stand') + pr('R3', 'help.oink') + pr('RB', 'help.tilt') + pr('DUD', 'help.reach') +
-        pr('VIEW', 'help.view') + pr('DL', 'key.emote' as Key) + pr('DR', 'key.pass' as Key) + pr('MENU', 'menu.settings' as Key);
+        pr('VIEW', 'help.view') + pr('DL', 'key.emote' as Key) + pr('DR', 'key.pass' as Key) + pr('DR', 'key.pocket' as Key) + pr('MENU', 'menu.settings' as Key);
     } else this.help.innerHTML = `<h3>${t('help.title')}</h3>` +
       row('WASD', 'help.move') + row(t('key.mouse'), 'help.look') + row(t('key.space'), 'help.jump') +
       row(t('key.rmb'), 'help.grab') + row(t('key.lmb'), 'help.punch') + row(t('key.shift'), 'help.sprint') + row('Q', 'help.fart') +
-      row('C', 'help.wallow') + row('E', 'help.stand') + row('F', 'help.oink') + row('R', 'help.tilt') + row('V', 'help.view') + row('B', 'key.emote' as Key) + row('G', 'key.pass' as Key) + `<div class="keys">${t('help.keys')}</div>`;
+      row('C', 'help.wallow') + row('E', 'help.stand') + row('F', 'help.oink') + row('R', 'help.tilt') + row('V', 'help.view') + row('B', 'key.emote' as Key) + row('G', 'key.pass' as Key) + row('X', 'key.pocket' as Key) + `<div class="keys">${t('help.keys')}</div>`;
     const labels: Record<string, Key> = { grab: 'ab.grab', sprint: 'ab.sprint', fart: 'ab.fart', wallow: 'ab.wallow', stand: 'ab.stand' };
     for (const k in this.ab) {
       this.ab[k].lbl.textContent = t(labels[k]);
@@ -222,6 +250,25 @@ export class Hud {
     a.was = f;
   }
 
+  /** Rush mode: the screen edges glow in the boost's colour, the ability it powers glows, energy + running = speed lines. */
+  private updateRush(pig: Pig) {
+    const on = SNACK_IDS.filter((k) => pig.boosted(k) && !pig.out);
+    const fast = on.includes('energy') && pig.body.linvel && Math.hypot(pig.body.linvel().x, pig.body.linvel().z) > 5.5;
+    const key = on.join() + (fast ? '!' : '');
+    if (key !== this.rushKey) {
+      this.rushKey = key;
+      const top = on[on.length - 1];
+      this.rushEl.classList.toggle('on', on.length > 0);
+      this.rushEl.classList.toggle('fast', !!fast);
+      if (top) this.rushEl.style.setProperty('--rc', RUSH[top].c);
+      for (const id of Object.keys(this.ab)) {
+        const k = on.find((x) => RUSH[x].ring === id);
+        this.ab[id].el.classList.toggle('boost', !!k);
+        if (k) this.ab[id].el.style.setProperty('--rc', RUSH[k].c);
+      }
+    }
+  }
+
   private lastClock = '';
   updateClock() {
     const h = G.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 6) * 10;
@@ -281,6 +328,7 @@ export class Hud {
     else if (st === 'sleep') { txt = t('bob.sleep'); cls = 'blue'; ic = 'zzz'; }
     else if (st === 'away') { txt = t('bob.market'); cls = 'blue'; ic = 'cart'; }
     else if (st === 'loo' || st === 'inLoo') { txt = t(st === 'loo' ? 'bob.loo' : 'bob.inLoo'); cls = 'blue'; ic = 'loo'; }
+    else if (st === 'shower' || st === 'inShower') { txt = t(st === 'shower' ? 'bob.toShower' : 'bob.inShower'); cls = 'blue'; ic = 'water'; }
     else if (st === 'toHammock' || st === 'hammock') { txt = t(st === 'hammock' ? 'bob.nap' : 'bob.toNap'); cls = 'blue'; ic = 'zzz'; }
     else if (st === 'phone' || st === 'onPhone') { txt = t(st === 'phone' ? 'bob.phone' : 'bob.onPhone'); cls = 'blue'; ic = 'phone'; }
     else if (st === 'hot') { txt = t(bob.activity); cls = 'green'; ic = bob.activity === 'bob.yuck' ? 'mud' : 'fire'; }
@@ -295,7 +343,7 @@ export class Hud {
     this.bob.title = txt;
     // marker
     let sym = '', col = '#ffd166', fill = 0;
-    if (st === 'sleep' || st === 'away' || st === 'inLoo') { this.mark.style.opacity = '0'; return; }
+    if (st === 'sleep' || st === 'away' || st === 'inLoo' || st === 'inShower') { this.mark.style.opacity = '0'; return; }
     if (bob.chasing || st === 'carry' || st === 'taunt') { sym = '!'; col = '#ff5a3c'; fill = 1; }
     else if (st === 'down' || st === 'stagger') { sym = '✦'; col = '#fff1a8'; fill = 1; }
     else if (st === 'cough') { sym = '~'; col = '#b6e36a'; fill = 1; }
@@ -362,7 +410,7 @@ export class Hud {
     this.pickEl!.style.opacity = on ? '1' : '0';
   }
 
-  /** `goal`: where a prank wants the thing you hold (shown instead of the stash hint). */
+  /** `goal`: the icon of where a prank wants the thing you hold (the pond, Bob, the well…). */
   update(pig: Pig, fps: number, goal = '') {
     this.ring('sprint', pig.readiness('sprint'), pig.sprinting);
     this.ring('fart', pig.readiness('fart'));
@@ -370,6 +418,7 @@ export class Hud {
     this.ring('wallow', 1, pig.mode === 'wallow');
     this.ring('stand', 1, pig.standing);
     this.ring('grab', 1, !!pig.held);
+    this.updateRush(pig);
     this.updateClock();
     // prompt: key + icon pairs, no sentences (what a thing is and where it goes: the arrows / coin value show that)
     const P = pill, row = (...xs: string[]) => `<div class="pr">${xs.join('')}</div>`;
@@ -396,8 +445,11 @@ export class Hud {
     else if (G.phones?.oinkNow(pig)) p = row(P(kc('F'), IC.pig, IC.phone));
     else if (pig.handle) p = row(P(IC.rmb, IC.drop), pig.handle.kind === 'crank' ? P(IC.lmb, IC.hold, IC.circle) : P(IC.mouse, IC[pig.handle.icon]));
     const passIc = pig.held && pig.held.kind !== 'pig' && !coop(pig.held) && (G.pigs as Pig[]).some((o) => o !== pig && !o.out && !o.absent && !o.held && !o.heldBy && o.mode === 'normal' && !o.gulag && o.pos.distanceTo(pig.pos) - (o.seat >= 0 ? 0.6 : 0) < 2.6) ? P(kc('G'), IC.pass) : '';   // (only when G really passes: the same test as Pig.passHeld)
-    if (pig.held && useIc && !chainIc && snack?.left && !pig.out) p = row(`<span class="pp go">${IC.lmb}${useIc}</span>`, P(IC.rmb, IC.drop), passIc, P(IC.lmb, IC.hold, IC.throw));   // a snack: the click comes first
-    else if (pig.held) p = row(P(IC.rmb, IC.drop), passIc, pours(pig.held) ? P(kc('R'), IC.pour) : '', dest ? P(IC.aim, IC[dest]) : '', coop(pig.held) && !(pig.held as { helper?: unknown }).helper ? P(IC.two) : '', useIc ? P(IC.lmb, useIc) : '', useIc || weapon ? P(IC.lmb, IC.hold, IC.throw) : P(IC.lmb, IC.throw), weapon ? P(IC.lmb, IC.whack) : '', val(pig.held) ? P(val(pig.held)) : '',
+    if (pig.riding) p = row(P(kc('Q'), IC.cloud, IC.sled), P(kc(t('key.space')), IC.feet));   // on a sled: the stick steers, Q = a boost, Space = off
+    else if (pig.held && useIc && !chainIc && snack?.left && !pig.out) p = row(`<span class="pp go">${IC.lmb}${useIc}</span>`, P(IC.rmb, IC.drop), passIc, P(IC.lmb, IC.hold, IC.throw));   // a snack: the click comes first
+    else if (pig.held) p = row(P(IC.rmb, IC.drop), passIc, pours(pig.held) ? P(kc('R'), IC.pour) : '', dest ? P(IC.aim, IC[dest]) : goal ? P(IC.aim, goal) : val(pig.held) ? P(IC.aim, IC.stash) : '',   // (what it's for: where it goes)
+      coop(pig.held) && !(pig.held as { helper?: unknown }).helper ? P(IC.two) : '', useIc ? P(IC.lmb, useIc) : '', useIc || weapon ? P(IC.lmb, IC.hold, IC.throw) : P(IC.lmb, IC.throw), weapon ? P(IC.lmb, IC.whack) : '', val(pig.held) ? P(val(pig.held)) : '',
+      pocketable(pig.held) && pig.pockets.length < POCKETS ? P(kc('X'), IC.pocket) : '',
       gate?.state === 'locked' && weapon ? P(IC.lmb, IC.whack, IC.lock, `<b>${gate.padHp}</b>`) : gate?.state === 'shut' ? P(IC.rmb, IC.gate) : '');
     else if (G.cage?.canPick(pig)) p = row(P(IC.rmb, IC.lock));
     else if (gate) p = gate.state === 'locked' ? row(P(IC.rmb, IC.lock), P(kc(t('key.shift')), ICONS.sprint)) : row(P(IC.rmb, IC.gate));
@@ -427,8 +479,13 @@ export class Hud {
     const B = (ic: string, n = '', warn = false) => `<span class="sb${warn ? ' warn' : ''}">${ic}${n}</span>`;
     if (pig.muddy > 0) st.push(B(G.snowy ? IC.snow : IC.mud, String(Math.ceil(pig.muddyUntil - pig.now))));
     if (pig.mode === 'wallow') st.push(B(IC.dead));
-    for (const k of SNACK_IDS) if (pig.boosted(k)) st.push(B(IC[`boost_${k}`], String(Math.ceil(pig.boostUntil[k] - pig.now))));
+    for (const k of SNACK_IDS) if (pig.boosted(k)) {
+      const left = pig.boostUntil[k] - pig.now, f = clamp(left / SNACK.secs[k], 0, 1);
+      st.push(`<span class="sb rush${left < 4 ? ' ending' : ''}" style="--rc:${RUSH[k].c};--f:${Math.round(f * 40) * 9}deg"><span class="rt">${IC[`boost_${k}`]}</span>${Math.ceil(left)}</span>`);
+    }
     if (pig.smoking) st.push(B(IC.cig, String(Math.ceil(pig.cigUntil - pig.now))));
+    // pockets: what's in them (little pictures), X takes the last one out
+    if (pig.pockets.length) st.push(`<span class="sb pk">${pig.held ? '' : kc('X')}${IC.pocket}${pig.pockets.map((pr) => { const u = pocketThumb(pr); return u ? `<img src="${u}" alt="">` : IC.grab; }).join('')}${pig.pockets.some((pr) => pr.value > 0) ? `<i class="coin"></i>${pig.pockets.reduce((a, pr) => a + pr.value, 0)}` : ''}</span>`);
     // health: only when hurt (a heart + a bar)
     if (pig.hp < HP.max - 0.5 && !pig.gulag) st.push(`<span class="sb hp${pig.hp < 35 ? ' warn' : ''}">${IC.heart}<span class="mbar"><i style="width:${Math.round(pig.hp)}%"></i></span></span>`);
     // the mouse wheel stretched my arms / neck: how far

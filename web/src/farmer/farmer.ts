@@ -24,6 +24,7 @@ import { NAP, type Hammock } from '../world/hammock';
 import { BED, type Farmhouse } from '../world/farmhouse';
 import { COFFEE, type Porch } from '../world/porch';
 import { MEAL, PH, type Lunch } from '../world/lunch';
+import { SHOWER, type Shower } from '../world/shower';
 
 /** Tuning. */
 export const BOB = {
@@ -107,7 +108,7 @@ export interface Chore {
 type State = 'routine' | 'investigate' | 'suspect' | 'chase' | 'search' | 'windup' | 'lunge' | 'recover' | 'carry' | 'dust'
   | 'stagger' | 'down' | 'cough' | 'fist' | 'pant' | 'guard' | 'slapWind' | 'slap' | 'taunt' | 'dance' | 'shoo' | 'sleep' | 'off' | 'tidy'
   | 'aim' | 'shoot' | 'setTrap' | 'market' | 'away' | 'gate' | 'job' | 'loo' | 'inLoo' | 'phone' | 'onPhone' | 'toHammock' | 'hammock'
-  | 'hot' | 'cool' | 'dunk' | 'meal';
+  | 'hot' | 'cool' | 'dunk' | 'meal' | 'shower' | 'inShower';
 
 /** A farm thing Bob fixes once he notices it (farm 4: a jack-o'-lantern that went out). Sources live in `G.jobs`. */
 export interface BobJob {
@@ -317,9 +318,9 @@ export class Farmer {
   get chasing() { return ['chase', 'windup', 'lunge', 'recover', 'fist', 'pant', 'slapWind', 'slap', 'aim', 'shoot'].includes(this.state); }
   /** What he carries around at this alert level (shown in his hand when no chore tool is). */
   get weapon(): '' | 'fork' | 'gun' { return this.level >= 3 ? 'gun' : this.level >= 2 ? 'fork' : ''; }
-  get asleep() { return this.state === 'sleep' || this.state === 'off' || this.state === 'away' || this.state === 'inLoo'; }
+  get asleep() { return this.state === 'sleep' || this.state === 'off' || this.state === 'away' || this.state === 'inLoo' || this.state === 'inShower'; }
   /** In the house asleep, off to the market or in the outhouse (not on the farm, but he'll be back). */
-  private get gone() { return this.state === 'sleep' || this.state === 'away' || this.state === 'inLoo'; }
+  private get gone() { return this.state === 'sleep' || this.state === 'away' || this.state === 'inLoo' || this.state === 'inShower'; }
   private get gate() { return v1.copy(this.zones.roadGate); }
   get flashlightOn() { return G.night > 0.5 && !this.asleep && this.state !== 'down' && !this.dozing; }
   /** Dozing on a chore (the porch rocker): eyes shut, flashlight off — also at night. */
@@ -333,6 +334,7 @@ export class Farmer {
     if (this.state === 'onPhone' && s !== 'onPhone') { (G.phones as Phones | null)?.hangUp(); this.lookYaw = 0; }
     if (this.state === 'hammock' && s !== 'hammock') { (G.hammock as Hammock | null)?.climbOut(); this.body.setEnabled(true); this.parts.setEnabled(true); }
     if (this.state === 'meal' && s !== 'meal') this.leaveMeal();
+    if (this.state === 'inShower' && s !== 'inShower') { (G.shower as Shower | null)?.bobLeave(); this.body.setEnabled(true); this.parts.setEnabled(true); this.visual.root.visible = true; }
     this.state = s; this.stateT = this.now;
   }
   /** Day chores, evening flashlight round, bed at night — but on alert (2+) he keeps patrolling all night. */
@@ -398,6 +400,8 @@ export class Farmer {
     if (this.bedRest) this.bedWeight(false);
     this.bedRest = false; this.bedWake = 0; this.bedHeard = null;
     this.loo = null; this.looNext = this.now + looFirst(); this.looHeard = null;
+    if (this.state === 'inShower') { (G.shower as Shower | null)?.bobLeave(); this.state = 'routine'; }
+    this.showered1 = false; this.showered2 = false; this.showerBy = this.now + 45; this.eveHour = SHOWER.eveHour + Math.random() * SHOWER.eveSpread; this.showerHeard = null;
     this.phoneCall = -1;
     if (this.state === 'hammock') { (G.hammock as Hammock | null)?.climbOut(); this.body.setEnabled(true); this.parts.setEnabled(true); }
     this.napped = false; this.napHour = NAP.hour + Math.random() * NAP.spread; this.napHeard = null; this.afterStun = null; this.setMud(0);
@@ -438,7 +442,7 @@ export class Farmer {
   knockDown() { if (this.gone) this.wake(); if (this.state !== 'off' && this.state !== 'down') this.hit(BOB.knockdown + 10, this.forward.clone()); }
   /** Admin: pick this pig up right now (tests the limp, dangling pig). */
   carryMe(p: Pig) { if (this.state === 'off' || this.state === 'down') return; if (this.gone) this.wake(); this.stopRiding(); this.pickUp(p); }
-  private calm() { return ['routine', 'investigate', 'search', 'suspect', 'guard', 'dust', 'dance', 'tidy', 'setTrap', 'market', 'gate', 'job', 'loo', 'phone', 'onPhone', 'toHammock', 'meal'].includes(this.state); }
+  private calm() { return ['routine', 'investigate', 'search', 'suspect', 'guard', 'dust', 'dance', 'tidy', 'setTrap', 'market', 'gate', 'job', 'loo', 'phone', 'onPhone', 'toHammock', 'meal', 'shower'].includes(this.state); }
 
   // ================================================================== fixed step
   preStep(dt: number) {
@@ -452,6 +456,7 @@ export class Farmer {
     if (this.state === 'sleep') { this.sleepStep(dt); return; }
     if (this.state === 'away') { if (!marketHours()) this.wake(); return; }
     if (this.state === 'inLoo') { this.looStep(); return; }
+    if (this.state === 'inShower') { this.showerStep(); return; }
     if (this.state === 'hammock') { this.napStep(); return; }
     if (this.seated) { this.seatStep(dt); return; }
     const p = this.body.translation(); this.pos.set(p.x, p.y - CENTER, p.z);
@@ -575,6 +580,7 @@ export class Farmer {
       case 'cool': want = this.coolStep(dt); break;
       case 'dunk': this.dunkStep(dt); break;
       case 'meal': want = this.mealStep(dt); break;
+      case 'shower': want = this.showerWalk(dt); break;
       case 'fist': {
         const t = this.target;
         if (t) this.face(t.pos, dt, 8);
@@ -657,6 +663,8 @@ export class Farmer {
       if ((br.def?.id === 'cheeseWheel' || br.def?.id === 'prizeCheese') && rel > 3.2) { this.cheesed(ov, br.def.id === 'prizeCheese'); return; }
       // a snowball rolled up big (farm 5)
       if (br.def?.id === 'snowboulder' && rel > 2.4) { this.snowballed(ov, o.radius); return; }
+      // farm 5: a pig sledding into him at speed: bowled over
+      if (br.def?.id === 'sled' && rel > 4.5 && (G.pigs as { seat: number }[]).some((p) => p.seat >= 0 && G.sleds?.list.some((x) => x.seat === p.seat && x.pr === (o as unknown)))) { this.sledded(ov); return; }
       if (rel < 6.5 || o.mass < 2) return;
       if ((this.hitBy.get(o) ?? -10) > this.now - 0.6) return;
       this.hitBy.set(o, this.now);
@@ -691,6 +699,11 @@ export class Farmer {
     if (!this.gone) return;
     if (this.state === 'inLoo') {   // out of the outhouse (admin / the dog barked): he goes to look
       this.exitLoo(false);
+      if (at) { this.searchAt.copy(at); this.go('investigate'); this.voice('huh'); }
+      return;
+    }
+    if (this.state === 'inShower') {   // out of the shower (admin / the dog barked)
+      this.exitShower(false);
       if (at) { this.searchAt.copy(at); this.go('investigate'); this.voice('huh'); }
       return;
     }
@@ -1164,6 +1177,7 @@ export class Farmer {
   private routine(dt: number) {
     if (marketHours() && !this.marketDone && !this.carrying) { this.stopRiding(); this.doing = false; this.path = []; this.go('market'); this.voice('mutter', 0.6); return 0; }
     if (this.wantTrap()) { this.stopRiding(); this.doing = false; this.path = []; this.go('setTrap'); this.voice('mutter'); return 0; }
+    if (this.showerWanted()) { this.stopRiding(); this.doing = false; this.path = []; this.go('shower'); this.voice('mutter', 0.6); G.events.push({ type: 'bobShower' }); return 0; }
     const phase = this.phaseNow();
     let c = this.chores[this.choreIdx];
     if ((c.phase ?? 'day') !== phase && !(this.doing && c.id === 'mow')) {
@@ -1682,6 +1696,96 @@ export class Farmer {
   }
   private sipSoon = false;
 
+  // ================================================================== his shower (world/shower.ts)
+  private showered1 = false; private showered2 = false; private showerBy = 45; private eveHour = SHOWER.eveHour;
+  private showerUntil = 0; private showerHeard: THREE.Vector3 | null = null;
+  /** His morning shower as the round starts (the pigs' head start), an evening wash before the night round. */
+  private showerWanted() {
+    const sh = G.shower as Shower | null;
+    if (!sh?.usable || this.carrying || G.mod === 'grumpy' && this.showered1) return false;
+    if (!this.showered1 && this.now < this.showerBy) return true;
+    return !this.showered2 && G.hour >= this.eveHour && G.hour < this.eveHour + 1.5;
+  }
+  /** Admin: off to the shower now / straight in. */
+  showerNow(inside = false) {
+    const sh = G.shower as Shower | null;
+    if (!sh || this.state === 'off' || this.state === 'down' || this.state === 'inShower') return;
+    if (this.gone) this.wake();
+    if (this.carrying) this.release(false);
+    this.stopRiding(); this.doing = false; this.path = []; this.target = null; this.hunt = null;
+    if (inside) this.enterShower(sh); else { this.go('shower'); G.events.push({ type: 'bobShower' }); }
+  }
+  private showerWalk(dt: number) {
+    const sh = G.shower as Shower | null;
+    if (!sh?.usable || sh.bobIn) { this.showered1 = this.showered2 = true; this.backToWork(); return 0; }
+    this.activity = 'bob.toShower';
+    if (this.now - this.stateT > 45) { this.showered1 = true; if (G.hour >= this.eveHour) this.showered2 = true; this.backToWork(); return 0; }   // (can't get there)
+    const d = this.moveTo(sh.standAt, BOB.walk * 1.1, dt);
+    if (d < 0.6 || (d < 2.2 && this.stuck >= 2)) { this.stuck = 0; this.enterShower(sh); return 0; }
+    return BOB.walk * 1.1;
+  }
+  private enterShower(sh: Shower) {
+    this.stopRiding(); this.dropProp(); this.doing = false; this.path = [];
+    if (!this.showered1) this.showered1 = true; else this.showered2 = true;
+    this.go('inShower'); this.activity = 'bob.inShower';
+    sh.bobEnter();
+    this.showerUntil = this.now + SHOWER.time * (0.85 + Math.random() * 0.3); this.showerHeard = null;
+    const p = sh.inside; this.pos.copy(p);
+    this.body.setTranslation({ x: p.x, y: p.y + CENTER + 0.05, z: p.z }, true); this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setEnabled(false); this.parts.setEnabled(false); this.visual.root.visible = false;
+    this.vel.set(0, 0, 0);
+  }
+  /** Behind the curtain: blind; over the water he only hears what's close. Ice-cold water = out at once. */
+  private showerStep() {
+    const sh = G.shower as Shower | null;
+    if (!sh) { this.go('routine'); return; }
+    this.activity = 'bob.inShower';
+    if (sh.cold >= 1) { this.coldOut(sh); return; }
+    for (const n of G.noises) {
+      if (n.t <= this.noiseT) continue;
+      this.noiseT = n.t;
+      const d = Math.hypot(n.x - sh.inside.x, n.z - sh.inside.z);
+      if (d < Math.min(SHOWER.hear, n.radius) * ALERT.hear[this.level] * modHear() && d > 0.1) {
+        if (!this.showerHeard) this.voice('huh', 0.7);
+        this.showerHeard = new THREE.Vector3(n.x, n.y, n.z); this.showerUntil = Math.min(this.showerUntil, this.now + 1.8);
+      }
+    }
+    if (this.now > this.showerUntil) this.exitShower(false);
+  }
+  /** Out of the shower: steps out (towel? — gone = he searches), or to look at what he heard. */
+  private exitShower(cold: boolean) {
+    const sh = G.shower as Shower | null; if (!sh) return;
+    const at = sh.standAt;
+    this.state = 'routine';   // (go() below must not run the leave twice)
+    sh.bobLeave();
+    this.body.setEnabled(true); this.parts.setEnabled(true); this.visual.root.visible = true;
+    this.body.setTranslation({ x: at.x, y: at.y + CENTER + 0.05, z: at.z }, true); this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.pos.copy(at); this.parts.snap(); this.vel.set(0, 0, 0);
+    this.yaw = Math.atan2(at.x - sh.inside.x, at.z - sh.inside.z);
+    this.doing = false; this.path = []; this.stuck = 0;
+    if (cold) return;
+    const heard = this.showerHeard; this.showerHeard = null;
+    if (sh.towel && !sh.towelThere) {   // no towel: dripping, he looks for it
+      this.voice('huh'); this.raise('prank');
+      G.events.push({ type: 'towelGone' });
+      this.startSearch(at.clone(), null, 3);
+      return;
+    }
+    if (heard) { this.searchAt.copy(heard); this.go('investigate'); this.voice('huh'); return; }
+    this.voice('mutter', 0.6); this.backToWork();
+  }
+  /** Someone turned the water heater off: an icy blast — he yelps, bursts out shivering, then hunts round the back. */
+  private coldOut(sh: Shower) {
+    this.exitShower(true);
+    this.voice('oof'); this.raise('prank');
+    G.audio.play('splash', { pos: sh.inside, vol: 1, pitch: 1.3 });
+    G.fx.bits(v1.copy(sh.standAt).setY(sh.standAt.y + 1.4), { count: 24, color: 0xbfe3ff, speed: 3.5, up: 3, grav: 10, life: 0.8, size: 0.1, grow: 0, alpha: 1 });
+    G.events.push({ type: 'coldShower' });
+    this.stun('stagger', 1.6);
+    const back = sh.back.clone();
+    this.afterStun = () => { this.voice('grr'); this.startSearch(back, null, 4); };
+  }
+
   // ================================================================== the siesta (world/hammock.ts)
   /** Admin: off to the hammock now / straight in. */
   napNow(inside = false) {
@@ -2018,6 +2122,7 @@ export class Farmer {
   tipOff(p: Pig, at: THREE.Vector3, known = false) {
     if (this.state === 'away') { this.awayTip = at.clone(); this.awayTipPig = p; return; }   // he'll hear about it later
     if (this.state === 'inLoo') { this.looHeard = at.clone(); this.looUntil = Math.min(this.looUntil, this.now + 1.5); return; }   // he hurries
+    if (this.state === 'inShower') { this.showerHeard = at.clone(); this.showerUntil = Math.min(this.showerUntil, this.now + 1.5); return; }
     if (this.state === 'off' || this.state === 'down' || this.carrying) return;
     if (this.state === 'sleep') { this.wake(at); return; }
     if (!this.calm() || this.state === 'suspect') return;
@@ -2037,7 +2142,7 @@ export class Farmer {
    * who that was (a search from there). True = it counted.
    */
   hugged(p: Pig): boolean {
-    if (this.asleep || this.state === 'down' || this.state === 'off' || this.state === 'away' || this.state === 'inLoo' || this.carrying) return false;
+    if (this.asleep || this.state === 'down' || this.state === 'off' || this.state === 'away' || this.state === 'inLoo' || this.state === 'inShower' || this.carrying) return false;
     if ((this.hitBy.get('hug') ?? -10) > this.now - 3) return false;
     this.hitBy.set('hug', this.now);
     this.voice('huh');
@@ -2426,6 +2531,17 @@ export class Farmer {
     G.events.push({ type: 'bobDunked' });
     this.raise('splat');
     return true;
+  }
+
+  /** Farm 5: a pig on a sled ran him over. */
+  private sledded(dir: THREE.Vector3) {
+    if ((this.hitBy.get('sled') ?? -10) > this.now - 1.5) return;
+    this.hitBy.set('sled', this.now);
+    G.audio.play('wood', { pos: this.pos, vol: 1, pitch: 0.8 });
+    G.fx.puff(v1.copy(this.pos).setY(this.pos.y + 0.4), { count: 18, color: 0xffffff, speed: 3, up: 1.5, life: 1, size: 0.8, alpha: 0.85 });
+    G.events.push({ type: 'sledBob' });
+    this.raise('splat');
+    this.hit(BOB.knockdown + 10, v2.copy(dir));
   }
 
   /** Farm 5: a snowball he rolled into him: a big one (≥ 0.75 m) bowls him over, a small one staggers him. */

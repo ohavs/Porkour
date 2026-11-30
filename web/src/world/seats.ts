@@ -19,6 +19,12 @@ export interface Seat {
   h: number;
   /** RMB reach to it (default sitR; beds: more — from the foot of a bed the cushion is ~1.5 m away). */
   r?: number;
+  /** A vehicle (farm 5's sleds): the stick steers it instead of getting up; Space / E / RMB = off. */
+  ride?: boolean;
+  /** How fast the seat itself moves (a sled): the sitter moves with it. */
+  vel?(out: THREE.Vector3): THREE.Vector3;
+  /** The prop it's on (a rider doesn't bump into its own sled). */
+  prop?: Prop;
 }
 
 // (separate temps: `at(out)` callers pass their own vectors — never let one alias another)
@@ -32,10 +38,11 @@ class Seats {
   /** A fixed seat (world spot + facing). */
   fixed(p: THREE.Vector3, yaw: number, h: number) { const c = p.clone(); return this.add({ at: (o) => o.copy(c), yaw: () => yaw, h }); }
   /** A seat on a furniture prop: `local` = the cushion in the prop's body space, `ly` = facing in its space. */
-  onProp(pr: Prop, local: THREE.Vector3, ly: number, h: number, r?: number) {
+  onProp(pr: Prop, local: THREE.Vector3, ly: number, h: number, r?: number, ride = false) {
     const lp = local.clone();
     return this.add({
-      h, r,
+      h, r, ride, prop: pr,
+      vel: (o) => { const v = pr.body.linvel(); return o.set(v.x, v.y, v.z); },
       at: (o) => {
         if (pr.banked || pr.heldBy) return null;
         const r = pr.body.rotation(); q1.set(r.x, r.y, r.z, r.w);

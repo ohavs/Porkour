@@ -1,3 +1,4 @@
+import { initPocketThumbs } from './game/pockets';
 import { PadNav } from './game/padNav';
 import { PADDEV } from './game/padGlyph';
 import { initPhysics } from './core/physics';
@@ -92,6 +93,7 @@ async function boot() {
   await new Promise((r) => setTimeout(r, 30));
   const app = document.getElementById('app')!;
   const gfx = new Gfx(app, SETTINGS.gfx);
+  initPocketThumbs(gfx.renderer);   // (the HUD's little pictures of what's in your pockets)
   const input = new Input(gfx.renderer.domElement);
   const game = new Game(gfx, audio, input);
   game.build();

@@ -656,11 +656,13 @@ export class Farmhouse {
       { id: 'drawer3', x: bx - IT / 2, z: -1.75, yaw: -E, wall: true },
       { id: 'plant7', x: iL + 0.35, z: pb - 0.35, yaw: 0 },
       { rug: 'Carpet_1', x: -2.45, z: -1.35, yaw: 0, width: 2.0 },
-      // bathroom: the tub along the back wall, the toilet, the sink, the washing machine
+      // bathroom: the tub along the back wall, the toilet, the sink (the mirror over it: world/shower.ts), the washing
+      // machine with Bob's towel on it; the shower stall is in the corner by the door (world/shower.ts)
       { id: 'bathtub', x: 2.3, z: iB, yaw: 0, wall: true },
       { id: 'toilet', x: iR, z: -3.35, yaw: -E, wall: true },
       { id: 'bSink', x: iR, z: -1.85, yaw: -E, wall: true },
-      { id: 'washer', x: bx + IT / 2, z: -1.4, yaw: E, wall: true },
+      { id: 'washer', x: iR, z: -1.02, yaw: -E, wall: true, tag: 'washer' },
+      { top: 'washer', prop: 'towel' },
       { top: 'toilet', id: 'paper', dx: 0.35 },
     ];
   }
