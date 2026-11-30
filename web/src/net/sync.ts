@@ -10,8 +10,9 @@ import { Writer, Reader } from './codec';
 /**
  * Online play, host-authoritative (the model of Human: Fall Flat / Gang Beasts style physics co-op):
  * the host's browser runs the whole simulation; players send their controls (inputs) and receive the world
- * as compact binary snapshots 30×/s — only what changed since the previous snapshot (delta), keyframes on join /
- * after a gap. Players render the world ~70–120 ms in the past, interpolating between two snapshots (smooth even
+ * as compact binary snapshots 30×/s — only what changed since the last snapshot that player confirmed having (acked
+ * deltas, like Quake 3 / Source): a lost snapshot is just skipped (they ride an unreliable channel when the link is
+ * direct), the next one still decodes; keyframes (reliable) on join / after a long gap. Players render the world ~70–120 ms in the past, interpolating between two snapshots (smooth even
  * with jittery networks). Sounds, particles and game events that happen in the host's simulation are recorded and
  * replayed on the players' machines.
  */
@@ -44,31 +45,39 @@ export function entities(game: Game): NetEnt[] {
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
+const sameN = (a: number[], b: number[]) => { if (a.length !== b.length) return false; for (let k = 0; k < a.length; k++) if (a[k] !== b[k] && !(Number.isNaN(a[k]) && Number.isNaN(b[k]))) return false; return true; };
+const sameS = (a: string[], b: string[]) => { if (a.length !== b.length) return false; for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return false; return true; };
 /** Change-mask words for n numbers (one 32-bit word per 32). */
 const maskWords = (n: number) => new Array<number>((n + 31) >> 5).fill(0);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), qq = new THREE.Quaternion();
 
 // ====================================================================== host
 interface Remote { inp: PigInput; presses: number; presses2: number; seq: number; pose: RemotePose | null; at: number }
+/** One snapshot's full world as the host sent it (deltas are written against the one a player last acked). */
+interface Snap { seq: number; P: Float32Array; Q: Float32Array; n: number[][]; s: string[][]; ev: string }
+/** Snapshots kept (≈ 2 s at 30 Hz): a player's ack older than this = a keyframe. */
+const HIST = 64;
+/** Per player: the newest snapshot it confirmed, the keyframe it was last sent (deltas may build on that one at once). */
+interface PeerSync { ack: number; key: number }
 
 export class NetHost {
   private ents: NetEnt[];
-  private bp: Float32Array; private bq: Float32Array; private bn: number[][]; private bs: string[][];
+  private hist: (Snap | null)[] = new Array(HIST).fill(null);
+  private sync = new Map<number, PeerSync>();
   private seq = 0; private steps = 0;
   needKey = new Set<number>();
   private remote = new Map<number, Remote>();   // by peer id
   private rec = { sounds: [] as unknown[], fx: [] as unknown[], ev: [] as unknown[], shakes: [] as unknown[] };
   private evStart = 0;
   private w = new Writer(); private kw = new Writer();
+  private n: number[] = []; private s: string[] = [];
   lastSize = 0;
-  /** Stats (admin / tests): snapshots sent, bytes queued, snapshots skipped for a backed-up peer, last keyframe size. */
-  sent = 0; bytes = 0; skipped = 0; keySize = 0;
+  /** Stats (admin / tests): snapshots sent, bytes queued, snapshots skipped for a backed-up peer, last keyframe size,
+   *  snapshots that had events (sounds, particles, game events) to replay. */
+  sent = 0; bytes = 0; skipped = 0; keySize = 0; evCount = 0;
 
   constructor(private game: Game, private on: Online) {
     this.ents = entities(game);
-    const N = this.ents.length;
-    this.bp = new Float32Array(N * 3).fill(NaN); this.bq = new Float32Array(N * 4).fill(NaN);
-    this.bn = this.ents.map(() => []); this.bs = this.ents.map(() => []);
     on.onData = (from, u8) => this.onData(from, u8);
     on.onDirect = (peer) => this.needKey.add(peer);   // switched path (relay ↔ direct): resync that player
     installRecorders();
@@ -94,7 +103,7 @@ export class NetHost {
     for (const [id, r] of this.remote) if (this.on.peers.get(id)?.slot === slot) return r.pose;
     return null;
   }
-  dropPeer(id: number) { this.remote.delete(id); this.needKey.delete(id); }
+  dropPeer(id: number) { this.remote.delete(id); this.needKey.delete(id); this.sync.delete(id); }
 
   private onData(from: number, u8: Uint8Array) {
     const r = new Reader(u8);
@@ -113,6 +122,7 @@ export class NetHost {
     rm.presses |= r.u16();
     inp.ax = r.i8() / AIM; inp.ay = r.i8() / AIM; inp.az = r.i8() / AIM; { const rb = r.u8r(); inp.reach = (rb & 127) / 127; inp.face = (rb & 128) !== 0; }   // (the reach byte's top bit = first person)
     rm.presses2 |= r.u8r();   // more one-step presses (bit 0 = pockets)
+    { const ack = r.u32(), ps = this.sync.get(from); if (ps && ack > ps.ack && ack <= this.seq) ps.ack = ack; }   // the newest snapshot it has
     if (r.left >= 28) {   // their own pig's pose (they move it themselves)
       const pose = rm.pose ?? (rm.pose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, at: 0 });
       pose.x = r.f32(); pose.y = r.f32(); pose.z = r.f32(); pose.vx = r.f32(); pose.vy = r.f32(); pose.vz = r.f32(); pose.yaw = r.f32();
@@ -132,76 +142,107 @@ export class NetHost {
 
   private send() {
     if (this.on.peers.size < 2) { this.clearRec(); return; }
-    this.seq++;
-    const w = this.w.reset(), kw = this.kw.reset();
-    const wantKey = this.needKey.size > 0;
-    this.header(w, false);
-    if (wantKey) this.header(kw, true);
-    const n: number[] = [], s: string[] = [];
+    const seq = ++this.seq, N = this.ents.length;
+    // the world now (arrays that didn't change since the last snapshot are shared with it)
+    const prev = this.hist[(seq - 1) % HIST];
+    const old = this.hist[seq % HIST];
+    const cur: Snap = old && old.P.length === N * 3 ? old : { seq, P: new Float32Array(N * 3), Q: new Float32Array(N * 4), n: [], s: [], ev: '' };
+    cur.seq = seq;
+    const n = this.n, st = this.s;
     this.ents.forEach((e, i) => {
-      n.length = 0; s.length = 0;
-      e.netState?.(n, s);
-      let bits = 0;
-      let p: RAPIER.Vector | null = null, q: RAPIER.Rotation | null = null;
+      n.length = 0; st.length = 0;
+      e.netState?.(n, st);
       const body = rb(e);
       if (body) {
-        p = body.translation(); q = body.rotation();
-        const bp = this.bp, bq = this.bq;
-        if (!(Math.abs(p.x - bp[i * 3]) < 5e-4 && Math.abs(p.y - bp[i * 3 + 1]) < 5e-4 && Math.abs(p.z - bp[i * 3 + 2]) < 5e-4)) bits |= 1;
-        if (!(Math.abs(q.x - bq[i * 4]) < 3e-4 && Math.abs(q.y - bq[i * 4 + 1]) < 3e-4 && Math.abs(q.z - bq[i * 4 + 2]) < 3e-4 && Math.abs(q.w - bq[i * 4 + 3]) < 3e-4)) bits |= 2;
-      }
-      const bn = this.bn[i], bs = this.bs[i];
-      // which numbers / strings changed (any count: a mask word per 32 — s26: the furnished buildings' state passed
-      // 64 numbers and the old two-word mask scrambled every snapshot after it)
-      const nm = maskWords(n.length);
-      let nAny = false, smask = 0;
-      for (let k = 0; k < n.length; k++) if (bn.length !== n.length || !(Math.abs(n[k] - bn[k]) < 1e-4 || n[k] === bn[k])) { nm[k >> 5] |= 1 << (k & 31); nAny = true; }
-      if (bs.length !== s.length) smask = s.length ? -1 : 0, bits |= 8;
-      else for (let k = 0; k < s.length; k++) if (bs[k] !== s[k]) smask |= 1 << k;
-      if (nAny || (bn.length !== n.length)) bits |= 4;
-      if (smask) bits |= 8;
-      if (bits) {
-        this.writeEnt(w, i, bits, p, q, n, s, nm, smask);
-        if (bits & 1) { this.bp[i * 3] = p!.x; this.bp[i * 3 + 1] = p!.y; this.bp[i * 3 + 2] = p!.z; }
-        if (bits & 2) { this.bq[i * 4] = q!.x; this.bq[i * 4 + 1] = q!.y; this.bq[i * 4 + 2] = q!.z; this.bq[i * 4 + 3] = q!.w; }
-        if (bits & 4) this.bn[i] = n.slice();
-        if (bits & 8) this.bs[i] = s.slice();
-      }
-      if (wantKey) {
-        const all = maskWords(n.length); for (let k = 0; k < n.length; k++) all[k >> 5] |= 1 << (k & 31);
-        this.writeEnt(kw, i, (body ? 3 : 0) | (n.length ? 4 : 0) | (s.length ? 8 : 0), p, q, n, s, all, -1);
-      }
+        const p = body.translation(), q = body.rotation();
+        cur.P[i * 3] = p.x; cur.P[i * 3 + 1] = p.y; cur.P[i * 3 + 2] = p.z;
+        cur.Q[i * 4] = q.x; cur.Q[i * 4 + 1] = q.y; cur.Q[i * 4 + 2] = q.z; cur.Q[i * 4 + 3] = q.w;
+      } else { cur.P[i * 3] = cur.P[i * 3 + 1] = cur.P[i * 3 + 2] = NaN; cur.Q[i * 4] = cur.Q[i * 4 + 1] = cur.Q[i * 4 + 2] = cur.Q[i * 4 + 3] = NaN; }
+      const pn = prev?.n[i], ps = prev?.s[i];
+      cur.n[i] = pn && sameN(pn, n) ? pn : n.slice();
+      cur.s[i] = ps && sameS(ps, st) ? ps : st.slice();
     });
-    w.u16(0xffff); if (wantKey) kw.u16(0xffff);
-    this.writeWolves(w); if (wantKey) this.writeWolves(kw);
-    const ev = this.rec.sounds.length + this.rec.fx.length + this.rec.ev.length + this.rec.shakes.length ? JSON.stringify(this.rec) : '';
-    w.str(ev); if (wantKey) kw.str(ev);
+    cur.ev = this.rec.sounds.length + this.rec.fx.length + this.rec.ev.length + this.rec.shakes.length ? JSON.stringify(this.rec) : '';
     this.clearRec();
-    const delta = w.bytes(), key = wantKey ? kw.bytes() : null;
-    this.lastSize = delta.length; if (key) this.keySize = key.length;
-    const behind: number[] = [];
+    if (cur.ev) this.evCount++;
+    this.hist[seq % HIST] = cur;
+    // wolves come and go: sent whole every time (there are only a few)
+    const ww = this.kw.reset(); this.writeWolves(ww); const wolves = ww.bytes().slice();
+    let key: Uint8Array | null = null;
     for (const [id, peer] of this.on.peers) {
       if (id === this.on.myId) continue;
-      if (peer.away && !this.on.direct(id)) { behind.push(id); continue; }   // (its connection dropped: a full snapshot once it's back)
+      let ps = this.sync.get(id); if (!ps) { ps = { ack: 0, key: 0 }; this.sync.set(id, ps); }
+      if (peer.away && !this.on.direct(id)) { this.needKey.add(id); continue; }   // (its connection dropped: a full snapshot once it's back)
       // their link can't keep up (a slow upload here, a slow connection there): skip rather than queue seconds of lag;
-      // they get a full snapshot as soon as it drains
-      if (this.on.backlog(id) > BACKLOG) { behind.push(id); this.skipped++; continue; }
-      if (this.needKey.has(id) && key) this.on.sendData(id, key); else this.on.sendData(id, delta);
+      // the next snapshot still decodes (it builds on the last one they confirmed)
+      if (this.on.backlog(id) > BACKLOG) { this.skipped++; continue; }
+      const b = Math.max(ps.ack, ps.key), base = b ? this.hist[b % HIST] : null;
+      if (this.needKey.has(id) || !base || base.seq !== b || seq - b >= HIST - 2) {
+        key ??= this.write(this.w.reset(), cur, null, wolves);
+        this.on.sendData(id, key);   // (reliable)
+        this.needKey.delete(id); ps.key = seq; ps.ack = 0;
+        this.keySize = key.length; this.bytes += key.length;
+        continue;
+      }
+      const delta = this.write(this.w.reset(), cur, base, wolves);
+      this.on.sendData(id, delta, false, true);   // (unreliable when direct)
+      this.lastSize = delta.length; this.bytes += delta.length;
     }
-    this.needKey.clear();
-    for (const id of behind) this.needKey.add(id);
-    this.sent++; this.bytes += delta.length * (this.on.peers.size - 1);
+    this.sent++;
+  }
+  /** One snapshot: `base` = the one this player has (null = a keyframe), + the events of every snapshot since then. */
+  private write(w: Writer, cur: Snap, base: Snap | null, wolves: Uint8Array) {
+    w.u8w(T.SNAP).u32(cur.seq).u32(base ? base.seq : 0).f64(G.time).f32(G.hour).u16(G.day).u8w(Math.min(255, G.grills)).u8w(ADMIN.bob ? 1 : 0);
+    const all = maskWords(0);
+    for (let i = 0; i < this.ents.length; i++) {
+      const n = cur.n[i], st = cur.s[i];
+      const hasBody = !Number.isNaN(cur.P[i * 3]);
+      if (!base) {
+        const m = maskWords(n.length); for (let k = 0; k < n.length; k++) m[k >> 5] |= 1 << (k & 31);
+        const bits = (hasBody ? 3 : 0) | (n.length ? 4 : 0) | (st.length ? 8 : 0);
+        if (bits) this.writeEnt(w, i, bits, cur, n, st, m, -1);
+        continue;
+      }
+      let bits = 0;
+      if (hasBody) {
+        const a = cur.P, bp = base.P, o = i * 3;
+        if (!(Math.abs(a[o] - bp[o]) < 5e-4 && Math.abs(a[o + 1] - bp[o + 1]) < 5e-4 && Math.abs(a[o + 2] - bp[o + 2]) < 5e-4)) bits |= 1;
+        const q = cur.Q, bq = base.Q, r = i * 4;
+        if (!(Math.abs(q[r] - bq[r]) < 3e-4 && Math.abs(q[r + 1] - bq[r + 1]) < 3e-4 && Math.abs(q[r + 2] - bq[r + 2]) < 3e-4 && Math.abs(q[r + 3] - bq[r + 3]) < 3e-4)) bits |= 2;
+      }
+      const bn = base.n[i] ?? all, bs = base.s[i] ?? [];
+      // which numbers / strings changed (any count: a mask word per 32 — s26: the furnished buildings' state passed
+      // 64 numbers and the old two-word mask scrambled every snapshot after it)
+      let nm = all, smask = 0;
+      if (n !== bn) {
+        nm = maskWords(n.length);
+        let any = bn.length !== n.length;
+        for (let k = 0; k < n.length; k++) if (bn.length !== n.length || !(Math.abs(n[k] - bn[k]) < 1e-4 || n[k] === bn[k])) { nm[k >> 5] |= 1 << (k & 31); any = true; }
+        if (any) bits |= 4;
+      }
+      if (st !== bs) {
+        if (bs.length !== st.length) { smask = st.length ? -1 : 0; bits |= 8; }
+        else for (let k = 0; k < st.length; k++) if (bs[k] !== st[k]) smask |= 1 << k;
+        if (smask) bits |= 8;
+      }
+      if (bits) this.writeEnt(w, i, bits, cur, n, st, nm, smask);
+    }
+    w.u16(0xffff);
+    w.bytesRaw(wolves);
+    // the events (sounds, particles, game events) of every snapshot the player may have missed since `base`
+    const evs: Snap[] = [];
+    for (let k = base ? base.seq + 1 : cur.seq; k <= cur.seq; k++) { const h = this.hist[k % HIST]; if (h && h.seq === k && h.ev) evs.push(h); }
+    w.u8w(evs.length); for (const h of evs) { w.u32(h.seq); w.str(h.ev); }
+    return w.bytes();
   }
   private clearRec() { this.rec.sounds.length = 0; this.rec.fx.length = 0; this.rec.ev.length = 0; this.rec.shakes.length = 0; }
 
-  private header(w: Writer, key: boolean) {
-    w.u8w(T.SNAP).u32(this.seq).u8w(key ? 1 : 0).f64(G.time).f32(G.hour).u16(G.day).u8w(Math.min(255, G.grills)).u8w(ADMIN.bob ? 1 : 0);
-  }
   /** Entity record: index, bits (1 pos, 2 rot, 4 numbers, 8 strings, 16 numbers past the 32nd), then the changed fields. */
-  private writeEnt(w: Writer, i: number, bits: number, p: RAPIER.Vector | null, q: RAPIER.Rotation | null, n: number[], s: string[], nm: number[], smask: number) {
+  private writeEnt(w: Writer, i: number, bits: number, cur: Snap, n: number[], s: string[], nm: number[], smask: number) {
     w.u16(i).u8w(bits);
-    if (bits & 1) w.f32(p!.x).f32(p!.y).f32(p!.z);
-    if (bits & 2) { const k = q!.w < 0 ? -32767 : 32767; w.i16(q!.x * k).i16(q!.y * k).i16(q!.z * k).i16(q!.w * k); }
+    const P = cur.P, Q = cur.Q, o = i * 3, r = i * 4;
+    if (bits & 1) w.f32(P[o]).f32(P[o + 1]).f32(P[o + 2]);
+    if (bits & 2) { const k = Q[r + 3] < 0 ? -32767 : 32767; w.i16(Q[r] * k).i16(Q[r + 1] * k).i16(Q[r + 2] * k).i16(Q[r + 3] * k); }
     if (bits & 4) {
       // the count, a mask word per 32 numbers, then the changed ones
       w.u16(n.length); for (const m of nm) w.u32(m);
@@ -237,6 +278,15 @@ export class NetClient {
   private frames: Frame[] = [];
   private last: Frame | null = null;
   private waitKey = true;
+  /** Decoded snapshots by seq (the bases later deltas build on), the newest one = what I ack. */
+  private ring = new Map<number, Frame>();
+  ack = 0; private ackSent = 0;
+  /** Events (sounds, particles…) by snapshot seq, kept until that snapshot is "now"; the last seq whose events fired. */
+  private evs = new Map<number, string>(); private evFired = 0;
+  /** Deltas whose base I don't have (it was lost and I hadn't acked it — rare): after a few, ask for a keyframe. */
+  private orphans = 0;
+  /** Stats (tests): snapshots received / dropped by the fake loss. */
+  got = 0; lost = 0; evCount = 0;
   private keyAskedAt = -1e9;
   renderT = 0;
   delay = 0.1; private jitter = 0.01;
@@ -274,17 +324,21 @@ export class NetClient {
     if (type === T.PONG) { this.rtt = performance.now() - r.f64(); return; }
     if (type !== T.SNAP) return;
     this.lastRecv = performance.now();
-    const seq = r.u32(), key = r.u8r() === 1;
-    const prev = this.last;
-    if (!key) {
-      if (this.waitKey || !prev || seq <= prev.seq) { if (this.waitKey) this.askKey(); return; }
-      if (seq !== prev.seq + 1) { this.waitKey = true; this.askKey(); return; }   // a gap: resync
-    } else if (prev && seq < prev.seq) return;
+    const seq = r.u32(), baseSeq = r.u32(), key = baseSeq === 0;
+    if (!key && ADMIN.netLoss > 0 && Math.random() < ADMIN.netLoss) { this.lost++; return; }   // (tests: packet loss)
+    // an older snapshot overtaken by a newer one (the unreliable channel doesn't keep order): nothing new in it
+    if (this.last && seq <= this.last.seq) return;
+    const prev = key ? null : this.ring.get(baseSeq) ?? null;
+    if (!key && (!prev || this.waitKey)) {   // its base never reached me: skip it (the host moves on to my newer acks)
+      if (++this.orphans > 15 || this.waitKey) { this.orphans = 0; this.askKey(); }
+      return;
+    }
+    this.orphans = 0; this.got++;
     const N = this.ents.length;
     const f: Frame = {
       seq, t: r.f64(), recv: performance.now(), hour: r.f32(), day: r.u16(), grills: r.u8r(), bob: r.u8r() === 1,
-      p: key || !prev ? new Float32Array(N * 3) : prev.p.slice(), q: key || !prev ? new Float32Array(N * 4) : prev.q.slice(),
-      n: key || !prev ? this.ents.map(() => []) : prev.n.slice(), s: key || !prev ? this.ents.map(() => []) : prev.s.slice(),
+      p: !prev ? new Float32Array(N * 3) : prev.p.slice(), q: !prev ? new Float32Array(N * 4) : prev.q.slice(),
+      n: !prev ? this.ents.map(() => []) : prev.n.slice(), s: !prev ? this.ents.map(() => []) : prev.s.slice(),
       wolves: new Map(), ev: '', fired: false,
     };
     if (key) for (let i = 0; i < N; i++) f.q[i * 4 + 3] = 1;
@@ -314,10 +368,22 @@ export class NetClient {
       const s: string[] = []; const ns = r.u8r(); for (let j = 0; j < ns; j++) s.push(r.str());
       f.wolves.set(id, { p, q, n, s });
     }
-    f.ev = r.str();
-    if (key) { this.waitKey = false; if (!prev) { this.renderT = f.t - this.delay; } }
+    // the events of this snapshot and of any I missed since my last ack (each kept once, fired when its snapshot is "now")
+    const ne = r.u8r();
+    for (let k = 0; k < ne; k++) { const es = r.u32(), ev = r.str(); if (es > this.evFired && !this.evs.has(es)) this.evs.set(es, ev); }
+    const had = this.last;
+    if (key) {
+      this.waitKey = false;
+      for (const k of [...this.evs.keys()]) if (k < seq) this.evs.delete(k);
+      this.evFired = Math.max(this.evFired, seq - 1);
+      if (!had) this.renderT = f.t - this.delay;
+    }
+    this.ring.set(seq, f);
+    for (const k of this.ring.keys()) if (k < seq - 70) this.ring.delete(k);
+    this.ack = seq;
     // network jitter → how far in the past we render
-    if (prev) {
+    if (had) {
+      const prev = had;
       const dev = Math.abs((f.recv - prev.recv) / 1000 - (f.t - prev.t));
       this.jitter = this.jitter * 0.92 + dev * 0.08;
       this.delay = Math.min(0.3, Math.max(0.06, (SNAP_EVERY / 60) * 1.6 + this.jitter * 2.5));
@@ -340,11 +406,13 @@ export class NetClient {
     const ax = a(inp.ax), ay = a(inp.ay), az = a(inp.az), rc = Math.round(Math.min(1, Math.max(0, inp.reach ?? 0)) * 127) | (inp.face ? 128 : 0);
     const sig = `${mx},${mz},${held},${inp.yaw.toFixed(2)},${ax},${ay},${az},${rc}`;
     const now = performance.now();
-    if (!this.pending && !this.pending2 && !pose && sig === this.lastSig && now - this.lastSend < 100) return;
+    const ackNew = this.ack !== this.ackSent;   // (a fresh ack goes out at once: the host's deltas build on it)
+    if (!this.pending && !this.pending2 && !pose && !ackNew && sig === this.lastSig && now - this.lastSend < 100) return;
     if (!this.pending && !this.pending2 && now - this.lastSend < (pose ? 33 : 30)) return;
     this.lastSend = now; this.lastSig = sig;
     const w = new Writer();
-    w.u8w(T.INPUT).u32(++this.inputSeq).i8(mx).i8(mz).f32(inp.yaw).f32(inp.pitch).u8w(held).u16(this.pending).i8(ax).i8(ay).i8(az).u8w(rc).u8w(this.pending2);
+    w.u8w(T.INPUT).u32(++this.inputSeq).i8(mx).i8(mz).f32(inp.yaw).f32(inp.pitch).u8w(held).u16(this.pending).i8(ax).i8(ay).i8(az).u8w(rc).u8w(this.pending2).u32(this.ack);
+    this.ackSent = this.ack;
     if (pose) for (const x of pose) w.f32(x);
     this.pending = 0; this.pending2 = 0;
     this.on.sendData(this.on.hostId, w.bytes());
@@ -409,9 +477,17 @@ export class NetClient {
   private fire(f: Frame) {
     if (f.fired) return;
     f.fired = true;
-    if (!f.ev) return;
+    // every stored snapshot's events up to this one, in order (a lost snapshot's came along with a later one)
+    if (f.seq <= this.evFired) return;
+    const due = [...this.evs.keys()].filter((k) => k <= f.seq).sort((a, b) => a - b);
+    this.evFired = f.seq;
+    for (const k of due) { const ev = this.evs.get(k)!; this.evs.delete(k); this.fireEv(ev); }
+  }
+  private fireEv(raw: string) {
+    if (!raw) return;
+    this.evCount++;
     let e: { sounds: any[]; fx: any[]; ev: any[]; shakes: any[] };
-    try { e = JSON.parse(f.ev); } catch { return; }
+    try { e = JSON.parse(raw); } catch { return; }
     for (const s of e.sounds) {
       const [name, x, y, z, vol, pitch, rand, minGap, bus, ref] = s;
       RAW.play?.(name, { pos: x === null ? undefined : new THREE.Vector3(x, y, z), vol, pitch, rand, minGap, bus: bus ?? undefined, ref: ref ?? undefined });

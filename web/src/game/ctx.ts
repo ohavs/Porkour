@@ -53,6 +53,7 @@ export const ADMIN = {
   daySpeed: 1,          // × clock speed
   gameSpeed: 1,         // × simulation speed
   netLag: 0,            // online test: extra delay (ms) on everything this browser sends
+  netLoss: 0,           // online test: share (0..1) of the delta snapshots this browser drops on arrival (packet loss)
   predict: true,        // online player: move my own pig on my machine at once (client-side prediction)
   roundMins: 10,        // round length (minutes)
   showSight: false,     // HUD line: does Bob see me right now

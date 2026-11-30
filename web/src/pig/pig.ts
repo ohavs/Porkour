@@ -195,10 +195,12 @@ export class Pig implements Holdable {
   seat = -1;
   /** When I sat down (the RMB that sat me on a sled isn't also the RMB that gets me off). */
   private satAt = -10;
+  /** When I last sat down / got up myself (online: my own seat wins over the host's for a moment, both ways). */
+  private seatT = -10;
   /** RMB at a free seat: sit down (with whatever I hold), facing where the seat faces. */
   private sitDown(i: number) {
     const s = SEATS.at(i, v1); if (!s) return;
-    this.seat = i; this.danceId = 0; this.satAt = this.now;
+    this.seat = i; this.danceId = 0; this.satAt = this.now; this.seatT = this.now;
     if (!this.standing && !SEATS.list[i]?.ride) this.setStanding(true);
     this.yaw = SEATS.yaw(i);
     G.audio.play('thud', { pos: s, vol: 0.6, pitch: 0.7 });
@@ -220,7 +222,7 @@ export class Pig implements Holdable {
     const s = SEATS.at(this.seat, v2), ride = this.riding;
     const off = ride ? inp.jumpP || inp.standP || (inp.grabP && this.now - this.satAt > 0.15) || inp.wallowP : Math.hypot(inp.mx, inp.mz) > 0.3 || inp.jumpP || inp.sprintP || inp.wallowP || inp.standP;
     if (!s || this.mode !== 'normal' || this.heldBy || this.out || off) {
-      const i = this.seat; this.seat = -1;
+      const i = this.seat; this.seat = -1; this.seatT = this.now;
       if (ride) { if (s) this.vel.y = Math.max(this.vel.y, 4); return false; }   // jump off the sled (it keeps its speed)
       const o = s && this.mode === 'normal' && !this.heldBy ? SEATS.standSpot(i, v1) : null;
       if (o) this.vel.set((o.x - this.pos.x) * 4, 2.5, (o.z - this.pos.z) * 4);   // hop off the cushion
@@ -1480,7 +1482,9 @@ export class Pig implements Holdable {
     this.heldBy = carrierFrom(n[21]);
     // my own pig: I move it myself (prediction) whenever the host isn't moving it for me (knocked, carried, caged-out…)
     if (G.net === 'client' && this === G.localPig) {
-      const can = ADMIN.predict && !ctl && !out && !this.heldBy && (hostMode === 'normal' || hostMode === 'wallow');
+      // (on a sled the host moves me: I'm shown from its snapshots, in step with the sled under me)
+      const hs = n[44 + SNACK_IDS.length + 19] ?? -1, onRide = hs >= 0 && !!SEATS.list[hs]?.ride;
+      const can = ADMIN.predict && !ctl && !out && !this.heldBy && !onRide && (hostMode === 'normal' || hostMode === 'wallow');
       if (can && !this.predicting) this.startPredicting(n);
       else if (!can) this.predicting = false;
     } else if (G.net === 'client' && this.body.isEnabled() === out) this.body.setEnabled(!out);
@@ -1526,7 +1530,10 @@ export class Pig implements Holdable {
       this.mouthAt = n[j + 9];
       if (n[j + 10] !== undefined) { this.touchAt = n[j + 10]; this.touchP.set(n[j + 11], n[j + 12], n[j + 13]); }
     }
-    if (n[j + 14] !== undefined) { this.hp = n[j + 14]; this.baconUntil = n[j + 15]; this.gulag = n[j + 16] === 1; this.danceId = n[j + 17] ?? 0; this.danceAt = n[j + 18] ?? 0; if (!this.predicting || n[j + 19] < 0) this.seat = n[j + 19] ?? -1; }
+    if (n[j + 14] !== undefined) { this.hp = n[j + 14]; this.baconUntil = n[j + 15]; this.gulag = n[j + 16] === 1; this.danceId = n[j + 17] ?? 0; this.danceAt = n[j + 18] ?? 0; const hs = n[j + 19] ?? -1;
+      // predicting my own pig: my own sit / stand-up wins for a second (the host hears about it a little later); after
+      // that the host's seat counts (it sat me on a sled it saw first, it stood me up)
+      if (!this.predicting || this.now - this.seatT > 1) this.seat = hs; }
     if (n[j + 20] !== undefined) { const c = n[j + 20]; this.pockets.length = 0; for (let k = 0; k < c; k++) { const pr = (G.props as Prop[])[n[j + 21 + k]]; if (pr) this.pockets.push(pr); } }
   }
   /** Player side: the host's pig is flying (admin). */

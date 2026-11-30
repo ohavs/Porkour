@@ -22,7 +22,7 @@ export class Sleds {
   constructor(props: Prop[], private height: (x: number, z: number) => number) {
     for (const pr of props) if (pr.def === PROPS.sled) {
       // the model is long along x: the rider sits a little behind the middle, facing +x (the curled front)
-      const seat = SEATS.onProp(pr, new THREE.Vector3(-0.12, pr.half - 0.04, 0), Math.PI / 2, pr.half * 2, 1.25, true);
+      const seat = SEATS.onProp(pr, new THREE.Vector3(-0.12, pr.half - 0.04, 0), Math.PI / 2, pr.half * 2, 1.7, true);   // (RMB from anywhere beside it)
       this.list.push({ pr, seat, lastV: 0, scrapeT: 0, slick: false });
     }
   }
