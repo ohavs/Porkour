@@ -1,3 +1,4 @@
+# The FALLBACK servers (main = Cloudflare: server/worker.js, .github/workflows/server-cf.yml; user 2026-12-07).
 # Render.com blueprint: the Porkour online server (free plan). Dashboard → New → Blueprint → this repo.
 # See server/README.md. Optional env vars: GOOGLE_CLIENT_ID (defaults to the one in server.js), ALLOWED_ORIGINS,
 # EARLY_ACCESS=0 (online play without a tester code).

@@ -7,10 +7,11 @@ import { SETTINGS } from '../game/settings';
  * Overrides (testing): ?server=ws://localhost:8080, Settings → Online server, VITE_SERVER_URL / VITE_GOOGLE_CLIENT_ID at build time.
  */
 const env = ((import.meta as any).env ?? {}) as Record<string, string | undefined>;
-/** The online servers (Render, render.yaml), nearest to the players first (user 2026-11-20): Frankfurt ≈ 60 ms from
- *  Israel, Oregon ≈ 200 ms. A page uses the first one; the next one only when the first refuses at once (it doesn't
- *  exist / is down) — never while it is just waking up (free hosting holds the connection until it's up). */
-const BUILT_IN_SERVERS = ['wss://porkour-server-eu.onrender.com', 'wss://porkour-server.onrender.com'];
+/** The online servers, in order (user 2026-12-07: Cloudflare first). Cloudflare (server/worker.js: a Durable Object in
+ *  Western Europe, never sleeps), then Render Frankfurt (≈ 60 ms from Israel, sleeps when idle) and Render Oregon as
+ *  fallbacks. A page uses the first one; the next one only when the first refuses at once (it doesn't exist / is down /
+ *  its free daily quota is spent) — never while it is just waking up (Render holds the connection until it's up). */
+const BUILT_IN_SERVERS = ['wss://porkour-server.ohav88.workers.dev', 'wss://porkour-server-eu.onrender.com', 'wss://porkour-server.onrender.com'];
 /** Filled in once the Google OAuth client exists (server/README.md). */
 const BUILT_IN_GOOGLE_CLIENT_ID = '186251969828-09ngofot9gbr3p951dmm2ad88oo9upum.apps.googleusercontent.com';
 export const GOOGLE_CLIENT_ID = env.VITE_GOOGLE_CLIENT_ID || BUILT_IN_GOOGLE_CLIENT_ID;
@@ -38,8 +39,8 @@ export function nextServer(): boolean {
   if (serverPick() + 1 < serverUrls().length) { setPick(serverPick() + 1); return true; }
   setPick(0); return false;
 }
-/** 'EU' / 'US' for the built-in servers (shown in the online panel), '' for anything else. */
-export const serverRegion = () => { const u = serverUrl(); return u.includes('-eu.') ? 'EU' : u.includes('porkour-server.') ? 'US' : ''; };
+/** 'CF' / 'EU' / 'US' for the built-in servers (shown in the online panel), '' for anything else. */
+export const serverRegion = () => { const u = serverUrl(); return u.includes('workers.dev') ? 'CF' : u.includes('-eu.') ? 'EU' : u.includes('porkour-server.') ? 'US' : ''; };
 
 export function serverUrl(): string {
   const all = serverUrls();

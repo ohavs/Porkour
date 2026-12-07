@@ -121,7 +121,13 @@ Dead by Daylight, Party Animals.
   `TURN_KEY_API_TOKEN` Render env vars → 24 h credentials in the welcome, `server/README.md`)) with fallback through the
   server relay. **Acked deltas (s32)**: every snapshot = a delta against the newest one that player acked (u32 in each
   input), host keeps 64 (`HIST`), events of every snapshot since the ack ride along (the client fires each seq once) —
-  a lost snapshot is just skipped, no head-of-line freeze; `ADMIN.netLoss` = fake loss for tests. **Two servers (s31)**: `porkour-server-eu` (Render Frankfurt, ≈ 60 ms from Israel) first, `porkour-server` (Oregon)
+  a lost snapshot is just skipped, no head-of-line freeze; `ADMIN.netLoss` = fake loss for tests. **Cloudflare first (s33, user
+  2026-12-07)**: `server/hub.js` = the server logic, fronts `worker.js` (Cloudflare Worker + ONE Durable Object `Hub` "main",
+  location hint weur, never sleeps; `wss://porkour-server.ohav88.workers.dev`, deploy `.github/workflows/server-cf.yml` =
+  both tests then wrangler, needs repo secrets `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` = the food-truck values,
+  optional `TURN_KEY_ID` / `TURN_KEY_API_TOKEN`) and `server.js` (Node: Render + tests). `TARGET=worker npm test` = the
+  test in wrangler dev. Free: 100k requests / day, incoming WS messages 1/20 → relay ≈ 3 req/s per relayed player;
+  P2P / TURN ≈ free. `BUILT_IN_SERVERS` = [Cloudflare, Render EU, Render US]. **Two Render servers (s31, now fallbacks)**: `porkour-server-eu` (Render Frankfurt, ≈ 60 ms from Israel) first, `porkour-server` (Oregon)
   as the fallback (`config.ts` `BUILT_IN_SERVERS`; render.yaml has both). A page moves to the next only when the first
   refuses before opening (no such service / down — a sleeping free service holds the connection, so no false
   fallback); the tab keeps its pick (sessionStorage) and room / invite links carry `&srv=1`. Server `server/server.js` (Node, `ws` + `jose`): Google ID-token
@@ -364,7 +370,9 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    (circle either way or just wiggle), ✅ **next-step guide** above the prompts (`Round.renderGuide`: the mission whose
    next step just changed / counted up, or the one the thing in your hooves is for) + held things show where they go
    (`goal` pill), ✅ **Bob's shower + mirror** (morning + evening, cold-water + towel pranks).
-   **Next**: the user's Cloudflare TURN keys (steps in server/README.md); once EU is proven, maybe delete the Oregon
+   Session 33 (user: "move to Cloudflare like the food truck"): ✅ **server on Cloudflare** (Worker + Durable Object,
+   same logic as the Node one = `hub.js`; Render = fallback). Needs the 2 GitHub secrets from the user.
+   **Next**: the 2 Cloudflare GitHub secrets (user), then check the live deploy (Actions log: smoke test); the user's Cloudflare TURN keys (steps in server/README.md); once EU is proven, maybe delete the Oregon
    service (remove its block from render.yaml FIRST, or the Blueprint recreates it), the font pick (user), test the
    pad on a real controller (user).
 
@@ -632,6 +640,10 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
   code (`/` → `at: porkour-server-eu` / `porkour-server`, `access: true`). This session's cloud environment "Porkour"
   allows those two hosts (HTTP only: the sandbox proxy can't carry WebSocket upgrades, so no real game connection from
   here). Pages deploy OK.
+- 2026-12-07 (session 33): server moved to Cloudflare (see Online). Checked: `npm test` on Node + in wrangler dev (all
+  cases: rooms, relay, grace / rejoin, server restart, early access, TURN), status page `at: cloudflare`, 2 headless
+  browsers through the local Worker (room, start, the player on the relay `?p2p=0` moves the pig on the host). Not
+  deployed yet (no Cloudflare secrets in this repo); until then the game falls through to Render EU by itself.
 - 2026-11-30 (session 32, user: "do everything that's left, then test everything"): see Roadmap s32 + the new rows
   in Structure. Found + fixed while testing: the sled's RMB also got the pig off it in the same step; the stick pushed
   away from the sled (seated camera faced the pig) → chase camera; sleds couldn't slide (the ground's friction won:
@@ -651,6 +663,8 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
+- **Session 33 (new)**: add the 2 GitHub secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, same as the food
+  truck) to the Porkour repo → tell Claude → it deploys + checks. Then: does online connect instantly (no wake-up wait)?
 - **Session 32 (new)**: **pockets** — X puts a small thing you hold away (cigarettes, a can, an apple, Bob's towel…),
   X again takes it out; loot in your pockets counts as soon as you walk into the stash — handy? · **sleds** on the
   winter farm: RMB = sit, steer, Q = fart boost, run Bob over — fun? · **rush mode**: eat a can → the screen edge
