@@ -1,6 +1,8 @@
 # Porkour online server
 
-`server.js` (Node 20+, dependencies `ws` + `jose`). It does three things and **never runs the game**:
+`hub.js` = the logic (dependency `jose`), with two fronts: **`worker.js` = Cloudflare Workers** (one Durable Object
+holds every room; the main server since 2026-12-07) and **`server.js` = Node 20+** (`ws`; Render, local tests). It does
+three things and **never runs the game**:
 
 1. **Who you are** — a Google account (the browser sends Google's ID token once, the server verifies its signature
    against Google's public keys) or a guest with a name.
@@ -18,7 +20,23 @@ their controls, the host sends back compact snapshots of the world 30×/s. Code:
 
 The game on `localhost` uses `ws://localhost:8080` automatically (`?server=` overrides it).
 
-## Put it online (free) — Render.com
+## Put it online (free) — Cloudflare (main)
+
+Deployed by `.github/workflows/server-cf.yml` on every push to `main` that touches `server/` (or Actions → "Deploy
+server (Cloudflare)" → Run workflow). It runs both tests first (`npm test` + `TARGET=worker npm test` = the same test
+in Cloudflare's local runtime), then `wrangler deploy` → `wss://porkour-server.ohav88.workers.dev` (first in
+`BUILT_IN_SERVERS`, `web/src/net/config.ts`; Render stays as the fallback).
+
+One-time setup — GitHub → the Porkour repo → **Settings → Secrets and variables → Actions → New repository secret**:
+- `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` — the same two values as in the Chaotic Food Truck repo.
+- optional `TURN_KEY_ID` + `TURN_KEY_API_TOKEN` (see TURN below): the workflow puts them on the Worker.
+
+Free plan: 100,000 requests / day (resets 00:00 UTC). An incoming WebSocket message counts 1/20, outgoing ones are
+free: players linked directly (⚡ / TURN) cost almost nothing; a player through the relay (☁) ≈ 3 requests / s
+(4 players, 4 hours, everyone on the relay ≈ 130,000 → past the limit; then the game falls back to Render).
+Local: `npx wrangler dev --var EARLY_ACCESS:0` (port 8787).
+
+## Fallback — Render.com
 
 1. Sign in at https://render.com with GitHub.
 2. **New → Blueprint** → choose the `Porkour` repo → **Apply**. Render reads `render.yaml` and creates
@@ -49,7 +67,8 @@ Cloudflare's is free up to 1,000 GB / month:
 
 1. https://dash.cloudflare.com → sign up (free) → left menu **Realtime** → **TURN Server** → **Create** (any name).
 2. It shows a **Turn Token ID** and an **API Token** (copy both; the API token is shown once).
-3. Render → **porkour-server-eu** → **Environment** → **Add Environment Variable**:
+3. GitHub repo secrets `TURN_KEY_ID` + `TURN_KEY_API_TOKEN` (Cloudflare server, see above), and for the Render
+   fallback: Render → **porkour-server-eu** → **Environment** → **Add Environment Variable**:
    `TURN_KEY_ID` = the Turn Token ID, `TURN_KEY_API_TOKEN` = the API token → **Save, rebuild and deploy**.
    Do the same on **porkour-server**.
 4. Check: open https://porkour-server-eu.onrender.com — it says `"turn": true`.

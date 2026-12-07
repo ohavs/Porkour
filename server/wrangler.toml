@@ -1,0 +1,18 @@
+# Porkour online server on Cloudflare Workers (worker.js + hub.js). Deployed by .github/workflows/server-cf.yml.
+# Free plan → SQLite-backed Durable Object class (new_sqlite_classes). nodejs_compat: hub.js uses node:crypto.
+name = "porkour-server"
+main = "worker.js"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+AT = "cloudflare"
+LOCATION = "weur"
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]

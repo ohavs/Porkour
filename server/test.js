@@ -4,13 +4,28 @@ import WebSocket from 'ws';
 import assert from 'node:assert/strict';
 
 const PORT = 8099;
+/** TARGET=worker npm test = the same test against the Cloudflare version (wrangler dev). */
+const WORKER = process.env.TARGET === 'worker';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function startServer(extra = { EARLY_ACCESS: '0' }, port = PORT) {
-  const p = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(port), GRACE_MS: '1500', SWITCH_MS: '1500', ...extra }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const vars = { GRACE_MS: '1500', SWITCH_MS: '1500', ...extra };
+  if (WORKER) {   // the Cloudflare version (worker.js) in wrangler's local runtime
+    const args = ['wrangler', 'dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(port + 100), ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])];
+    const p = spawn('npx', args, { detached: true, env: { ...process.env, NO_PROXY: '*', no_proxy: '*' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let log = '';
+    await new Promise((r, j) => {
+      const on = (d) => { log += d; if (/Ready on/.test(log)) r(); };
+      p.stdout.on('data', on); p.stderr.on('data', on);
+      setTimeout(() => j(new Error('wrangler did not start:\n' + log)), 60000);
+    });
+    await wait(500);
+    return { kill: () => { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* gone */ } } };
+  }
+  const p = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(port), ...vars }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((r) => p.stdout.once('data', r));
   return p;
 }
 let srv = await startServer();
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** A connected + greeted client with a tab id. */
 async function hello(name, tab) { const c = client(); await c.open; c.send({ op: 'hello', v: 1, name, tab }); await c.next('welcome'); return c; }
 
@@ -171,8 +186,8 @@ try {
     const { readFileSync } = await import('node:fs');
     const fp = (txt) => [...txt.matchAll(/\['([0-9a-f]{64})', (\d+)\]/g)].map((x) => x[1] + ':' + x[2]).sort().join();
     const web = fp(readFileSync(new URL('../web/src/net/access.ts', import.meta.url), 'utf8'));
-    const mine = fp(readFileSync(new URL('./server.js', import.meta.url), 'utf8'));
-    assert.ok(web.length > 64, 'the game has tester codes'); assert.equal(mine, web, 'server.js ACCESS = web/src/net/access.ts CODES');
+    const mine = fp(readFileSync(new URL('./hub.js', import.meta.url), 'utf8'));
+    assert.ok(web.length > 64, 'the game has tester codes'); assert.equal(mine, web, 'hub.js ACCESS = web/src/net/access.ts CODES');
     const ea = await startServer({}, PORT + 1);
     try {
       for (const access of [undefined, 'AAAA-BBBB-CCCC', '']) {
