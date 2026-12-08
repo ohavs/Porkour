@@ -372,7 +372,7 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    (`goal` pill), ✅ **Bob's shower + mirror** (morning + evening, cold-water + towel pranks).
    Session 33 (user: "move to Cloudflare like the food truck"): ✅ **server on Cloudflare** (Worker + Durable Object,
    same logic as the Node one = `hub.js`; Render = fallback). Live since 2026-12-08.
-   **Next**: the user's Cloudflare TURN keys as GitHub secrets (server/README.md); later delete the Render services; once EU is proven, maybe delete the Oregon
+   **Next**: later delete the Render services; once EU is proven, maybe delete the Oregon
    service (remove its block from render.yaml FIRST, or the Blueprint recreates it), the font pick (user), test the
    pad on a real controller (user).
 
@@ -644,7 +644,7 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
   cases: rooms, relay, grace / rejoin, server restart, early access, TURN), status page `at: cloudflare`, 2 headless
   browsers through the local Worker (room, start, the player on the relay `?p2p=0` moves the pig on the host). 2026-12-08:
   the user added the secrets → deployed (Actions run: tests, deploy, live smoke test: status `at: cloudflare`, a WebSocket
-  hello answered `access` = early access on). No TURN keys yet (STUN only). Not yet played by real people on it.
+  hello answered `access` = early access on). TURN keys fixed the same day (a new TURN key; status `"turn":true`). Not yet played by real people on it.
 - 2026-11-30 (session 32, user: "do everything that's left, then test everything"): see Roadmap s32 + the new rows
   in Structure. Found + fixed while testing: the sled's RMB also got the pig off it in the same step; the stick pushed
   away from the sled (seated camera faced the pig) → chase camera; sleds couldn't slide (the ground's friction won:
@@ -664,9 +664,8 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
-- **Session 33 (new)**: the server is on Cloudflare now — does online connect instantly (no wake-up wait)? TURN: the
-  user's GitHub secrets `TURN_KEY_ID` / `TURN_KEY_API_TOKEN` were rejected by Cloudflare (404, both orders; 2026-12-08) → the
-  deploy keeps STUN only (a warning, not a failure) — the user re-enters them (dash → Realtime → TURN Server → the key).
+- **Session 33 (new)**: the server is on Cloudflare now, with TURN on (2026-12-08) — does online connect instantly (no
+  wake-up wait)? Does everyone get ⚡ (direct / TURN) instead of ☁ now?
 - **Session 32 (new)**: **pockets** — X puts a small thing you hold away (cigarettes, a can, an apple, Bob's towel…),
   X again takes it out; loot in your pockets counts as soon as you walk into the stash — handy? · **sleds** on the
   winter farm: RMB = sit, steer, Q = fart boost, run Bob over — fun? · **rush mode**: eat a can → the screen edge
