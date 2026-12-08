@@ -664,8 +664,9 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
-- **Session 33 (new)**: the server is on Cloudflare now — does online connect instantly (no wake-up wait)? Optional:
-  TURN keys as GitHub secrets `TURN_KEY_ID` / `TURN_KEY_API_TOKEN` (dash → Realtime → TURN Server → Create).
+- **Session 33 (new)**: the server is on Cloudflare now — does online connect instantly (no wake-up wait)? TURN: the
+  user's GitHub secrets `TURN_KEY_ID` / `TURN_KEY_API_TOKEN` were rejected by Cloudflare (404, both orders; 2026-12-08) → the
+  deploy keeps STUN only (a warning, not a failure) — the user re-enters them (dash → Realtime → TURN Server → the key).
 - **Session 32 (new)**: **pockets** — X puts a small thing you hold away (cigarettes, a can, an apple, Bob's towel…),
   X again takes it out; loot in your pockets counts as soon as you walk into the stash — handy? · **sleds** on the
   winter farm: RMB = sit, steer, Q = fart boost, run Bob over — fun? · **rush mode**: eat a can → the screen edge
