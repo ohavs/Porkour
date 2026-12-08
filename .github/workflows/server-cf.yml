@@ -54,6 +54,11 @@ jobs:
           KTOK: ${{ secrets.TURN_KEY_API_TOKEN }}
         run: |
           if [ -n "$KID" ] && [ -n "$KTOK" ]; then
+            # (are the two keys right, and not swapped? Cloudflare answers 201 with ICE servers only for a matching pair)
+            code=$(curl -s -o /tmp/ice.json -w '%{http_code}' -X POST -H "Authorization: Bearer $KTOK" -H 'content-type: application/json' \
+              -d '{"ttl":600}' "https://rtc.live.cloudflare.com/v1/turn/keys/$KID/credentials/generate-ice-servers")
+            if [ "${code#2}" != "$code" ] && grep -q turn: /tmp/ice.json; then echo "::notice title=turn::TURN keys OK ($code)";
+            else echo "::error title=turn::TURN keys rejected (HTTP $code) - swapped or wrong?"; exit 1; fi
             echo "$KID" | npx wrangler secret put TURN_KEY_ID
             echo "$KTOK" | npx wrangler secret put TURN_KEY_API_TOKEN
           else echo "::notice::TURN_KEY_ID / TURN_KEY_API_TOKEN not set (STUN only)"; fi
@@ -65,6 +70,7 @@ jobs:
           echo "::notice title=server-url::$URL"
           for i in 1 2 3 4 5 6; do s=$(curl -fsS "$URL/" || true); echo "$s"; echo "$s" | grep -q '"at":"cloudflare"' && break; sleep 5; done
           echo "$s" | grep -q '"at":"cloudflare"'
+          if [ -n "${{ secrets.TURN_KEY_ID }}" ]; then echo "$s" | grep -q '"turn":true' || { echo "::error::turn not on"; exit 1; }; fi
           node -e '
             const WebSocket = require("ws");
             const ws = new WebSocket(process.env.URL.replace(/^http/, "ws"));
