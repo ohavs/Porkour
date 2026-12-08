@@ -55,7 +55,6 @@ jobs:
         run: |
           KID=$(printf %s "$KID" | tr -d '[:space:]'); KTOK=$(printf %s "$KTOK" | tr -d '[:space:]')
           echo "TURN key id: ${#KID} chars, token: ${#KTOK} chars"
-          [ "$KID" = bf624a7e24ce47c08b48b7cbd98c5963 ] && echo "key id = the porkour TURN app" || echo "key id is NOT the porkour TURN app's id"
           [ "$KID" = "$CLOUDFLARE_ACCOUNT_ID" ] && echo "key id = the account id (wrong field)"
           [ "$KTOK" = "$CLOUDFLARE_API_TOKEN" ] && echo "TURN token = the deploy token (wrong one)"
           if [ -n "$KID" ] && [ -n "$KTOK" ]; then
