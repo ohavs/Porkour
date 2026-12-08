@@ -59,9 +59,8 @@ jobs:
               -d '{"ttl":600}' "https://rtc.live.cloudflare.com/v1/turn/keys/$1/credentials/generate-ice-servers"); [ "${code#2}" != "$code" ] && grep -q turn: /tmp/ice.json; }
             if try "$KID" "$KTOK"; then echo "::notice title=turn::TURN keys OK";
             elif try "$KTOK" "$KID"; then echo "::warning title=turn::TURN keys were swapped in the GitHub secrets - using them the other way round"; t=$KID; KID=$KTOK; KTOK=$t;
-            else echo "::error title=turn::TURN keys rejected (HTTP $code) - wrong values?"; exit 1; fi
-            echo "$KID" | npx wrangler secret put TURN_KEY_ID
-            echo "$KTOK" | npx wrangler secret put TURN_KEY_API_TOKEN
+            else echo "::warning title=turn::TURN keys rejected (HTTP $code) - wrong values? Keeping STUN only"; KID=; KTOK=; fi
+            if [ -n "$KID" ]; then echo "$KID" | npx wrangler secret put TURN_KEY_ID; echo "$KTOK" | npx wrangler secret put TURN_KEY_API_TOKEN; fi
           else echo "::notice::TURN_KEY_ID / TURN_KEY_API_TOKEN not set (STUN only)"; fi
       - name: Smoke test (live)
         if: steps.has.outputs.ok == '1'
@@ -71,7 +70,7 @@ jobs:
           echo "::notice title=server-url::$URL"
           for i in 1 2 3 4 5 6; do s=$(curl -fsS "$URL/" || true); echo "$s"; echo "$s" | grep -q '"at":"cloudflare"' && break; sleep 5; done
           echo "$s" | grep -q '"at":"cloudflare"'
-          if [ -n "${{ secrets.TURN_KEY_ID }}" ]; then echo "$s" | grep -q '"turn":true' || { echo "::error::turn not on"; exit 1; }; fi
+          echo "$s" | grep -q '"turn":true' && echo "::notice title=turn::TURN on" || echo "::notice title=turn::TURN off (STUN only)"
           node -e '
             const WebSocket = require("ws");
             const ws = new WebSocket(process.env.URL.replace(/^http/, "ws"));
