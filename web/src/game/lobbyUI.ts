@@ -1,4 +1,4 @@
-import { t, onLang, type Key } from '../i18n';
+import { t, onLang, lang, isRtl, type Key } from '../i18n';
 import { SETTINGS, saveSettings } from './settings';
 import { walletHtml } from './wardrobe';
 import { level } from './shop';
@@ -130,7 +130,7 @@ export class LobbyUI {
   /** The saves card: 5 slots, each = its stages (won ones lit), who played, when; load / new / delete. */
   private renderSaves() {
     const cur = slot(), list = saves();
-    const date = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    const date = (ms: number) => new Date(ms).toLocaleDateString(lang(), { day: 'numeric', month: 'short' });
     const rows = Array.from({ length: SLOTS }, (_, i) => {
       const s = list[i];
       if (!s) return `<div class="sslot empty"><em>${i + 1}</em><div class="sinfo"><span class="dim">${t('save.empty')}</span></div>` +
@@ -170,7 +170,7 @@ export class LobbyUI {
     const st = stageOf(farmId());
     const pickBtn = (k: FarmId) => { const ok = unlocked(k), n = stageOf(k);
       return `<button data-f="${k}" class="${k === cur ? 'on' : ''}${ok ? '' : ' lock'}" title="${ok ? '' : t('lobby.locked')}">${n ? `<em>${n}</em>` : ''}${FARM_ICON[k]}<span>${t(('farm.' + k) as Key)}</span>${ok ? (n && n <= storyWon() ? '<u>★</u>' : '') : '<u>🔒</u>'}</button>`; };
-    document.getElementById('lFarm')!.innerHTML = `<div class="fcur" data-pad>${FARM_ICON[farmId()]}<span><small>${st ? t('lobby.stage', { n: st }) : t('lobby.modes')}</small><b>${t(('farm.' + farmId()) as Key)}</b></span><i>${this.farmPick ? '▾' : '▸'}</i></div>` +
+    document.getElementById('lFarm')!.innerHTML = `<div class="fcur" data-pad>${FARM_ICON[farmId()]}<span><small>${st ? t('lobby.stage', { n: st }) : t('lobby.modes')}</small><b>${t(('farm.' + farmId()) as Key)}</b></span><i>${this.farmPick ? '▾' : isRtl() ? '◂' : '▸'}</i></div>` +
       (this.farmPick ? `<div class="fpick"><div class="fgrp">📖 ${t('lobby.story')}</div>${STORY.map(pickBtn).join('')}` +
         `<button data-f="random" class="${cur === 'random' ? 'on' : ''}">${FARM_ICON.random}<span>${t('farm.random')}</span></button>` +
         `<div class="fgrp">🎮 ${t('lobby.modes')}</div>${MODES.map(pickBtn).join('')}</div>` : '');
@@ -180,7 +180,7 @@ export class LobbyUI {
     else {
       const lab = saveLabel();
       this.saveBtn.classList.remove('ro'); this.saveBtn.style.display = '';
-      this.saveBtn.innerHTML = lab ? `<span>${esc(lab)}</span><i>▸</i>` : `<span>💾 ${t('save.title')}</span><i>▸</i>`;
+      this.saveBtn.innerHTML = lab ? `<span>${esc(lab)}</span><i>${isRtl() ? '◂' : '▸'}</i>` : `<span>💾 ${t('save.title')}</span><i>${isRtl() ? '◂' : '▸'}</i>`;
       this.saveBtn.title = t('save.title');
       // the room shows the host's save to everyone
       if (this.roomHost() && roomSave !== lab && this.sentSave !== lab) { this.sentSave = lab; online.setRoom({ save: lab }); }
@@ -204,7 +204,7 @@ export class LobbyUI {
       // gamepad: the stage on the sticks, the menus on the D-pad (dances on View: no first person here)
       ? P(pg('LS'), IC.walk) + P(pg('RS'), IC.aim) + P(IC.rmb, IC.grab) + P(IC.lmb, IC.fist) + P(IC.lmb, IC.hold, IC.throw) +
         P(kc('Q'), ICONS.fart) + P(kc(t('key.space')), '<b class="kj">↑</b>') + P(kc('E'), ICONS.stand) + P(pg('VIEW'), IC.note) + P(pg('DUD'), IC.gear)
-      : P(kc('W'), kc('A'), kc('S'), kc('D'), IC.walk) + P(IC.rmb, IC.grab) + P(IC.lmb, IC.fist) + P(IC.lmb, IC.hold, IC.throw) +
+      : P(`<span class="kseq">${kc('W')}${kc('A')}${kc('S')}${kc('D')}</span>`, IC.walk) + P(IC.rmb, IC.grab) + P(IC.lmb, IC.fist) + P(IC.lmb, IC.hold, IC.throw) +
         P(kc('Q'), ICONS.fart) + P(kc(t('key.space')), '<b class="kj">↑</b>') + P(kc('E'), ICONS.stand) + P(kc('V'), IC.eye);
   }
 }

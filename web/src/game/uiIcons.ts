@@ -5,7 +5,9 @@
  */
 const INK = '#2a170b';
 const O = `stroke="${INK}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"`;
-const svg = (body: string, s = 24) => `<svg class="ui" viewBox="0 0 24 24" width="${s}" height="${s}">${body}</svg>`;
+const svg = (body: string, s = 24, cls = 'ui') => `<svg class="${cls}" viewBox="0 0 24 24" width="${s}" height="${s}">${body}</svg>`;
+/** Arrows that point "back" / "out": mirrored in right-to-left languages (CSS `svg.ui.dirx`). */
+const DIRX = new Set(['back', 'exit']);
 /** A thick ink line under a coloured line (reads on any background). */
 const line = (d: string, c: string, w = 2.6) =>
   `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${w + 2.2}" stroke-linecap="round" stroke-linejoin="round"/>` +
@@ -64,7 +66,7 @@ const B = {
 };
 export type UiIcon = keyof typeof B;
 /** A universal menu icon at a given size (px). */
-export const ui = (k: UiIcon, s = 24) => svg(B[k], s);
+export const ui = (k: UiIcon, s = 24) => svg(B[k], s, DIRX.has(k) ? 'ui dirx' : 'ui');
 
 /**
  * Graphics quality as gem pips (1–4 filled; user: the old bars "look like internet"); 0 = auto (a magic wand).

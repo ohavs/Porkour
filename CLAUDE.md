@@ -18,10 +18,16 @@ Dead by Daylight, Party Animals.
 - **Work autonomously** — the user downloads things only when at a PC; do everything possible without them.
 - **Performance first (user 2026-11-19)**: "it must run smooth and never get stuck". Measure what new content costs
   (`perf.cjs`-style: triangles, `height()` µs, nav build ms); "Auto" graphics measures the real FPS while playing and
-  steps the preset down (`Game.autoTune`, settings "⚡ Test my PC" = measure again). **Hebrew** (3rd language, RTL): later,
-  once the game is close to finished (user's choice) — keep every string in `t()` so it's one pass then.
-- **Languages: English + Spanish, full support, forever.** Every new UI string goes through `t()` (`web/src/i18n.ts`) with an
-  `en` AND an `es` entry in the same change (`es` is typed `Record<Key, string>`, so a missing entry fails `tsc`).
+  steps the preset down (`Game.autoTune`, settings "⚡ Test my PC" = measure again).
+- **Languages: English + Spanish + Hebrew (s34), full support, forever.** Every new UI string goes through `t()` (`web/src/i18n.ts`)
+  with an `en`, an `es` AND a `he` entry (`i18nHe.ts`, natural Israeli Hebrew, masculine singular imperative) in the same
+  change (`es` / `HE` are typed `Record<Key, string>`, so a missing entry fails `tsc`). **RTL**: `setLang` sets `<html dir>`;
+  CSS uses logical properties only (`margin-inline-start`, `padding-inline-end`, `text-align: start` — never left / right for
+  text spacing); corner panels mirror in `index.html` (`html[dir=rtl] …` block: party / play box / clock / missions / status /
+  buttons / help / admin swap sides); key sequences that must stay LTR (WASD) go in `<span class="kseq">`; Latin-only inputs
+  (codes, server) get `dir="ltr"`, free text `dir="auto"`; "▸" arrows use `isRtl()`. Hebrew title glyphs = Secular One
+  (OFL, `public/fonts/TitleHe.ttf`, Hebrew-only subset, same `Title` family via `unicode-range`); the body font (Fredoka)
+  has Hebrew. Canvas text in the world (the cage's BBQ sign) goes through `t()` too (`sign.bbq`).
 - **GitHub: Claude handles it** (user 2026-11-12): push the session branch, open the PR (GitHub MCP), merge it when it is ready,
   watch Pages. If something is needed from the user (permissions, settings), write exact steps.
 - **Sounds: real recordings only** (user: "Claude always uses the same sounds, you can hear it"). No Kenney audio, no synthesized

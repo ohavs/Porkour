@@ -2,7 +2,7 @@ import type { Game } from './game';
 import { G, ADMIN } from './ctx';
 import { SETTINGS, saveSettings, setPreset } from './settings';
 import { PRESETS, PRESET_ORDER, detectPreset, presetOf, setTuned, type GfxOpts, type PresetChoice } from '../render/quality';
-import { t, setLang, lang, LANGS, onLang, type Lang, type Key } from '../i18n';
+import { t, setLang, lang, LANGS, onLang, isRtl, type Lang, type Key } from '../i18n';
 import { SVG, ICONS } from './hud';
 import { online } from '../net/online';
 import { inviteLink } from '../net/lobby';
@@ -194,7 +194,7 @@ export class Menu {
       row(ui('music', 26), t('menu.musicS'), slider('music', SETTINGS.music)) +
       row(ui('mouse', 26), t('menu.mouse'), slider('sens', SETTINGS.sens, 3, 0.1)) +
       row(ui('full', 26), t('menu.full'), sw('full', isFull())) +
-      `<div class="btns"><button class="chip small icn" data-b="advanced">${ui('sliders', 20)}${t('menu.more')} ${this.advanced ? '▾' : '▸'}</button></div>` +
+      `<div class="btns"><button class="chip small icn" data-b="advanced">${ui('sliders', 20)}${t('menu.more')} ${this.advanced ? '▾' : isRtl() ? '◂' : '▸'}</button></div>` +
       (this.advanced ? `<div class="adv">` +
         f(ui('speaker', 20), t('menu.sfx'), slider('sfx', SETTINGS.sfx)) + f(ui('tree', 20), t('menu.ambience'), slider('ambience', SETTINGS.ambience)) +
         f(ui('updown', 20), t('menu.invert'), sw('invert', SETTINGS.invertY)) +

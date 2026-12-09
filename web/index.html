@@ -6,6 +6,7 @@
 <title>Porkour</title>
 <style>
   @font-face { font-family: Title; src: url(./fonts/TitleFont.ttf); font-display: block; }
+  @font-face { font-family: Title; src: url(./fonts/TitleHe.ttf); font-display: block; unicode-range: U+0590-05FF, U+FB1D-FB4F, U+20AA; } /* Hebrew: Secular One (OFL) */
   @font-face { font-family: Body; src: url(./fonts/BodyFont.ttf); font-display: block; }
   :root { --cream:#fff6e6; --ink:#3b2412; --pink:#ff8fb1; --gold:#ffd166; --mud:#7a4b25; --panel: rgba(40,22,8,.82); --panel2: rgba(255,246,230,.08); }
   html, body { margin:0; height:100%; overflow:hidden; background:#9ccbe8; font-family: Body, system-ui, sans-serif; font-synthesis: none; /* (user s29: the body font has no bold: fake bold smeared it) */ color: var(--cream); user-select:none; }
@@ -54,30 +55,31 @@
   #lTabs button:hover { color: var(--gold); }
   #lTabs button { display:flex; align-items:center; gap: 7px; } #lTabs button svg.ui { transition: transform .12s; } #lTabs button:hover svg.ui, #lTabs button.on svg.ui { transform: scale(1.12) rotate(-4deg); }
   #lTabs button.on { color: #fff; border-bottom-color: var(--gold); }
-  #lTop .lRight { margin-left:auto; display:flex; align-items:center; gap: 10px; }
+  #lTop .lRight { margin-inline-start:auto; display:flex; align-items:center; gap: 10px; }
   #lParty { position:absolute; left:14px; top:74px; width: 230px; display:flex; flex-direction:column; gap: 7px; }
   #lParty .ptitle { font-family: Title; font-size: 18px; color: var(--gold); letter-spacing: 1px; text-transform: uppercase; display:flex; align-items:center; gap: 8px; }
   #lParty .ptitle b { color:#fff; letter-spacing: 3px; font-size: 28px; line-height: 1.15; padding: 3px 8px 3px; background: rgba(0,0,0,.35); border-radius: 10px; text-shadow: 0 2px 0 #3b2412; white-space: nowrap; }
   .pslot { display:flex; align-items:center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: linear-gradient(180deg, #5a3820, #3e2614); border: 3px solid #2a170b; box-shadow: 0 3px 0 #2a170b;
-    font-size: 16px; text-align:left; color: var(--cream); min-height: 22px; }
+    font-size: 16px; text-align:start; color: var(--cream); min-height: 22px; }
   .pslot.me { border-color: rgba(255,209,102,.6); }
-  .pslot .lv { margin-left:auto; font-size: 12px; opacity: .8; }
+  .pslot .lv { margin-inline-start:auto; font-size: 12px; opacity: .8; }
   .pslot.add { font-family: Title; font-size: 22px; color: rgba(255,246,230,.6); border-style: dashed; }
   .pslot.add:hover { color: var(--gold); border-color: var(--gold); }
-  .pslot .kick { margin-left:auto; padding: 0 7px; font-size: 13px; }
+  .pslot .kick { margin-inline-start:auto; padding: 0 7px; font-size: 13px; }
   #lParty .pchat { max-height: 120px; overflow:auto; font-size: 14px; line-height: 1.3; background: rgba(30,15,5,.45); border-radius: 10px; padding: 6px 8px; }
   #lParty .prow { display:flex; gap: 6px; } #lParty .prow .tin { flex:1; min-width: 0; }
   #lKeys { position:absolute; left:14px; bottom:14px; display:flex; flex-wrap: wrap; gap: 6px; max-width: 46vw; }
   #lKeys .pp { display:inline-flex; align-items:center; gap:3px; padding:3px 7px; border-radius:12px; background: rgba(30,16,6,.55); }
+  .kseq { display:inline-flex; gap:3px; direction:ltr; }
   #lKeys .ic, #lKeys svg { width: 26px; height: 26px; } #lKeys .kj { font-size: 20px; color: var(--gold); }
   #lPlayBox { position:absolute; right:18px; bottom:18px; display:flex; flex-direction:column; align-items:stretch; gap: 8px; width: 290px; }
   .farmCard { background: linear-gradient(180deg, #5a3820, #3e2614); border-radius: 16px; border: 3px solid #2a170b; box-shadow: 0 5px 0 #2a170b, 0 10px 20px rgba(0,0,0,.35); cursor: pointer; overflow:hidden; }
   .farmCard .fcur { display:flex; align-items:center; gap: 10px; padding: 8px 12px; }
   .farmCard .fcur svg { width: 34px; height: 34px; flex:none; }
   .farmCard .fcur span { display:flex; flex-direction:column; line-height: 1.1; } .farmCard small { font-size: 12px; opacity: .7; text-transform: uppercase; }
-  .farmCard .fcur b { font-size: 17px; } .farmCard .fcur i { margin-left:auto; font-style: normal; color: var(--gold); }
+  .farmCard .fcur b { font-size: 17px; } .farmCard .fcur i { margin-inline-start:auto; font-style: normal; color: var(--gold); }
   .farmCard .fpick { display:flex; flex-direction:column; border-top: 1px solid rgba(255,246,230,.15); }
-  .farmCard .fpick button { display:flex; align-items:center; gap: 8px; border:0; background:none; padding: 6px 12px; text-align:left; font-size: 15px; }
+  .farmCard .fpick button { display:flex; align-items:center; gap: 8px; border:0; background:none; padding: 6px 12px; text-align:start; font-size: 15px; }
   .farmCard .fpick button:hover { background: rgba(255,209,102,.15); } .farmCard .fpick button.on { color: var(--gold); }
   .farmCard .fpick svg { width: 20px; height: 20px; }
   .farmCard .fpick .fgrp { font-family: Title; color: var(--gold); font-size: 14px; padding: 8px 12px 2px; letter-spacing: .5px; text-shadow: 0 2px 0 #2a170b; }
@@ -95,14 +97,14 @@
     scrollbar-width: thin; scrollbar-color: rgba(255,209,102,.45) transparent; }
   #lParty > * { min-width: 0; max-width: 100%; }
   #lParty .ptitle { min-width: 0; }
-  #lParty .ptitle .chip { margin-left: auto; font-size: 12px; padding: 3px 8px; }
+  #lParty .ptitle .chip { margin-inline-start: auto; font-size: 12px; padding: 3px 8px; }
   /* story saves: the chip above the farm card + the saves card (s19) */
   .saveChip { display:flex; align-items:center; gap: 8px; background: linear-gradient(180deg, #fffaf0, #f2dcae); color: var(--ink); border: 3px solid #2a170b; border-radius: 14px;
     padding: 5px 12px; font-size: 16px; font-weight: bold; box-shadow: 0 4px 0 #2a170b; cursor: pointer; letter-spacing: .5px; }
   .saveChip:hover { background: linear-gradient(180deg, #fff6c8, #ffd98a); } .saveChip:active { transform: translateY(3px); box-shadow: 0 1px 0 #2a170b; }
-  .saveChip i { margin-left:auto; font-style: normal; } .saveChip.ro { cursor: default; } .saveChip.ro:active { transform:none; box-shadow: 0 4px 0 #2a170b; }
+  .saveChip i { margin-inline-start:auto; font-style: normal; } .saveChip.ro { cursor: default; } .saveChip.ro:active { transform:none; box-shadow: 0 4px 0 #2a170b; }
   .savesCard { width: 560px; } .savesCard .shead { display:flex; align-items:center; } .savesCard .shead h2 { margin: 0 0 10px; }
-  .savesCard .x { margin-left:auto; width: 34px; height: 34px; border-radius: 50%; background: #c0453a; border: 3px solid #2a170b; color:#fff6e6; font-weight: bold; box-shadow: 0 3px 0 #2a170b; }
+  .savesCard .x { margin-inline-start:auto; width: 34px; height: 34px; border-radius: 50%; background: #c0453a; border: 3px solid #2a170b; color:#fff6e6; font-weight: bold; box-shadow: 0 3px 0 #2a170b; }
   .sslot { display:flex; align-items:center; gap: 12px; padding: 9px 10px; margin: 7px 0; border-radius: 14px; background: rgba(255,246,230,.07); border: 2px solid rgba(42,23,11,.6); }
   .sslot.on { background: rgba(255,209,102,.16); border-color: var(--gold); }
   .sslot > em { font-style: normal; font-family: Title; width: 34px; height: 34px; border-radius: 50%; background: var(--gold); color: var(--ink); display:grid; place-items:center; font-size: 19px; border: 3px solid #2a170b; flex: none; }
@@ -136,7 +138,7 @@
   #bSound, #bHelp, #lSound { display:none !important; }   /* (full screen is back top-right: user s26) */
   .ab .key.pad { background: none; padding: 0; bottom: -14px; } .ab .key.pad svg { width: 24px; height: 24px; display:block; }
   #help .row kbd.pads { display:flex; gap: 3px; align-items:center; } #help .row kbd.pads svg { width: 22px; height: 22px; }
-  .playBtn .pgs { display:none; } body.padOn .playBtn .pgs { display:inline-block; vertical-align: middle; margin-left: 8px; } .playBtn .pgs svg { width: 30px; height: 30px; }
+  .playBtn .pgs { display:none; } body.padOn .playBtn .pgs { display:inline-block; vertical-align: middle; margin-inline-start: 8px; } .playBtn .pgs svg { width: 30px; height: 30px; }
   .ab .lbl { position:absolute; top:-17px; left:50%; transform:translateX(-50%); font-size:12px; white-space:nowrap; opacity:.85; }
   .ab.ready { animation: ready .35s ease-out; }
   .ab.active { box-shadow: inset 0 0 0 3px var(--gold), 0 0 14px var(--gold); }
@@ -170,7 +172,7 @@
   #help h3 { margin: 0 0 6px; font-family: Title; font-weight:normal; color: var(--gold); font-size: 20px; }
   #help .row { display:flex; justify-content:space-between; gap:10px; padding: 2px 0; }
   #help .row kbd { font-family: Title; color: var(--gold); white-space:nowrap; min-width: 78px; }
-  #help .row span { text-align:right; }
+  #help .row span { text-align:end; }
   #help .tip { margin-top: 8px; color:#ffd9a8; font-size: 14px; line-height: 1.35; }
   #help .keys { margin-top: 6px; opacity: .7; font-size: 12px; }
   /* clock */
@@ -228,7 +230,7 @@
   .panel .srow .sl svg { flex: none; }
   .panel .srow input[type=range] { width: 200px; }
   .panel .langPick { background: transparent; border: 0; padding: 0; }
-  .panel .rv { display:flex; align-items:center; gap: 8px; } .panel .rv b { min-width: 38px; text-align:right; }
+  .panel .rv { display:flex; align-items:center; gap: 8px; } .panel .rv b { min-width: 38px; text-align:end; }
   /* every scrolling panel: a thin game-coloured scrollbar (user s26: "that slider isn't styled") */
   * { scrollbar-width: thin; scrollbar-color: rgba(255,209,102,.55) rgba(20,10,3,.25); }
   /* pause menu: a rail of icon tiles + the page (the rail scrolls with the wheel / pad, no bar) */
@@ -292,7 +294,7 @@
   #admin.show { display:block; }
   #admin .ahead { display:flex; align-items:center; gap: 8px; font-family: Title; font-size: 22px; color: #ffd166; text-shadow: 0 2px 0 #2a170b; margin: 2px 2px 8px; }
   #admin .ahead b { font-size: 24px; font-weight: normal; }
-  #admin .ahead button { margin-left:auto; width: 30px; height: 30px; border-radius: 50%; background: #c0453a; border: 2px solid #2a170b; color:#fff6e6; font-weight: bold; box-shadow: 0 3px 0 #2a170b; }
+  #admin .ahead button { margin-inline-start:auto; width: 30px; height: 30px; border-radius: 50%; background: #c0453a; border: 2px solid #2a170b; color:#fff6e6; font-weight: bold; box-shadow: 0 3px 0 #2a170b; }
   #admin .hint { opacity:.75; font-size: 12px; margin: 2px 2px 8px; }
   #admin .crash { background: rgba(192,69,58,.25); border-radius: 10px; padding: 6px 8px; font-size: 11px; margin-bottom: 8px; color: #ffcdb0; }
   #admin .atabs { display:grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 10px; }
@@ -314,7 +316,7 @@
   #admin .field { display:flex; align-items:center; gap: 8px; padding: 6px 8px; margin: 4px 0; background: rgba(0,0,0,.22); border-radius: 12px; }
   #admin .field .fi { font-size: 20px; font-weight: normal; }
   #admin .field span { flex: 1; font-weight: bold; font-size: 12px; }
-  #admin .field b[data-val] { min-width: 30px; text-align: right; color: #ffd166; }
+  #admin .field b[data-val] { min-width: 30px; text-align: end; color: #ffd166; }
   #admin input[type=range] { width: 100px; accent-color: #ffd166; }
   #admin .seg button { background: #fff6e6; color:#3b2412; border: 2px solid #2a170b; border-radius: 10px; padding: 2px 8px; }
   #admin .seg button.on { background: #ffd166; }
@@ -353,7 +355,7 @@
   .lav.pig { display: flex; align-items: center; justify-content: center; font-size: 26px; background: rgba(255,143,177,.25); }
   .lslot { display: flex; align-items: center; gap: 10px; background: var(--panel2); border-radius: 12px; padding: 8px 10px; min-height: 30px; }
   .lslot.empty { opacity: .55; }
-  .lslot .kick { margin-left: auto; }
+  .lslot .kick { margin-inline-start: auto; }
   .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.6); display: inline-block; }
   .lcode { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 17px; }
   .lcode b { font-family: Title; font-size: 44px; color: var(--gold); letter-spacing: 8px; padding: 2px 12px; background: rgba(0,0,0,.3); border-radius: 12px; }
@@ -371,7 +373,7 @@
   #wTabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom: 10px; }
   #wTabs button { background: rgba(255,246,230,.08); border: 2px solid transparent; border-radius: 10px; padding: 5px 10px; }
   #wTabs button.on { border-color: var(--gold); color: var(--gold); }
-  #wItems { flex:1; overflow:auto; display:grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; align-content:start; padding-right: 4px; }
+  #wItems { flex:1; overflow:auto; display:grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; align-content:start; padding-inline-end: 4px; }
   #wItems button { background: rgba(255,246,230,.07); border: 2px solid rgba(255,246,230,.15); border-radius: 12px; padding: 6px 6px 7px; text-align:center;
     display:flex; flex-direction:column; align-items:center; gap: 4px; }
   #wItems button:hover { border-color: rgba(255,209,102,.6); }
@@ -380,10 +382,10 @@
   #wItems .th img:not([src]) { visibility: hidden; }
   #wItems .nm { font-size: 14px; line-height: 1.15; }
   #wItems button.on { border-color: var(--gold); background: rgba(255,209,102,.18); color: var(--gold); }
-  #wItems .sw { display:inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; margin-right: 6px; box-shadow: 0 0 0 2px rgba(255,255,255,.6); }
+  #wItems .sw { display:inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; margin-inline-end: 6px; box-shadow: 0 0 0 2px rgba(255,255,255,.6); }
   #wBottom { display:flex; gap:10px; justify-content:flex-end; align-items:center; margin-top: 10px; }
   /* shop (wardrobe prices, wallet, gadgets) */
-  .coin { display:inline-block; width: .8em; height: .8em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3b0, #ffd166 45%, #c98a1b); box-shadow: 0 0 0 1.5px #7a4b12; vertical-align: -1px; margin-right: 3px; }
+  .coin { display:inline-block; width: .8em; height: .8em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3b0, #ffd166 45%, #c98a1b); box-shadow: 0 0 0 1.5px #7a4b12; vertical-align: -1px; margin-inline-end: 3px; }
   #wHead { display:flex; align-items:center; justify-content:space-between; gap: 10px; }
   #wHead h2 { margin: 6px 0 10px; }
   .wallet { display:flex; align-items:center; gap: 12px; font-size: 18px; }
@@ -400,7 +402,7 @@
   #wItems .pr { font-size: 13px; color: var(--gold); display:flex; align-items:center; gap: 2px; }
   #wItems .pr.poor { color: #e0b98f; opacity: .75; }
   #wItems .pr.need { color: #ffb38a; }
-  .lk { width: 12px; height: 12px; margin-right: 3px; vertical-align: -1px; }
+  .lk { width: 12px; height: 12px; margin-inline-end: 3px; vertical-align: -1px; }
   #wItems button.locked .th img { filter: saturate(.6) brightness(.9); }
   #wItems button.locked { border-style: dashed; }
   #wItems button.trying { border-color: #b6e36a; border-style: solid; background: rgba(182,227,106,.12); }
@@ -425,6 +427,22 @@
   #wItems .gd .ft { display:flex; align-items:center; gap: 8px; margin-top: 2px; }
   #wItems .gd .cnt { font-size: 14px; color: #e8f6c8; } #wItems .gd .cnt.zero { opacity: .45; }
   #wItems .gd .take { font-size: 12px; background: #b6e36a; color: #2c3a12; border-radius: 8px; padding: 1px 7px; text-shadow: none; }
+  /* Hebrew (RTL, user 2026-12-09: "RTL everywhere"): text runs right-to-left (dir on <html>, flex rows flip by
+     themselves, margins / paddings / text-align are logical), and the corner panels swap sides like a mirror. */
+  html[dir=rtl] #status { left:auto; right:22px; }
+  html[dir=rtl] #topbtns { right:auto; left:16px; }
+  html[dir=rtl] .ibtn .k { right:auto; left:-4px; }
+  html[dir=rtl] #help { right:auto; left:16px; }
+  html[dir=rtl] #clock { left:auto; right:16px; padding: 4px 6px 4px 12px; }
+  html[dir=rtl] #missions { left:auto; right:16px; }
+  html[dir=rtl] #admin { left:auto; right:12px; }
+  html[dir=rtl] .sw:not(#wItems .sw) { transform: scaleX(-1); } html[dir=rtl] .panel .adv .sw { transform: scale(-.85, .85); }
+  html[dir=rtl] svg.ui.dirx { transform: scaleX(-1); }
+  html[dir=rtl] #fps { right:auto; left:8px; }
+  html[dir=rtl] #lParty { left:auto; right:14px; padding: 6px 2px 8px 6px; }
+  html[dir=rtl] #lKeys { left:auto; right:14px; }
+  html[dir=rtl] #lPlayBox { right:auto; left:18px; }
+  html[dir=rtl] .tin.ltr, html[dir=rtl] input[type=url] { direction: ltr; }
 </style>
 </head>
 <body>

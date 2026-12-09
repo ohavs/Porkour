@@ -22,7 +22,7 @@ export async function gate(): Promise<void> {
     const el = document.createElement('div');
     el.id = 'gate'; el.className = 'overlay show';
     el.innerHTML = `<div class="panel txt"><div class="glock">${IC.lock}</div><h2>${t('ea.title')}</h2>
-      <div class="lrow"><input class="tin" id="gCode" maxlength="20" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" title="${t('ea.code')}" aria-label="${t('ea.code')}">
+      <div class="lrow"><input class="tin" id="gCode" dir="ltr" maxlength="20" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" title="${t('ea.code')}" aria-label="${t('ea.code')}">
       <button class="chip big" id="gGo" title="${t('ea.code')}">${ui('check', 28)}</button></div>
       <div class="gerr" id="gErr"></div></div>`;
     document.body.appendChild(el);

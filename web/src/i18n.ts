@@ -1,9 +1,10 @@
 /**
  * Translations. `en` is the source of keys; every other language MUST define every key
  * (TypeScript enforces it: `es` is typed as Record<Key, string>). Placeholders: {name}.
- * Rule (CLAUDE.md): every new UI string gets an English AND a Spanish entry in the same change.
+ * Rule (CLAUDE.md): every new UI string gets English, Spanish AND Hebrew entries (`i18nHe.ts`) in the same change.
  */
 import { EN_X, ES_X } from './i18nX';
+import { HE } from './i18nHe';
 
 const en = {
   // title / boot
@@ -747,9 +748,17 @@ const es: Record<Key, string> = {
   ...ES_X,
 };
 
-export const LANGS = { en: 'English', es: 'Español' } as const;
+export const LANGS = { en: 'English', es: 'Español', he: 'עברית' } as const;
 export type Lang = keyof typeof LANGS;
-const DICTS: Record<Lang, Record<Key, string>> = { en, es };
+const DICTS: Record<Lang, Record<Key, string>> = { en, es, he: HE };
+/** Right-to-left languages. */
+export const RTL: ReadonlySet<Lang> = new Set<Lang>(['he']);
+export function isRtl() { return RTL.has(current); }
+function applyDir() {
+  const h = document.documentElement;
+  h.lang = current;
+  h.dir = RTL.has(current) ? 'rtl' : 'ltr';
+}
 
 let current: Lang = 'en';
 const listeners: (() => void)[] = [];
@@ -757,16 +766,19 @@ const listeners: (() => void)[] = [];
 export function initLang(): Lang {
   let l: string | null = new URLSearchParams(location.search).get('lang');
   if (!l) try { l = localStorage.getItem('porkour.lang'); } catch { /* private mode */ }
-  if (!l || !(l in LANGS)) l = navigator.language?.toLowerCase().startsWith('es') ? 'es' : 'en';
+  if (!l || !(l in LANGS)) {
+    const nav = navigator.language?.toLowerCase() ?? '';
+    l = nav.startsWith('es') ? 'es' : nav.startsWith('he') || nav.startsWith('iw') ? 'he' : 'en';
+  }
   current = l as Lang;
-  document.documentElement.lang = current;
+  applyDir();
   return current;
 }
 export function lang() { return current; }
 export function setLang(l: Lang) {
   current = l;
   try { localStorage.setItem('porkour.lang', l); } catch { /* ignore */ }
-  document.documentElement.lang = l;
+  applyDir();
   applyDom();
   for (const f of listeners) f();
 }

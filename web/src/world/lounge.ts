@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { t as tr } from '../i18n';
 import { staticBox } from '../core/physics';
 import { G } from '../game/ctx';
 import { toonMat } from '../render/toon';
@@ -40,7 +41,7 @@ export function drawChannel(cv: HTMLCanvasElement, ch: number, t: number) {
     default: {   // Bob's BBQ show: a red grill, flames
       c.fillStyle = '#3a2614'; c.fillRect(0, 0, w, h); c.fillStyle = '#c63a2f'; c.beginPath(); c.arc(w / 2, h * 0.7, 26, Math.PI, 0); c.fill();
       for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#ffd166' : '#ff7a2a'; const fh = 10 + Math.abs(Math.sin(t * 9 + i)) * 14; c.fillRect(w / 2 - 20 + i * 8, h * 0.7 - 26 - fh, 6, fh); }
-      c.fillStyle = '#fff'; c.font = 'bold 11px sans-serif'; c.fillText('BBQ', w / 2 - 12, 14);
+      c.fillStyle = '#fff'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.fillText(tr('sign.bbq'), w / 2, 14); c.textAlign = 'start';
     }
   }
 }
