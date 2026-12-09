@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { t as tr } from '../i18n';
 import { rigidSkin } from '../render/batch';
 import { RAPIER, world, groups, L, owners } from '../core/physics';
 import { toonMat } from '../render/toon';
@@ -202,7 +203,7 @@ function signTexture() {
   const x = c.getContext('2d')!;
   x.fillStyle = '#e9d3a8'; x.fillRect(0, 0, 256, 92);
   x.fillStyle = '#b3261e'; x.font = 'bold 58px Title, Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText('BBQ', 128, 50);
+  x.fillText(tr('sign.bbq'), 128, 50);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

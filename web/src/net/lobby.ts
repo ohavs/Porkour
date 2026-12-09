@@ -236,7 +236,7 @@ export class Lobby {
     } else if (this.view === 'error') {
       const msg = this.err === 'noserver' ? t('net.noServer') : this.err === 'version' ? t('net.version') : this.err === 'access' ? t('net.err.access') : t('net.unreachable');
       body = `<h2>${t('net.title')}</h2><p class="lw">${msg}</p>
-        <div class="field"><span>${t('net.serverAddr')}</span><input class="tin" id="lServer" placeholder="wss://….onrender.com" value="${esc(SETTINGS.server)}"></div>
+        <div class="field"><span>${t('net.serverAddr')}</span><input class="tin" id="lServer" dir="ltr" placeholder="wss://….onrender.com" value="${esc(SETTINGS.server)}"></div>
         <div class="btns"><button class="chip icn" data-a="retry">${ui('retry', 22)}${t('net.retry')}</button>${back}</div>`;
     } else if (this.view === 'browse') {
       body = `<h2>${t('net.title')}</h2>${this.profileHtml()}
@@ -244,11 +244,11 @@ export class Lobby {
         <div class="lcols"><div class="lcol">
           <button class="chip big" data-a="quick">⚡ ${t('net.quick')}</button>
           <div class="lbox"><b>${t('net.create')}</b>
-            <input class="tin" id="lName" maxlength="28" placeholder="${esc(t('net.roomName', { name: profile.name }))}">
+            <input class="tin" id="lName" dir="auto" maxlength="28" placeholder="${esc(t('net.roomName', { name: profile.name }))}">
             <label class="lchk"><input type="checkbox" id="lPublic" checked> ${t('net.public')}</label>
             <button class="chip icn" data-a="create">${ui('plus', 22)}${t('net.createBtn')}</button></div>
           <div class="lbox"><b>${t('net.joinCode')}</b>
-            <div class="lrow"><input class="tin code" id="lCode" maxlength="4" placeholder="ABCD"><button class="chip icn" data-a="join">${ui('enter', 22)}${t('net.joinBtn')}</button></div></div>
+            <div class="lrow"><input class="tin code" id="lCode" dir="ltr" maxlength="4" placeholder="ABCD"><button class="chip icn" data-a="join">${ui('enter', 22)}${t('net.joinBtn')}</button></div></div>
         </div><div class="lcol wide"><div class="lhead"><b>${t('net.rooms')}</b><button class="chip small" data-a="refresh">↻</button></div><div id="lRooms"></div></div></div>
         <div class="btns">${back}</div>`;
     } else if (this.view === 'room' && online.room) {
@@ -261,7 +261,7 @@ export class Lobby {
         <div class="lcode">${t('net.code')} <b>${r.code}</b> <button class="chip small icn" data-a="invite">${ui('link', 20)}${t('net.copyInvite')}</button>
           ${host ? `<label class="lchk"><input type="checkbox" id="lPub" ${r.public ? 'checked' : ''}> ${t('net.public')}</label>` : `<span class="dim">${r.public ? t('net.public') : t('net.private')}</span>`}</div>
         <div class="lcols"><div class="lcol">${slots}</div>
-        <div class="lcol wide"><div id="lChat"></div><div class="lrow"><input class="tin" id="lMsg" maxlength="160" placeholder="${esc(t('net.say'))}"><button class="chip" data-a="say">↵</button></div></div></div>
+        <div class="lcol wide"><div id="lChat"></div><div class="lrow"><input class="tin" id="lMsg" dir="auto" maxlength="160" placeholder="${esc(t('net.say'))}"><button class="chip" data-a="say">↵</button></div></div></div>
         <div class="btns">${host ? `<button class="chip big go2 icn" data-a="start">${ui('play', 28)}${t('net.start')}</button>` : `<span class="lw">${t('net.waitHost')}</span>`}
           <button class="chip icn" data-a="wardrobe">${ui('shirt', 22)}${t('title.wardrobe')}</button><button class="chip icn" data-a="leave">${ui('exit', 22)}${t('net.leave')}</button></div>`;
     }
@@ -277,7 +277,7 @@ export class Lobby {
       : `<span class="lav pig">🐷</span>`;
     const verified = profile.google && online.me?.google;
     return `<div class="lprof">${avatar}
-      <div class="lpname"><input class="tin" id="lMe" maxlength="16" value="${esc(profile.name)}" title="${esc(t('net.yourName'))}">
+      <div class="lpname"><input class="tin" id="lMe" dir="auto" maxlength="16" value="${esc(profile.name)}" title="${esc(t('net.yourName'))}">
       <span class="dim small">${verified ? '✔ ' + t('net.google') : profile.google ? t('net.googleOffline') : t('net.guest')}</span></div>
       ${googleEnabled() ? (profile.google ? `<button class="chip small icn" data-a="signout">${ui('exit', 18)}${t('net.signOut')}</button>` : `<div id="lGoogle"></div>`) : ''}
       </div>`;
@@ -304,7 +304,7 @@ export class Lobby {
       return `<div class="pslot ${p ? (p.id === online.myId ? 'me' : '') : 'add'}"><i class="dot" style="background:${hex(PLAYER_COLORS[i])}"></i>${p ? this.peerHtml(p, host) : `<span class="dim">+</span>`}</div>`;
     }).join('');
     return `<div class="ptitle">${t('lobby.room')} <b>${r.code}</b><button class="chip small icn" data-a="invite" title="${esc(t('net.copyInvite'))}">${ui('link', 20)}</button></div>${slots}` +
-      `<div id="lChat" class="pchat"></div><div class="prow"><input class="tin" id="lMsg" maxlength="160" placeholder="${esc(t('net.say'))}"><button class="chip small" data-a="say">↵</button></div>` +
+      `<div id="lChat" class="pchat"></div><div class="prow"><input class="tin" id="lMsg" dir="auto" maxlength="160" placeholder="${esc(t('net.say'))}"><button class="chip small" data-a="say">↵</button></div>` +
       (host ? `<label class="lchk"><input type="checkbox" id="lPub" ${r.public ? 'checked' : ''}> ${t('net.public')}</label>` : '') +
       `<button class="chip small icn" data-a="leave">${ui('exit', 18)}${t('lobby.leave')}</button>`;
   }

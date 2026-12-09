@@ -155,15 +155,15 @@ const CSS = `
 #missions .how .ic { width: 20px; height: 20px; } #missions .how kbd.kc { font-size: 12px; padding: 0 5px; }
 #missions .m { display:flex; gap: 7px; align-items: baseline; margin: 2px 0; opacity: .95; }
 #missions .m i { font-style: normal; width: 16px; flex: none; color: var(--gold); align-self: center; display:flex; }
-#missions .m s { text-decoration: none; margin-left: auto; color: var(--gold); font-size: 13px; opacity: .8; }
+#missions .m s { text-decoration: none; margin-inline-start: auto; color: var(--gold); font-size: 13px; opacity: .8; }
 #missions .m.done { opacity: .55; text-decoration: line-through; }
-#missions .m em { font-style: normal; font-size: 11px; color: #b6e36a; margin-left: auto; }
+#missions .m em { font-style: normal; font-size: 11px; color: #b6e36a; margin-inline-start: auto; }
 #missions .goal { color:#b6e36a; font-size: 14px; margin-top: 4px; }
 #missions .mod { display:flex; align-items:center; gap: 6px; font-size: 13px; color: #cfe3ff; margin: -1px 0 5px; }
 #missions .mod svg, #results .mod svg { width: 17px; height: 17px; flex: none; }
 #missions .mod.grumpy, #results .mod.grumpy { color: #ffab8a; } #missions .mod.market, #results .mod.market { color: #ffe08a; }
 #results .mod { display:inline-flex; align-items:center; gap: 6px; font-size: 15px; color:#cfe3ff; margin-bottom: 4px; }
-.coin { display:inline-block; width: .8em; height: .8em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3b0, #ffd166 45%, #c98a1b); box-shadow: 0 0 0 1.5px #7a4b12; vertical-align: -1px; margin-right: 3px; }
+.coin { display:inline-block; width: .8em; height: .8em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3b0, #ffd166 45%, #c98a1b); box-shadow: 0 0 0 1.5px #7a4b12; vertical-align: -1px; margin-inline-end: 3px; }
 .val { color: var(--gold); white-space: nowrap; }
 .wpt { position:absolute; left:0; top:0; font-family: Title; font-size: 17px; color: var(--gold); opacity:0; transition: opacity .25s; transform: translate(-50%,-100%); text-align:center; pointer-events:none;
   -webkit-text-stroke: 3px #3b2412; paint-order: stroke; white-space: nowrap; }
@@ -176,7 +176,7 @@ const CSS = `
 #results .why { font-size: 18px; opacity: .85; margin-bottom: 6px; }
 #results .stars { font-size: 54px; letter-spacing: 6px; color: rgba(255,246,230,.2); margin: 4px 0 8px; }
 #results .stars b { color: var(--gold); text-shadow: 0 0 14px rgba(255,209,102,.7); font-weight: normal; }
-#results ul { list-style: none; padding: 0; margin: 8px auto; text-align: left; display: inline-block; font-size: 17px; }
+#results ul { list-style: none; padding: 0; margin: 8px auto; text-align: start; display: inline-block; font-size: 17px; }
 #results li { margin: 3px 0; } #results li i { font-style: normal; display:inline-block; width: 22px; }
 #results li.ok i { color: #b6e36a; } #results li.no i { color: #ff6a4a; } #results li em { font-style: normal; font-size: 12px; color:#b6e36a; }
 #results .sum { font-size: 20px; margin: 10px 0 2px; } #results .sum b { color: var(--gold); }

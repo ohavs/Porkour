@@ -70,7 +70,7 @@ const CSS = `
 @keyframes ppgo { 50% { transform: scale(1.08); } }
 .ic { display:block; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
 .pp .ic { width:30px; height:30px; }
-.pp .pw { font-style:normal; font-size:15px; color:#fff6e6; margin-left:4px; white-space:nowrap; text-shadow:0 1px 2px rgba(0,0,0,.6); }
+.pp .pw { font-style:normal; font-size:15px; color:#fff6e6; margin-inline-start:4px; white-space:nowrap; text-shadow:0 1px 2px rgba(0,0,0,.6); }
 .pp.go .pw { color:#3b2412; text-shadow:none; }
 #ret { position:fixed; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:#fff6e6; box-shadow:0 0 0 1.5px #3b2412; opacity:0; pointer-events:none; z-index:5; transition:opacity .15s; }
 #pick { position:fixed; left:0; top:0; width:30px; height:30px; margin:-15px 0 0 -15px; border:3px solid #ffd166; border-radius:50%; box-shadow:0 0 0 1.5px #3b2412, inset 0 0 0 1.5px #3b2412; opacity:0; pointer-events:none; z-index:5; transition:opacity .1s; }
@@ -81,7 +81,7 @@ kbd.kc { font-family: system-ui, 'Segoe UI', sans-serif; font-weight:700; font-s
 #status { display:flex; gap:8px; align-items:flex-end; }
 .sb { display:inline-flex; align-items:center; gap:3px; padding:3px 7px; border-radius:12px; background: rgba(30,16,6,.5); font-family: Title; font-size:18px; color: var(--cream); }
 .sb .ic { width:28px; height:28px; }
-.pp.needs { gap: 8px; } .pp.needs .nd { display:inline-flex; align-items:center; opacity:.55; } .pp.needs .nd.ok { opacity: 1; } .pp.needs b { font-family: Title; font-size: 16px; margin-left: 2px; color: var(--gold); }
+.pp.needs { gap: 8px; } .pp.needs .nd { display:inline-flex; align-items:center; opacity:.55; } .pp.needs .nd.ok { opacity: 1; } .pp.needs b { font-family: Title; font-size: 16px; margin-inline-start: 2px; color: var(--gold); }
 .sb.buzz .mbar { width: 56px; height: 8px; position: relative; } .sb.buzz .mbar b { position:absolute; top:-3px; bottom:-3px; width:3px; margin-left:-1px; background:#3b2412; border-radius:2px; }
 .sb.hp .mbar { width: 56px; height: 8px; } .sb.hp .mbar i { background: linear-gradient(90deg, #ff4d5e, #ff8a8a); }
 #hurtFlash { position:fixed; inset:0; pointer-events:none; box-shadow: inset 0 0 120px 40px rgba(255,40,40,.0); transition: box-shadow .5s; z-index: 5; }
@@ -98,7 +98,7 @@ kbd.kc { font-family: system-ui, 'Segoe UI', sans-serif; font-weight:700; font-s
 .emote.out { opacity:0; transition: opacity .35s; }
 @keyframes emPop { from { transform: var(--tr) scale(.2); } to { transform: var(--tr) scale(1); } }
 .wpt .ic { width:30px; height:30px; margin: 0 auto 1px; }
-#toast .ic { display:inline-block; width:38px; height:38px; vertical-align:-8px; margin-right:6px; }
+#toast .ic { display:inline-block; width:38px; height:38px; vertical-align:-8px; margin-inline-end:6px; }
 /* rush mode (user s29: food boosts = a visible temporary "rush" on screen): coloured pulsing screen edges, the ability
    it powers glows, a big badge with a countdown ring; energy + running = speed lines */
 #rush { position:fixed; inset:0; pointer-events:none; z-index:4; opacity:0; transition: opacity .4s; }
