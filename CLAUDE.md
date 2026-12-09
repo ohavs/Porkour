@@ -378,6 +378,9 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    (`goal` pill), ✅ **Bob's shower + mirror** (morning + evening, cold-water + towel pranks).
    Session 33 (user: "move to Cloudflare like the food truck"): ✅ **server on Cloudflare** (Worker + Durable Object,
    same logic as the Node one = `hub.js`; Render = fallback). Live since 2026-12-08.
+   Session 34 (user: "perfect Hebrew, everything, RTL everywhere"): ✅ **Hebrew** — all 1,137 strings (`i18nHe.ts`),
+   RTL layout (mirrored panels, logical CSS), Hebrew title font, the cage's sign. Checked headless: gate, lobby,
+   settings, controls page, wardrobe / shop, online panel, saves, in-round HUD + missions, admin.
    **Next**: later delete the Render services; once EU is proven, maybe delete the Oregon
    service (remove its block from render.yaml FIRST, or the Blueprint recreates it), the font pick (user), test the
    pad on a real controller (user).
@@ -670,6 +673,9 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
+- **Session 34 (new)**: **Hebrew** — Esc → Settings → עברית (or it opens in Hebrew on a Hebrew browser): is every
+  text Hebrew, natural, nothing cut / backwards? The screen is mirrored (missions + clock on the right, buttons on the
+  left, the party on the right in the lobby) — right? Anything that still reads oddly → a screenshot.
 - **Session 33 (new)**: the server is on Cloudflare now, with TURN on (2026-12-08) — does online connect instantly (no
   wake-up wait)? Does everyone get ⚡ (direct / TURN) instead of ☁ now?
 - **Session 32 (new)**: **pockets** — X puts a small thing you hold away (cigarettes, a can, an apple, Bob's towel…),
