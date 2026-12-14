@@ -13,7 +13,7 @@ import { PLAYER_COLORS } from '../game/game';
 
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
-type View = 'connecting' | 'error' | 'browse' | 'room' | 'joining' | 'switching';
+type View = 'signin' | 'connecting' | 'error' | 'browse' | 'room' | 'joining' | 'switching';
 
 /**
  * Online lobby (title screen → "Play online"): who you are (Google or guest name), quick play, public room list,
@@ -53,6 +53,11 @@ export class Lobby {
     onLang(() => { if (this.isOpen) this.render(); });
   }
 
+  /** Always online (user s35: "it must always be online; sign in to Google first"): the lobby signs in, connects and
+   *  makes my own private room by itself — friends join with the invite link / code; no way back out of it. */
+  always = false;
+  auto(code = '') { this.always = true; this.open(code); }
+
   open(code = '') {
     if (this.inRoom) { this.opts.onRoom(); return; }   // in a room: the party panel on the lobby screen is the room
     this.isOpen = true;
@@ -61,11 +66,12 @@ export class Lobby {
     this.connect();
   }
   /** Esc: back to the title (not while in a room: leaving it takes the Back button). */
-  escape() { if (!online.room) this.action('back'); }
+  escape() { if (!online.room && !this.always) this.action('back'); }
   close() { this.isOpen = false; this.el.classList.remove('show'); clearInterval(this.listTimer); }
 
   private async connect() {
     if (!serverUrl()) { this.view = 'error'; this.err = 'noserver'; this.render(); return; }
+    if (this.always && googleEnabled() && !profile.google) { this.view = 'signin'; this.render(); return; }
     if (online.connected && online.me) { this.afterConnect(); return; }
     this.view = 'connecting'; this.render();
     if (profile.google) await refreshToken();
@@ -79,6 +85,7 @@ export class Lobby {
   private afterConnect() {
     if (this.pendingCode) { online.join(this.pendingCode); this.pendingCode = ''; this.view = 'joining'; this.render(); return; }
     if (online.room) { this.view = 'room'; this.render(); return; }
+    if (this.always) { online.create(t('net.roomName', { name: profile.name }), false); this.view = 'joining'; this.render(); return; }
     this.browse();
   }
   private browse() {
@@ -89,6 +96,7 @@ export class Lobby {
 
   private async onProfileChange() {
     if (!this.isOpen) { if (online.room) online.setName(profile.name); return; }
+    if (this.view === 'signin') { if (profile.google) this.connect(); return; }
     // signed in / out: say hello again with the new identity (only outside a room)
     if (online.connected && !online.room) { online.close(); await new Promise((r) => setTimeout(r, 100)); this.connect(); }
     else { if (online.room) online.setName(profile.name); this.render(); }
@@ -226,9 +234,11 @@ export class Lobby {
   private render() {
     if (!this.isOpen) return;
     let body = '';
-    const back = `<button class="chip icn" data-a="back">${ui('back', 22)}${t('net.back')}</button>`;
-    if (this.view === 'connecting') {
-      body = `<h2>${t('net.title')}</h2><p class="lw">${t('net.connecting')}</p><p class="lw small">${t('net.wakeup')}</p><div class="btns">${back}</div>`;
+    const back = this.always ? '' : `<button class="chip icn" data-a="back">${ui('back', 22)}${t('net.back')}</button>`;
+    if (this.view === 'signin') {
+      body = `<h2>${t('net.title')}</h2><p class="lw">${t('net.signInNeed')}</p><div class="btns"><div id="lGoogle"></div></div>`;
+    } else if (this.view === 'connecting') {
+      body = `<h2>${t('net.title')}</h2><p class="lw">${t('net.connecting')}</p><div class="btns">${back}</div>`;
     } else if (this.view === 'joining') {
       body = `<h2>${t('net.title')}</h2><p class="lw">${t('net.joining')}</p>`;
     } else if (this.view === 'switching') {
@@ -237,7 +247,7 @@ export class Lobby {
       const msg = this.err === 'noserver' ? t('net.noServer') : this.err === 'version' ? t('net.version') : this.err === 'access' ? t('net.err.access') : t('net.unreachable');
       body = `<h2>${t('net.title')}</h2><p class="lw">${msg}</p>
         <div class="field"><span>${t('net.serverAddr')}</span><input class="tin" id="lServer" dir="ltr" placeholder="wss://….onrender.com" value="${esc(SETTINGS.server)}"></div>
-        <div class="btns"><button class="chip icn" data-a="retry">${ui('retry', 22)}${t('net.retry')}</button>${back}</div>`;
+        <div class="btns"><button class="chip icn" data-a="retry">${ui('retry', 22)}${t('net.retry')}</button>${back}${this.always ? `<button class="chip icn" data-a="offline">${ui('back', 22)}${t('net.offline')}</button>` : ''}</div>`;
     } else if (this.view === 'browse') {
       body = `<h2>${t('net.title')}</h2>${this.profileHtml()}
         ${this.err ? `<div class="lerr">${t('net.err.' + this.err)}</div>` : ''}
@@ -266,7 +276,7 @@ export class Lobby {
           <button class="chip icn" data-a="wardrobe">${ui('shirt', 22)}${t('title.wardrobe')}</button><button class="chip icn" data-a="leave">${ui('exit', 22)}${t('net.leave')}</button></div>`;
     }
     this.el.innerHTML = `<div class="panel txt lpanel">${body}</div>`;
-    if (this.view === 'browse') { this.renderRooms(); this.mountGoogle(); }
+    if (this.view === 'browse' || this.view === 'signin') { if (this.view === 'browse') this.renderRooms(); this.mountGoogle(); }
     if (this.view === 'room') this.renderChat();
     this.wire();
   }
@@ -305,8 +315,8 @@ export class Lobby {
     }).join('');
     return `<div class="ptitle">${t('lobby.room')} <b>${r.code}</b><button class="chip small icn" data-a="invite" title="${esc(t('net.copyInvite'))}">${ui('link', 20)}</button></div>${slots}` +
       `<div id="lChat" class="pchat"></div><div class="prow"><input class="tin" id="lMsg" dir="auto" maxlength="160" placeholder="${esc(t('net.say'))}"><button class="chip small" data-a="say">↵</button></div>` +
-      (host ? `<label class="lchk"><input type="checkbox" id="lPub" ${r.public ? 'checked' : ''}> ${t('net.public')}</label>` : '') +
-      `<button class="chip small icn" data-a="leave">${ui('exit', 18)}${t('lobby.leave')}</button>`;
+      `<div class="prow"><input class="tin code" id="pCode" dir="ltr" maxlength="4" placeholder="${esc(t('net.joinFriend'))}"><button class="chip small icn" data-a="joinc">${ui('enter', 18)}</button></div>` +
+      (online.peers.size > 1 ? `<button class="chip small icn" data-a="leave">${ui('exit', 18)}${t('lobby.leave')}</button>` : '');
   }
   wireParty(el: HTMLElement) {
     const val = (id: string) => (el.querySelector<HTMLInputElement>('#' + id)?.value ?? '').trim();
@@ -315,10 +325,17 @@ export class Lobby {
       const a = b.dataset.a!;
       if (a === 'say') { const m = val('lMsg'); if (m) { online.chat(m); (el.querySelector('#lMsg') as HTMLInputElement).value = ''; } return; }
       if (a === 'leave') { online.leave(); location.href = location.pathname; return; }
+      if (a === 'joinc') {   // a friend's room: this page reloads into it (it may play another farm)
+        const c = val('pCode').toUpperCase(); if (c.length !== 4 || c === online.room?.code) return;
+        online.leave(); const u = new URL(location.href); u.searchParams.set('room', c); u.searchParams.delete('lobby'); location.href = u.toString(); return;
+      }
       if (a === 'invite') { const link = inviteLink(); navigator.clipboard?.writeText(link).then(() => { b.textContent = t('net.copied'); setTimeout(() => (b.textContent = t('net.copyInvite')), 1500); }, () => prompt(t('net.copyInvite'), link)); return; }
     }));
     el.querySelectorAll<HTMLElement>('[data-kick]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); online.kick(+b.dataset.kick!); }));
     el.querySelector<HTMLInputElement>('#lPub')?.addEventListener('change', (e) => online.setRoom({ public: (e.target as HTMLInputElement).checked }));
+    const pc = el.querySelector<HTMLInputElement>('#pCode');
+    pc?.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') (el.querySelector('[data-a=joinc]') as HTMLElement)?.click(); });
+    pc?.addEventListener('keyup', (e) => e.stopPropagation());
     const msg = el.querySelector<HTMLInputElement>('#lMsg');
     msg?.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { const m = msg.value.trim(); if (m) { online.chat(m); msg.value = ''; } } });
     msg?.addEventListener('keyup', (e) => e.stopPropagation());
@@ -352,6 +369,7 @@ export class Lobby {
       case 'back':
         if (online.room) online.leave();
         clearInterval(this.listTimer); this.close(); break;
+      case 'offline': this.always = false; clearInterval(this.listTimer); this.close(); break;
       case 'retry': SETTINGS.server = val('lServer'); saveSettings(); this.connect(); break;
       case 'quick': online.quick(); this.view = 'joining'; this.render(); break;
       case 'create': online.create(val('lName') || t('net.roomName', { name: profile.name }), !!this.el.querySelector<HTMLInputElement>('#lPublic')?.checked); break;

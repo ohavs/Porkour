@@ -37,6 +37,26 @@ export class Gadgets {
     }
   }
 
+  /** Cherry bombs lying next to the farm's grills (world/grills.ts): pick one up, throw it at Bob; it comes back a
+   *  while after it went off. Added after the pools (the same prop order on every machine). */
+  private spots: THREE.Vector3[] = [];
+  private worldBombs: Prop[] = [];
+  private backAt: number[] = [];
+  addWorldBombs(scene: THREE.Scene, props: Prop[], spots: THREE.Vector3[]) {
+    for (const s of spots) {
+      const p = new Prop(scene, PROPS.cherryBomb, s.clone().setY(-40), 0);
+      p.pooled = true; p.bank();
+      this.pool.cherryBomb.push(p); props.push(p);
+      this.spots.push(s); this.worldBombs.push(p); this.backAt.push(0);
+    }
+  }
+  private placeWorld(i: number) {
+    const p = this.worldBombs[i], s = this.spots[i];
+    this.lit.delete(p); this.held.delete(p);
+    v1.set(s.x, G.terrain.height(s.x, s.z) + 0.15, s.z);
+    p.unbank(v1, 0); this.backAt[i] = 0;
+  }
+
   /** Round start (host): pig slot `slot` gets its gadget right in front of it. */
   give(id: PoolId, slot: number, at: THREE.Vector3, yaw: number) {
     const p = this.pool[id][slot] ?? this.pool[id].find((x) => x.banked);
@@ -51,15 +71,26 @@ export class Gadgets {
   }
   /** Admin: one more in front of me (the first hidden one). */
   giveAny(id: PoolId, at: THREE.Vector3, yaw: number) {
-    const i = this.pool[id].findIndex((x) => x.banked);
+    const i = this.pool[id].findIndex((x) => x.banked && !this.worldBombs.includes(x));
     return this.give(id, i < 0 ? 0 : i, at, yaw);
   }
   /** New round: nothing burning, no stink left. */
-  clear() { this.lit.clear(); this.held.clear(); this.stunk.clear(); this.stinks = []; }
+  clear() {
+    this.lit.clear(); this.held.clear(); this.stunk.clear(); this.stinks = [];
+    for (let i = 0; i < this.worldBombs.length; i++) { const p = this.worldBombs[i]; if (p.heldBy) p.heldBy.release?.(false); this.placeWorld(i); }
+  }
 
   /** Host, every fixed step. */
   step() {
     const now = G.time;
+    // world bombs: back by their grill a minute after they went off (or got lost / pocketed away)
+    for (let i = 0; i < this.worldBombs.length; i++) {
+      const p = this.worldBombs[i];
+      if (!p.banked || p.heldBy || this.lit.has(p)) { this.backAt[i] = 0; continue; }
+      if (this.inPocket(p)) continue;
+      if (!this.backAt[i]) this.backAt[i] = now + (G.time < 2 ? 0 : 60);
+      else if (now >= this.backAt[i]) this.placeWorld(i);
+    }
     // ---- cherry bombs: light on a throw or a hit, sparks while the fuse burns, bang
     for (const b of this.pool.cherryBomb) {
       if (b.banked) { this.held.delete(b); continue; }
@@ -100,6 +131,8 @@ export class Gadgets {
     }
     this.stinks = this.stinks.filter((s) => s.until > now);
   }
+
+  private inPocket(p: Prop) { return G.pigs.some((g) => g.pockets?.includes(p)); }
 
   private light(b: Prop, fuse = GADGET_FX.fuse) {
     this.lit.set(b, G.time + fuse);

@@ -126,6 +126,8 @@ export class Cage {
   }
 
   /** Close enough to the latch to pick it (from outside, or from inside the cage). */
+  /** A friend's clicks on the latch so far (synced). */
+  rescue = 0;
   canPick(p: Pig, slack = 0) {
     if (this.open || p.out || p.heldBy || p.mode !== 'normal') return false;
     return Math.hypot(p.pos.x - this.latch.x, p.pos.z - this.latch.z) < (this.pigs.includes(p) ? 1.55 : 1.45) + slack;
@@ -147,8 +149,17 @@ export class Cage {
         G.audio.play('metal', { pos: this.latch, vol: 1, pitch: 1.5 });
         G.noise(this.latch, 14);
       }
-      if (p.input.pickP && this.canPick(p, 0.8)) { this.setOpen(true, 'latch'); break; }
+      if (p.input.pickP && (this.pigs.includes(p) || this.canPick(p, 0.8))) { this.setOpen(true, 'latch'); break; }
+      // a friend outside: clicks (LMB) on the latch knock it open (user s35: "a few clicks, mouse not Space")
+      if (p.input.attackP && !p.held && !this.pigs.includes(p) && this.canPick(p, 0.4)) {
+        this.rescue++; p.touch(this.latch);
+        G.audio.play('metal', { pos: this.latch, vol: 0.8, pitch: 1.3 + this.rescue * 0.05 });
+        G.fx.bits(this.latch, { count: 6, color: 0xffe08a, speed: 2, up: 1.5, life: 0.35, size: 0.06, grow: 0, alpha: 1 });
+        G.noise(this.latch, 10);
+        if (this.rescue >= CAGE_CLICKS) { this.setOpen(true, 'latch'); break; }
+      }
     }
+    if (this.open || !this.pigs.length) this.rescue = 0;
     // keep caged pigs inside (ragdolls can squeeze through bars)
     if (!this.open) for (const p of this.pigs) if (!this.contains(p.pos, 0.3) && !p.heldBy) {
       p.body.setTranslation({ x: this.inside.x, y: this.inside.y, z: this.inside.z }, true); p.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -187,16 +198,19 @@ export class Cage {
 
   netState(n: number[]) {
     let m = 0; for (const p of this.pigs) m |= 1 << G.pigs.indexOf(p);
-    n.push(this.open ? 1 : 0, this.progress, m);
+    n.push(this.open ? 1 : 0, this.progress, m, this.rescue);
   }
   netApply(n: number[]) {
     if (!n.length) return;
     this.open = n[0] === 1; this.progress = n[1];
     this.pigs = G.pigs.filter((_p: Pig, i: number) => n[2] & (1 << i));
+    this.rescue = n[3] ?? 0;
   }
 }
 
 export const BBQ_TIME = 90;
+/** Clicks on the latch from outside that knock it open. */
+export const CAGE_CLICKS = 6;
 
 function signTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 92;

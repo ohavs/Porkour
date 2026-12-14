@@ -206,7 +206,7 @@ export class Wardrobe {
   private render() {
     $('wWallet').innerHTML = walletHtml();
     const tabs = $('wTabs');
-    const all: Tab[] = [...SLOTS, 'gadget'];
+    const all: Tab[] = [...SLOTS];   // (user s35: the lobby's wardrobe only; the shop + gadgets = "coming soon")
     tabs.innerHTML = all.map((s) => `<button data-t="${s}" class="${s === this.tab ? 'on' : ''}${s === 'gadget' ? ' gt' : ''}">${t(('w.cat.' + s) as Key)}</button>`).join('');
     tabs.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => {
       this.tab = b.dataset.t as Tab; this.flash = '';

@@ -10,6 +10,7 @@ import { t, onLang, type Key } from '../i18n';
 import { sightPoint } from '../world/cover';
 import { IC, kc, type IconId } from './icons';
 import { HANDS } from '../world/hands';
+import { CAGE_CLICKS } from '../world/cage';
 import { SNACK, SNACK_IDS, type SnackId } from '../world/snacks';
 import { POCKETS, pocketable, pocketThumb } from './pockets';
 /** Rush mode per boost: its glow colour + the ability ring it powers. */
@@ -56,6 +57,8 @@ function pill(...xs: string[]) {
   else if (hold && xs.includes(IC.circle)) w = 'pw.holdTurn';
   else if (xs[0] === IC.aim) w = 'pw.dest';
   else for (let i = xs.length - 1; i >= 0 && !w; i--) w = wordOf.get(xs[i]) ?? '';
+  // (user s35: "too much text — just the mouse with the right button + what it does"; only the pocket keeps its word)
+  if (!xs.includes(IC.pocket)) w = '';
   const shown = w && hold ? xs.filter((x) => x !== IC.hold) : xs;
   return `<span class="pp">${shown.join('')}${w ? `<i class="pw">${t(w as Key)}</i>` : ''}</span>`;
 }
@@ -187,7 +190,7 @@ export class Hud {
     } else this.help.innerHTML = `<h3>${t('help.title')}</h3>` +
       row('WASD', 'help.move') + row(t('key.mouse'), 'help.look') + row(t('key.space'), 'help.jump') +
       row(t('key.rmb'), 'help.grab') + row(t('key.lmb'), 'help.punch') + row(t('key.shift'), 'help.sprint') + row('Q', 'help.fart') +
-      row('C', 'help.wallow') + row('E', 'help.stand') + row('F', 'help.oink') + row('R', 'help.tilt') + row('V', 'help.view') + row('B', 'key.emote' as Key) + row('G', 'key.pass' as Key) + row('X', 'key.pocket' as Key) + `<div class="keys">${t('help.keys')}</div>`;
+      row('C', 'help.wallow') + row('E', 'help.stand') + row('F', 'help.oink') + row('R', 'help.tilt') + row('V', 'help.view') + row('B', 'key.emote' as Key) + row('G', 'key.pass' as Key) + row('X', 'key.pocket' as Key) + row('Tab', 'key.map' as Key) + `<div class="keys">${t('help.keys')}</div>`;
     const labels: Record<string, Key> = { grab: 'ab.grab', sprint: 'ab.sprint', fart: 'ab.fart', wallow: 'ab.wallow', stand: 'ab.stand' };
     for (const k in this.ab) {
       this.ab[k].lbl.textContent = t(labels[k]);
@@ -218,6 +221,49 @@ export class Hud {
     document.getElementById('hud')!.appendChild(el);
     this.emotes.push({ el, at: (at as { pos?: THREE.Vector3 }).pos ? at as { pos: THREE.Vector3 } : tgt.clone(), h, until: performance.now() / 1000 + secs });
   }
+  /** The gulag, made clear (user s35: "I didn't understand how I got there or what to do"): a card when I die (why +
+   *  what's next), then a panel with the jobs (big icon, words, progress) while I'm inside. */
+  private glEl: HTMLElement | null = null; private glKey = ''; private deadUntil = 0; private deadWhy = '';
+  died(why: string) { this.deadUntil = performance.now() / 1000 + 4.5; this.deadWhy = why; this.glKey = ''; }
+  gulag(pig: Pig) {
+    if (!this.glEl) { this.glEl = document.createElement('div'); this.glEl.id = 'gulagCard'; this.glEl.className = 'txt'; document.getElementById('hud')!.appendChild(this.glEl); }
+    const gl = pig.gulag ? (G.gulag as { jobs(p: Pig): { job: string; n: number; of: number }[] } | null) : null;
+    const dead = performance.now() / 1000 < this.deadUntil;
+    const jobs = gl?.jobs(pig) ?? [];
+    const key = (pig.gulag ? 'g' : '') + (dead ? 'd' + this.deadWhy : '') + jobs.map((j) => j.job + j.n).join();
+    if (key === this.glKey) return;
+    this.glKey = key;
+    if (!pig.gulag && !dead) { this.glEl.classList.remove('show'); return; }
+    const why = ['shot', 'mine', 'bull', 'bang'].includes(this.deadWhy) ? this.deadWhy : 'other';
+    this.glEl.innerHTML = `<h3>${IC.lock}${t('gl.title')}</h3>` +
+      (dead ? `<div class="gd">${t('gl.dead')} <span>${t(('gl.why.' + why) as Key)}</span></div><div class="gn">${t('gl.doJobs')}</div>` : '') +
+      jobs.map((j) => `<div class="gj${j.n >= j.of ? ' ok' : ''}">${j.job === 'wheel' ? IC.circle : IC.grab}<span>${t(j.job === 'wheel' ? 'gl.wheel' : 'gl.potatoes')}</span><b>${Math.min(j.n, j.of)}/${j.of}</b></div>`).join('');
+    this.glEl.classList.add('show');
+  }
+
+  /** Bob holds me: the arrows game over my pig (user s35) — a big W / A / S / D cap that pops to a new spot every time,
+   *  and the way-out bar under it. */
+  private qteEl: HTMLElement | null = null; private qteN = -1;
+  qte(pig: Pig, cam: THREE.Camera) {
+    const on = pig.mode === 'held' && pig.heldBy?.kind === 'farmer' && !pig.out;
+    if (!this.qteEl) { this.qteEl = document.createElement('div'); this.qteEl.id = 'qte'; document.body.appendChild(this.qteEl); }
+    const el = this.qteEl;
+    if (!on) { if (el.style.display !== 'none') el.style.display = 'none'; this.qteN = -1; return; }
+    el.style.display = '';
+    const a = pig.qteArrow(), n = pig.qte;
+    if (n !== this.qteN) {
+      this.qteN = n;
+      const key = PADDEV.on ? '' : ['', 'W', 'A', 'S', 'D'][a];
+      const rot = [0, 0, -90, 180, 90][a];
+      el.innerHTML = `<div class="qk" style="--dx:${Math.round(Math.sin(n * 2.3) * 60)}px;--dy:${Math.round(Math.cos(n * 1.7) * 40)}px">` +
+        `<svg viewBox="0 0 24 24" width="54" height="54" style="transform:rotate(${rot}deg)"><path d="M12 3 4 12h5v9h6v-9h5z" fill="#ffd166" stroke="#3b2412" stroke-width="2" stroke-linejoin="round"/></svg>` +
+        (key ? `<b>${key}</b>` : '') + `</div><span class="mbar"><i></i></span>`;
+    }
+    pig.visual.root.getWorldPosition(v1); v1.y += 1.6; v1.project(cam);
+    el.style.transform = `translate(${((v1.x + 1) / 2) * innerWidth}px, ${((1 - v1.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+    const bar = el.querySelector<HTMLElement>('.mbar i'); if (bar) bar.style.width = `${Math.round(clamp(pig.escape / Math.max(pig.escapeNeed(), 1), 0, 1) * 100)}%`;
+  }
+
   updateEmotes(cam: THREE.Camera) {
     const now = performance.now() / 1000;
     this.emotes = this.emotes.filter((e) => {
@@ -437,21 +483,22 @@ export class Hud {
     if (p) { /* (a snack in the hooves, above) */ }
     else if (pig.out) p = row(P(IC[pig.outReason === 'wolf' ? 'wolf' : 'flame'], `<span class="big">${Math.ceil(pig.outUntil - pig.now)}</span>`));
     else if (gl && !pig.held && !pig.handle) p = row(P(IC.lock), ...gl.jobs(pig).map((j) => P(IC.rmb, j.job === 'wheel' ? IC.circle : IC.grab, `<b>${j.n}/${j.of}</b>`)));
-    else if (pig.mode === 'held' && pig.heldBy?.kind === 'farmer') p = row(P(SPACE, IC.mash, mashBar(pig.escape, pig.escapeNeed())), P(kc('Q'), ICONS.fart));
-    else if (pig.mode === 'held' && (pig.heldBy?.kind === 'wolf' || pig.heldBy?.kind === 'trap')) p = row(P(SPACE, IC.mash, mashBar(pig.escape, pig.escapeNeed())));
+    else if (pig.mode === 'held' && pig.heldBy?.kind === 'farmer') p = row(P(kc('W'), kc('A'), kc('S'), kc('D')), P(kc('Q'), ICONS.fart));
+    else if (pig.mode === 'held' && (pig.heldBy?.kind === 'wolf' || pig.heldBy?.kind === 'trap')) p = row(P(IC.lmb, `<span class="hold">⏳</span>`, mashBar(pig.escape, pig.escapeNeed())));
     else if (pig.bacon) p = row(P(IC.flame, `<span class="big">${Math.ceil(pig.baconUntil - pig.now)}</span>`));
     else if (pig.mode === 'ragdoll' || pig.mode === 'held') p = row(P(SPACE, IC.mash));
-    else if (pig.cage) p = G.cage?.canPick(pig) ? row(P(IC.rmb, IC.lock)) : '';
+    else if (pig.cage) p = row(P(kc('W'), kc('A'), kc('S'), kc('D'), IC.lock));
     else if (G.phones?.oinkNow(pig)) p = row(P(kc('F'), IC.pig, IC.phone));
     else if (pig.handle) p = row(P(IC.rmb, IC.drop), pig.handle.kind === 'crank' ? P(IC.lmb, IC.hold, IC.circle) : P(IC.mouse, IC[pig.handle.icon]));
     const passIc = pig.held && pig.held.kind !== 'pig' && !coop(pig.held) && (G.pigs as Pig[]).some((o) => o !== pig && !o.out && !o.absent && !o.held && !o.heldBy && o.mode === 'normal' && !o.gulag && o.pos.distanceTo(pig.pos) - (o.seat >= 0 ? 0.6 : 0) < 2.6) ? P(kc('G'), IC.pass) : '';   // (only when G really passes: the same test as Pig.passHeld)
     if (pig.riding) p = row(P(kc('Q'), IC.cloud, IC.sled), P(kc(t('key.space')), IC.feet));   // on a sled: the stick steers, Q = a boost, Space = off
     else if (pig.held && useIc && !chainIc && snack?.left && !pig.out) p = row(`<span class="pp go">${IC.lmb}${useIc}</span>`, P(IC.rmb, IC.drop), passIc, P(IC.lmb, IC.hold, IC.throw));   // a snack: the click comes first
-    else if (pig.held) p = row(P(IC.rmb, IC.drop), passIc, pours(pig.held) ? P(kc('R'), IC.pour) : '', dest ? P(IC.aim, IC[dest]) : goal ? P(IC.aim, goal) : val(pig.held) ? P(IC.aim, IC.stash) : '',   // (what it's for: where it goes)
-      coop(pig.held) && !(pig.held as { helper?: unknown }).helper ? P(IC.two) : '', useIc ? P(IC.lmb, useIc) : '', useIc || weapon ? P(IC.lmb, IC.hold, IC.throw) : P(IC.lmb, IC.throw), weapon ? P(IC.lmb, IC.whack) : '', val(pig.held) ? P(val(pig.held)) : '',
+    // (user s35: holding something = the two mouse buttons and what each does; where it goes is the line on the side)
+    else if (pig.held) p = row(P(IC.rmb, IC.drop), weapon ? P(IC.lmb, IC.whack) : useIc ? P(IC.lmb, useIc) : P(IC.lmb, IC.throw), pours(pig.held) ? P(kc('R'), IC.pour) : '', passIc,
+      coop(pig.held) && !(pig.held as { helper?: unknown }).helper ? P(IC.two) : '',
       pocketable(pig.held) && pig.pockets.length < POCKETS ? P(kc('X'), IC.pocket) : '',
       gate?.state === 'locked' && weapon ? P(IC.lmb, IC.whack, IC.lock, `<b>${gate.padHp}</b>`) : gate?.state === 'shut' ? P(IC.rmb, IC.gate) : '');
-    else if (G.cage?.canPick(pig)) p = row(P(IC.rmb, IC.lock));
+    else if (G.cage?.canPick(pig) && G.cage.pigs.length) p = row(P(IC.lmb, IC.lmb, IC.lock, `<b>${G.cage.rescue}/${CAGE_CLICKS}</b>`));
     else if (gate) p = gate.state === 'locked' ? row(P(IC.rmb, IC.lock), P(kc(t('key.shift')), ICONS.sprint)) : row(P(IC.rmb, IC.gate));
     else if (use) p = row(P(IC.rmb, IC[use.icon(pig) as IconId] ?? ''));
     else {
@@ -485,7 +532,7 @@ export class Hud {
     }
     if (pig.smoking) st.push(B(IC.cig, String(Math.ceil(pig.cigUntil - pig.now))));
     // pockets: what's in them (little pictures), X takes the last one out
-    if (pig.pockets.length) st.push(`<span class="sb pk">${pig.held ? '' : kc('X')}${IC.pocket}${pig.pockets.map((pr) => { const u = pocketThumb(pr); return u ? `<img src="${u}" alt="">` : IC.grab; }).join('')}${pig.pockets.some((pr) => pr.value > 0) ? `<i class="coin"></i>${pig.pockets.reduce((a, pr) => a + pr.value, 0)}` : ''}</span>`);
+    if (pig.pockets.length) st.push(`<span class="sb pk">${IC.pocket}${pig.pockets.length}/${POCKETS}</span>`);   // (user s35: the pocket was too much info)
     // health: only when hurt (a heart + a bar)
     if (pig.hp < HP.max - 0.5 && !pig.gulag) st.push(`<span class="sb hp${pig.hp < 35 ? ' warn' : ''}">${IC.heart}<span class="mbar"><i style="width:${Math.round(pig.hp)}%"></i></span></span>`);
     // the mouse wheel stretched my arms / neck: how far

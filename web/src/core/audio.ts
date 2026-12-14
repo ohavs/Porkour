@@ -7,6 +7,9 @@ export interface Loop { setVolume(v: number, fade?: number): void; setPos(p: THR
  * WebAudio: real recorded one-shots (2D or 3D, random variant + pitch), ambience / engine loops, music with crossfade.
  * Buses: sfx, ambience, music → master (mute). Volumes come from the settings.
  */
+/** Positional sounds fade out from FAR_FADE and are silent past FAR (m). */
+const FAR_FADE = 70, FAR = 95;
+
 export class Audio {
   ctx: AudioContext;
   private master: GainNode; private sfx: GainNode; private amb: GainNode; private musicGain: GainNode;
@@ -84,7 +87,13 @@ export class Audio {
     const g = this.ctx.createGain(); g.gain.value = opts.vol ?? 1;
     src.connect(g);
     const bus = opts.bus === 'amb' ? this.amb : this.sfx;
-    if (opts.pos) { const p = this.panner(opts.pos, opts.ref); g.connect(p); p.connect(bus); } else g.connect(bus);
+    if (opts.pos) {
+      // past FAR the inverse roll-off stops at its maxDistance volume (~4 %): the farm 800 m away was still heard in the lobby
+      const d = this.lpos.distanceTo(opts.pos);
+      if (d > FAR) return;
+      if (d > FAR_FADE) g.gain.value *= (FAR - d) / (FAR - FAR_FADE);
+      const p = this.panner(opts.pos, opts.ref); g.connect(p); p.connect(bus);
+    } else g.connect(bus);
     src.start();
   }
 
@@ -97,23 +106,39 @@ export class Audio {
     src.connect(g);
     let p: PannerNode | null = null;
     const bus = opts.bus === 'sfx' ? this.sfx : this.amb;
-    if (opts.pos) { p = this.panner(opts.pos, opts.ref ?? 6, 1); g.connect(p); p.connect(bus); } else g.connect(bus);
+    let far: { at: THREE.Vector3; g: GainNode } | null = null;
+    if (opts.pos) {
+      // a positional loop goes silent past FAR (see play), faded every frame in setListener
+      far = { at: opts.pos.clone(), g: this.ctx.createGain() };
+      far.g.gain.value = this.farK(far.at);
+      p = this.panner(opts.pos, opts.ref ?? 6, 1); g.connect(far.g); far.g.connect(p); p.connect(bus);
+      this.farLoops.add(far);
+    } else g.connect(bus);
     src.start(0, Math.random() * v[0].duration);
     const ctx = this.ctx;
     g.gain.setTargetAtTime(opts.vol ?? 1, ctx.currentTime, 0.5);
     return {
       name,
       setVolume: (vol, fade = 0.5) => g.gain.setTargetAtTime(vol, ctx.currentTime, fade),
-      setPos: (pos) => { if (p) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } },
+      setPos: (pos) => { if (p) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } far?.at.copy(pos); },
       setRate: (r) => src.playbackRate.setTargetAtTime(r, ctx.currentTime, 0.2),
-      stop: (fade = 0.4) => { g.gain.setTargetAtTime(0, ctx.currentTime, fade / 3); src.stop(ctx.currentTime + fade * 2); },
+      stop: (fade = 0.4) => { g.gain.setTargetAtTime(0, ctx.currentTime, fade / 3); src.stop(ctx.currentTime + fade * 2); if (far) this.farLoops.delete(far); },
     };
   }
 
   private lf = new THREE.Vector3(); private lu = new THREE.Vector3();
+  private lpos = new THREE.Vector3();
+  private farLoops = new Set<{ at: THREE.Vector3; g: GainNode }>();
+  private farK(at: THREE.Vector3) { const d = this.lpos.distanceTo(at); return d >= FAR ? 0 : d <= FAR_FADE ? 1 : (FAR - d) / (FAR - FAR_FADE); }
   setListener(cam: THREE.Camera) {
     const l = this.ctx.listener; const p = cam.position;
     if (!Number.isFinite(p.x + p.y + p.z)) return;   // (a NaN camera must not throw every frame)
+    const jump = this.lpos.distanceToSquared(p) > 400;   // a teleport / lobby ↔ farm: no slow fade
+    this.lpos.copy(p);
+    for (const f of this.farLoops) {
+      const k = this.farK(f.at);
+      if (jump) f.g.gain.value = k; else if (Math.abs(f.g.gain.value - k) > 0.01) f.g.gain.setTargetAtTime(k, this.ctx.currentTime, 0.15);
+    }
     const f = this.lf.set(0, 0, -1).applyQuaternion(cam.quaternion);
     const u = this.lu.set(0, 1, 0).applyQuaternion(cam.quaternion);
     if (l.positionX) {

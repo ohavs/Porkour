@@ -385,10 +385,13 @@ class Hands {
       if (k <= 0) continue;
       const st = this.stuffOf(it);
       if (!st) continue;
-      const amt = Math.min(it.left, (it.def.pour?.rate ?? 1) * dt * (0.35 + 0.65 * k));
-      it.setLeft(it.left - amt);
       const sp = this.spout(it, v4);
       const r = this.under(sp, st.stuff);
+      // knocked over on its own (Bob bumped the table, it rolled off a crate): it only runs out over something that
+      // takes it — a bottle lying on the floor keeps its hot sauce (s35: it emptied itself at load = a pour drone)
+      if (!r && !it.heldBy) continue;
+      const amt = Math.min(it.left, (it.def.pour?.rate ?? 1) * dt * (0.35 + 0.65 * k));
+      it.setLeft(it.left - amt);
       if (r) r.fill(st.stuff, amt, (it.heldBy?.kind === 'pig' ? it.heldBy : null) as Pig | null);
     }
   }
@@ -401,6 +404,7 @@ class Hands {
       const st = this.stuffOf(it);
       if (!st) continue;
       const sp = this.spout(it, v1, it.obj.position, it.obj.quaternion);
+      if (!it.heldBy && !this.under(sp, st.stuff)) continue;   // (see pourStep)
       const n = Math.random() < dt * 40 * (0.4 + k) ? 1 : 0;
       if (n) G.fx.bits(sp, { count: 1 + (k > 0.6 ? 1 : 0), color: st.color, spread: 0.02, speed: 0.4, up: -0.6, grav: 9, life: 0.55, size: it.def.pour?.size ?? 0.05, grow: 0, alpha: 1 });
       if (Math.random() < dt * 3) G.audio.play(it.def.pour?.sound ?? 'pour', { pos: sp, vol: 0.35, pitch: 1.1, minGap: 0.25 });

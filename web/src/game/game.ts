@@ -39,6 +39,7 @@ import { Shower } from '../world/shower';
 import { Interiors } from '../world/interiors';
 import { Fireballs } from '../world/fireball';
 import { Gadgets, type PoolId } from '../world/gadgets';
+import { placeGrills, type GrillSpot } from '../world/grills';
 import { scatterSnacks, SNACK_IDS } from '../world/snacks';
 import { LobbyStage, STAGE } from './lobbyStage';
 import { FARM_IDS } from '../world/farms';
@@ -50,6 +51,7 @@ import { Lockpick } from './lockpick';
 import { HANDS } from '../world/hands';
 import { FpHands } from './fpHands';
 import { Markers } from './markers';
+import { FarmMap } from './farmMap';
 import { G, ADMIN } from './ctx';
 import { SETTINGS, setPreset, saveSettings } from './settings';
 import { GRASS_LEVEL, LAMP_LIGHTS, DETAIL_DIST, PRESET_ORDER, presetOf, setTuned } from '../render/quality';
@@ -74,6 +76,8 @@ export class Game {
   farm!: FarmBuild;
   grass!: Grass;
   cam: CamRig;
+  /** The Tab farm map + the minimap (game/farmMap.ts). */
+  map!: FarmMap;
   hud!: Hud;
   menu!: Menu;
   farmer: Farmer | null = null;
@@ -153,7 +157,7 @@ export class Game {
   stage!: LobbyStage;
   private farmSpawns: THREE.Vector3[] = [];
   round!: Round;
-  lockpick!: Lockpick;
+  lockpick!: Lockpick; private pickAgainAt = 0;
   /** Admin first-person test: the pig's arms on screen. */
   fpHands!: FpHands;
   markers!: Markers;
@@ -216,6 +220,7 @@ export class Game {
     G.house = this.farm.house ?? null;
     this.porch = this.farm.porch ?? null; G.porch = this.porch;
     if (this.porch) this.porch.troughs = this.farm.troughs ?? [];
+    let grillSpots: GrillSpot[] = [];
     this.mines = new Mines(scene, this.nav, bounds, () => [this.farm.places.stash, this.farm.cage.center, this.farm.farmerSpawn, ...this.farmSpawns,
       ...(this.porch ? [this.porch.chair] : [])], this.farm.inWater);
     G.mines = this.mines;
@@ -225,6 +230,8 @@ export class Game {
       const gs = Gulag.findSpot(this.nav, bounds, f.places.stash, avoid, f.inWater);
       if (gs && !f.chain) { this.gulag = new Gulag(scene, f.props, gs.at, gs.yaw); }
       G.gulag = this.gulag;
+      // more grills on open ground (fart = fireball) with a cherry bomb by each one (s35)
+      if (!f.chain) grillSpots = placeGrills(scene, this.nav, bounds, f.places.stash, [...avoid, ...(gs ? [gs.at] : [])], f.inWater);
       // cannabis mode: the smoking lounge near the shed (its open front faces the shed)
       const shed = f.places.tp.find((x) => x[0] === 'shed');
       if (f.chain?.kind === 1 && shed) {
@@ -254,6 +261,7 @@ export class Game {
     if (G.chain) { ADMIN.chill = true; this.gfx.useBuzz(); }   // chain modes: Bob is laid-back by default (admin → Bob can switch it)
     G.cam = this.gfx.camera;
     this.gadgets = new Gadgets(scene, this.farm.props);
+    this.gadgets.addWorldBombs(scene, this.farm.props, grillSpots.map((g) => g.bomb));
     // the BBQ grill's coals burn all round: a fart next to it goes up in a fireball
     { const cg = this.farm.cage; G.flames.push({ r: 1.0, at: (o) => o.copy(cg.grillPos).setY(cg.grillPos.y + 0.95) }); }
     // snacks: food cans (boosts) and cigarette packs scattered around (same spots on every machine)
@@ -271,6 +279,9 @@ export class Game {
     this.round = new Round(scene, this, this.farm.places.stash);
     G.jail = new Jail(scene, this.farm.places.stash);
     this.markers = new Markers(scene, this);
+    this.map = new FarmMap(this, bounds);
+    this.round.miniSlot.appendChild(this.map.mini);
+    this.map.applyHud();
     (window as any).__G = G;
     (window as any).__ADMIN = ADMIN;
     (window as any).__HANDS = HANDS; (window as any).__SEATS = SEATS;
@@ -287,6 +298,7 @@ export class Game {
     // the wheel's pictures (my pig in each dance pose): drawn when the game is idle, not on the first B press
     setTimeout(() => { const cb = () => this.wheel.icons(this.local.visual.color, this.local.visual.outfit); ('requestIdleCallback' in window) ? requestIdleCallback(cb, { timeout: 4000 }) : cb(); }, 6000);
     this.input.onPress = (b) => {
+      if (b === 'map') { if (this.map.isOpen) this.map.close(); else if (this.running && !this.menu.blocking && !this.lockpick.isOpen && !this.wheel.isOpen) this.map.open(); return; }
       if (!this.running || this.menu.blocking) return;
       if (b === 'view') { if (this.mode === 'play' && !this.lockpick.isOpen) this.toggleView(); return; }
       if (b === 'emote') { if (!this.lockpick.isOpen && !this.local.out) { this.wheel.icons(this.local.visual.color, this.local.visual.outfit); this.wheel.open(); } return; }
@@ -298,7 +310,7 @@ export class Game {
       }
       // RMB at the cage latch: the lock-pick puzzle (the pig itself doesn't grab there)
       const L = this.local, cage = this.farm.cage;
-      if (b === 'grab' && !L.held && cage.canPick(L)) { this.pickOn = null; this.lockpick.open(this.keyed(cage.pickOpts(L))); this.input.clearPresses(); return; }
+      if (b === 'grab' && !L.held && cage.canPick(L) && L.cage) { this.pickOn = null; this.lockpick.open(this.keyed({ ...cage.pickOpts(L), arrows: true })); this.input.clearPresses(); return; }
       // RMB at a padlocked gate: the same puzzle on Bob's padlock
       const g = b === 'grab' && !L.held ? this.gates.latchOf(L) : null;
       if (g?.state === 'locked') { this.pickOn = g; this.lockpick.open(this.keyed(g.pickOpts(L))); this.input.clearPresses(); }
@@ -351,7 +363,8 @@ export class Game {
     inp.wallow = h.has('wallow'); inp.grab = h.has('grab');
     inp.attack = h.has('attack');
     if (first) {
-      const { pressed, released } = this.input.consume();
+      const { pressed, released, dir } = this.input.consume();
+      inp.dirP = dir;
       inp.jumpP = pressed.has('jump'); inp.sprintP = pressed.has('sprint'); inp.fartP = pressed.has('fart');
       inp.standP = pressed.has('stand'); inp.wallowP = pressed.has('wallow'); inp.grabP = pressed.has('grab');
       inp.grabR = released.has('grab'); inp.oinkP = pressed.has('oink');
@@ -511,7 +524,7 @@ export class Game {
     host?.endStep();
     if (G.net !== 'client') HANDS.stepHost(FIXED);
     if (G.net !== 'client' && (++this.nanT & 15) === 0) this.nanWatch();
-    if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; }
+    if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; this.scripted.dirP = 0; }
   }
 
   private handleEvents() {
@@ -540,7 +553,7 @@ export class Game {
         case 'bobFireball': H.emote(bob, 'flame', 1.8, 2.4); break;
         case 'bacon': H.emote(e.who, 'flame', 1.6, 1.0); if (me) H.toast(t('e.baconMe'), 1.6, '', 'flame'); break;
         case 'hurt': if (me) H.hurtFlash(Number(e.why ?? 20)); break;
-        case 'died': H.toast(me ? t('e.diedMe') : t('e.diedOther', { who }), 2, '', 'lock'); break;
+        case 'died': if (me) H.died(String(e.why ?? '')); else H.toast(t('e.diedOther', { who }), 2, '', 'lock'); break;
         case 'gulagOut': if (me) H.toast(t('e.gulagOut'), 1.6, '', 'check'); break;
         case 'vomit': H.emote(e.who, 'vomit', 1.4, 1.4); break;
         case 'bobDance': H.emote(bob, 'note', 1.6, 2.4); break;
@@ -1047,7 +1060,7 @@ export class Game {
     this.pacc += dt;
     let n = 0;
     while (this.pacc >= FIXED && n < 8) {
-      L.input = n === 0 ? pin : { ...pin, ...NO_PRESSES, emote: 0, passP: false, pocketP: false };
+      L.input = n === 0 ? pin : { ...pin, ...NO_PRESSES, emote: 0, passP: false, pocketP: false, dirP: 0 };
       G.mute = true;
       try { L.predictStep(FIXED); } finally { G.mute = false; }
       step();
@@ -1147,7 +1160,13 @@ export class Game {
       if (!this.input.held.has('emote') || this.menu.blocking) { const id = this.wheel.close(); if (id && !this.menu.blocking) this.pendingEmote = id; }
     }
     const pick = this.lockpick;
-    if (pick.isOpen) {
+    // locked in the cage (user s35: "nothing happens when I click"): the arrows game opens by itself, anywhere inside
+    const caged = !!this.local.cage && this.mode === 'play' && !this.local.out && !this.farm.cage.open && this.local.mode === 'normal';
+    if (caged && !pick.isOpen && !this.menu.blocking && G.time > this.pickAgainAt) { this.pickOn = null; this.lockpick.open(this.keyed({ ...this.farm.cage.pickOpts(this.local), arrows: true })); }
+    if (pick.isOpen && pick.arrows) {
+      if (!caged || this.menu.blocking) { pick.close(); this.pickAgainAt = G.time + 1; }
+      else { pick.dir(this.input.dirP); this.input.dirP = 0; }
+    } else if (pick.isOpen) {
       const still = this.pickOn ? this.pickOn.state === 'locked' && this.pickOn.atLatch(this.local, 0.6) : this.farm.cage.canPick(this.local, 0.6);
       if (Math.hypot(this.input.moveX, this.input.moveY) > 0.5 || !still || this.menu.blocking) pick.close();
       else { const h = this.input.held; pick.update(dt, h.has('grab') || h.has('attack') || h.has('jump')); }
@@ -1159,7 +1178,7 @@ export class Game {
         this.predict(dt, inp);
         this.net.sendInput(inp, this.local.predicting ? this.local.pose() : null);
         if (!this.local.predicting) this.local.input = inp;   // (the HUD's crosshair pick reads it)
-        if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; }   // test hook: a press is one frame
+        if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; this.scripted.dirP = 0; }   // test hook: a press is one frame
       }
       alpha = Math.max(0, this.net.frame(dt));
       // nothing from the host for a while (its link is down / reconnecting): say so instead of a silent freeze
@@ -1180,6 +1199,7 @@ export class Game {
     googly()?.update(dt);
     this.round.render(dt, this.gfx.camera);
     this.markers.update(this.gfx.camera, this.gfx.renderer.getPixelRatio());
+    this.map.update();
     if (this.menu.blocking) document.getElementById('clickHint')?.classList.remove('show');
     for (const pr of this.farm.props) pr.synced.apply(alpha);
     this.gates.render(alpha);
@@ -1257,6 +1277,8 @@ export class Game {
     // caged: a lock pulses over the latch (that's where you pick it) instead of a sentence
     if (this.local.cage && !this.farm.cage.canPick(this.local)) this.hud.emote(this.farm.cage.latch, 'lock', 1.1, 0.5);
     this.hud.updateEmotes(this.gfx.camera);
+    this.hud.qte(this.local, this.gfx.camera);
+    this.hud.gulag(this.local);
     if (this.farmer) {
       this.hud.updateFarmer(this.farmer, this.local, this.gfx.camera);
       // music: a little faster per alert level, fastest in a chase

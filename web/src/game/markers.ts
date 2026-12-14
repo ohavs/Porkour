@@ -51,10 +51,10 @@ export class Markers {
     this.mat.uniforms.uPx.value = px;
     let n = 0;
     const t = G.time;
-    const put = (p: THREE.Vector3, top: number, c: THREE.Color, size: number, range: number, seed: number) => {
+    const put = (p: THREE.Vector3, top: number, c: THREE.Color, size: number, range: number, seed: number, fade = 8) => {
       if (n >= MAX) return;
       const d = p.distanceTo(cam.position);
-      const a = Math.min(1, Math.max(0, (range - d) / 8)) * Math.min(1, Math.max(0, (d - 1.6) / 1.5));
+      const a = Math.min(1, Math.max(0, (range - d) / fade)) * Math.min(1, Math.max(0, (d - 1.6) / 1.5));
       if (a <= 0.01) return;
       this.pos[n * 3] = p.x; this.pos[n * 3 + 1] = p.y + top + 0.55 + Math.sin(t * 3.2 + seed) * 0.1; this.pos[n * 3 + 2] = p.z;
       this.col[n * 4] = c.r; this.col[n * 4 + 1] = c.g; this.col[n * 4 + 2] = c.b; this.col[n * 4 + 3] = a * 0.95;
@@ -68,15 +68,15 @@ export class Markers {
       for (const mk of r.missionMarks()) {
         const off = (mk as { off?: number }).off ?? 0;
         tmpC.set(mk.color);
-        if (off) { v1.copy(mk.at); v1.x += (off % 2 ? 1 : -1) * Math.ceil(off / 2) * 0.45; put(v1, mk.top, tmpC, 34, 90, mk.i); }
-        else put(mk.at, mk.top, tmpC, 36, 90, mk.i);
+        if (off) { v1.copy(mk.at); v1.x += (off % 2 ? 1 : -1) * Math.ceil(off / 2) * 0.45; put(v1, mk.top, tmpC, 30, 38, mk.i, 10); }
+        else put(mk.at, mk.top, tmpC, 32, 38, mk.i, 10);   // (s35: mission arrows only within ~35 m; the map + minimap show them all)
       }
       const held = new Set(g.pigs.map((p) => p.held));
       for (const pr of g.farm.props) {
         // (furniture is loot too, but a house full of arrows was noise: only the real valuables get one)
         if (pr.banked || pr.heldBy || pr.value < 25 || mission.has(pr) || held.has(pr) || pr.def.id?.startsWith('f_')) continue;
         const big = pr.value >= 60;
-        put(pr.obj.position, pr.half, GOLD, big ? 34 : 25, big ? 48 : 28, pr.obj.position.x);
+        put(pr.obj.position, pr.half, GOLD, big ? 26 : 20, big ? 11 : 8, pr.obj.position.x, 3);   // (user s35: loot arrows only up close — the map shows the rest)
       }
     }
     this.geo.setDrawRange(0, n);

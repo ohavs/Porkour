@@ -93,6 +93,30 @@ export class Lunch {
   private flame: THREE.Group; private flameMats: THREE.MeshBasicMaterial[] = [];
   private loop: Loop | null = null; private smokeT = 0;
 
+  /** The furnishing may have put a plate / a mug on the table right where his plate or the bottle goes: they knocked
+   *  the bottle over at load and it poured itself empty (user s35: "a can drones in the house"). Move them aside. */
+  private clearTop(props: Prop[], table: Prop) {
+    const t = table.body.translation(), r = table.body.rotation();
+    const q = new THREE.Quaternion(r.x, r.y, r.z, r.w), top = t.y + table.size.y / 2;
+    const mine = [this.plate, this.sauce];
+    const on = props.filter((p) => !mine.includes(p) && p !== table && p.mass < 6 && Math.abs(p.body.translation().y - p.half - top) < 0.12
+      && Math.abs(v1.copy(p.body.translation() as THREE.Vector3).sub(v2.set(t.x, t.y, t.z)).applyQuaternion(q.clone().invert()).x) < table.size.x / 2 + 0.05
+      && Math.abs(v1.z) < table.size.z / 2 + 0.05);
+    const taken = (x: number, z: number, skip: Prop) => [...mine, ...on].some((o) => { if (o === skip) return false; const u = o.body.translation(); return Math.hypot(u.x - x, u.z - z) < 0.3; });
+    for (const p of on) {
+      const u = p.body.translation();
+      if (!mine.some((m) => { const w = m.body.translation(); return Math.hypot(u.x - w.x, u.z - w.z) < 0.3; })) continue;
+      for (const [fx, fz] of [[0.4, 0.3], [-0.4, 0.3], [0.4, -0.3], [-0.4, -0.3], [0.15, 0.3], [-0.15, -0.3], [0.15, -0.3], [-0.15, 0.3]]) {
+        v1.set(fx * table.size.x, 0, fz * table.size.z).applyQuaternion(q).add(v2.set(t.x, 0, t.z));
+        if (taken(v1.x, v1.z, p)) continue;
+        p.body.setTranslation({ x: v1.x, y: top + p.half + 0.02, z: v1.z }, true);
+        p.home.p.set(v1.x, top + p.half + 0.02, v1.z);
+        p.obj.position.copy(p.home.p);
+        break;
+      }
+    }
+  }
+
   constructor(scene: THREE.Scene, props: Prop[], public house: Farmhouse, public oven: Prop, public table: Prop, public chair: Prop, public fridge: Prop | null) {
     // in front of the stove (its +z = the room side), the burner on its top
     const front = (pr: Prop, d: number, out: THREE.Vector3) => {
@@ -118,6 +142,7 @@ export class Lunch {
     const tt = table.body.translation();   // the hot sauce: the middle of the table, a hand's width to his right
     this.sauce = new Prop(scene, PROPS.hotSauce, v1.set(tt.x - this.chairFwd.z * 0.25, tt.y + table.size.y / 2 + 0.01, tt.z + this.chairFwd.x * 0.25), 0.6);
     props.push(this.sauce);
+    this.clearTop(props, table);
     this.pickStand(props);
     // what goes on it: hot sauce from the bottle … or a hoof of mud (RMB)
     HANDS.receiver({ r: 0.16,

@@ -33,7 +33,7 @@ export const BOB = {
   freeGrace: 4,
   grabReach: 1.9, windup: 0.42, lunge: 0.3, lungeSpeed: 7, catchR: 1.15, recover: 0.85,
   // grip: lots of mashing, progress drains fast, and he shakes the pig every few seconds
-  escapeNeed: 24, escapeNeedMuddy: 14, shakeEvery: 2.2, shakeLoss: 4,
+  escapeNeed: 11, escapeNeedMuddy: 7, shakeEvery: 2.8, shakeLoss: 2,
   slapChance: 0.3, slapWind: 0.35, slap: 0.3, slapReach: 1.75, taunt: 2.2,
   danceChance: 0.18, danceTime: 7,
   // a pig right next to him: now and then he just breaks into a dance (once per pig per `danceNearCool` s; in a chase
@@ -272,7 +272,7 @@ export class Farmer {
    * Lunch in the kitchen (world/lunch.ts): the game hour it's due after, had it this round, sitting on his chair (body
    * off), where he stood to sit down, the next bite, this bite reached his mouth, bites eaten, been to the fridge.
    */
-  private mealHour = -1; private mealDone = false; private seated = false; private mealFrom = new THREE.Vector3();
+  private mealHour = -1; private mealDone = false; private mealAgainAt = 0; private seated = false; private mealFrom = new THREE.Vector3();
   private biteNext = 0; private biteIn = false; private mealBites = 0; private fridged = false; private mealTries = 0;
   /** Grumpy Bob: a little storm cloud over his head. */
   private moodCloud: THREE.Group; private moodDrops: THREE.Mesh[] = [];
@@ -804,7 +804,7 @@ export class Farmer {
     if (p.heldBy) return 1;                                    // squealing in one of his traps
     let w = 0;
     if (p.held) w = 1;
-    if (p.standing) w = Math.max(w, 0.55);
+    if (p.standing && !p.danceId) w = Math.max(w, 0.55);   // (a dancing pig is just a silly pig: the "dance at Bob" mission must be doable)
     if (p.sprinting) w = Math.max(w, 0.15);                    // (pigs do run about: only a little odd)
     if (p.smoking) w = Math.max(w, 0.5);                       // a pig smoking a cigarette is NOT normal
     if (p.buzz > 0.3) w = Math.max(w, 0.35);                   // chain modes: a giggling, swaying pig
@@ -903,6 +903,7 @@ export class Farmer {
       }
     }
     // stolen loot lying around where it doesn't belong: he takes it back
+    if (this.state === 'routine' && !this.carrying && this.now > this.looNext + 2 && this.phaseNow() !== 'night' && !marketHours() && this.looPick()) { this.looNow(false); this.voice('mutter', 0.6); return; }
     if (this.state === 'routine' && !this.carrying && this.now > this.tidyScan) {
       this.tidyScan = this.now + 0.5;
       const p = this.spotLoot(v);
@@ -1503,12 +1504,15 @@ export class Farmer {
       this.looNext = this.now + 20;
     }
     // lunch in the kitchen (once a round, before his nap)
-    if (phase !== 'night' && !this.mealDone && this.mealHourPast() && !this.carrying && !marketHours() && (G.lunch as Lunch | null)?.usable) {
-      this.mealDone = true; this.startMeal(); return;
+    const mealAgain = this.mealDone && this.now > this.mealAgainAt && ['chairPull', 'lunchSteal', 'lunchSpike'].some((id) => G.missionOpen(id));
+    if (phase !== 'night' && (!this.mealDone || mealAgain) && this.mealHourPast() && !this.carrying && !marketHours() && (G.lunch as Lunch | null)?.usable) {
+      this.mealDone = true; this.mealAgainAt = this.now + 150; this.startMeal(); return;
     }
     // after lunch: a nap in the hammock (once a round)
-    if (phase === 'day' && !this.napped && G.hour >= this.napHour && !this.carrying && (G.hammock as Hammock | null)?.usable) {
-      this.napped = true; this.go('toHammock'); this.voice('yawn', 0.8); G.events.push({ type: 'bobNap' }); return;
+    // (user s35: a mission that needs his nap / his lunch must stay doable: while one is open he does it again later)
+    const napAgain = this.napped && (G.missionOpen('hammockFlip') || (G.missionOpen('mudFace') && !(G as { house?: unknown }).house));
+    if (phase === 'day' && (!this.napped || napAgain) && G.hour >= this.napHour && !this.carrying && (G.hammock as Hammock | null)?.usable) {
+      this.napped = true; this.napHour = G.hour + 3.5; this.go('toHammock'); this.voice('yawn', 0.8); G.events.push({ type: 'bobNap' }); return;
     }
     if (phase === 'day' && G.mod !== 'grumpy' && Math.random() < BOB.danceChance) this.dance(BOB.danceTime);
     else if (Math.random() < 0.4) this.voice('mutter', 0.5);
@@ -1981,6 +1985,12 @@ export class Farmer {
     for (const o of G.loos as Outhouse[]) { if (!o.usable) continue; const d = o.base.distanceTo(this.pos); if (d < bd) { bd = d; best = o; } }
     return best;
   }
+  /** The outhouse's timer (user s35): [when, 0] = his next visit, [when, 1] = when he comes out; [0, 0] = none. */
+  looTimer(o: Outhouse): [number, number] {
+    if (this.state === 'inLoo') return this.loo === o ? [this.looUntil, 1] : [0, 0];
+    if (this.state === 'loo') return [0, 0];
+    return this.looPick() === o ? [Math.max(this.looNext, this.now + 1), 0] : [0, 0];
+  }
   /** Admin: off to the outhouse now / straight inside. */
   looNow(inside = false) {
     if (this.state === 'off' || this.state === 'down') return;
@@ -2302,8 +2312,10 @@ export class Farmer {
     if ((this.hitBy.get('weapon') ?? -10) > this.now - 0.3) return;
     this.hitBy.set('weapon', this.now);
     G.events.push({ type: 'whacked' });
-    G.audio.play('metal', { pos: v1.copy(this.pos).setY(this.pos.y + 1.7), vol: 1, pitch: 0.75 });
-    this.hit(dmg, dir);
+    // the funny metal clang (user s35: a meme sound — `metalpipe` once the user drops it in sfx_user; till then the clank)
+    if (G.audio.has('metalpipe')) G.audio.play('metalpipe', { pos: v1.copy(this.pos).setY(this.pos.y + 1.7), vol: 1, minGap: 0.4 });
+    else G.audio.play('metal', { pos: v1.copy(this.pos).setY(this.pos.y + 1.7), vol: 1, pitch: 0.75 });
+    this.hit(dmg, dir, true, 1.8);
   }
 
   private pickUp(p: Pig) {
@@ -2412,7 +2424,8 @@ export class Farmer {
     return best;
   }
 
-  private hit(dmg: number, dir: THREE.Vector3, blame = true) {
+  /** `longK`: how much longer he stays down / staggered (user s35: a weapon's whack and a fireball knock him out longer). */
+  private hit(dmg: number, dir: THREE.Vector3, blame = true, longK = 1) {
     if (this.state === 'down') return;
     this.stopRiding();
     const winded = this.state === 'pant' || this.state === 'cough' || this.state === 'dance' ? 1.5 : 1;
@@ -2430,7 +2443,7 @@ export class Farmer {
     const from = this.pos.clone().addScaledVector(v1.set(dir.x, 0, dir.z).normalize(), -4);   // (a clone: stun() reuses the temps)
     const down = this.poise >= BOB.knockdown, stagger = !down && this.poise >= BOB.stagger && this.state !== 'stagger';
     if (down || stagger) {
-      this.stun(down ? 'down' : 'stagger', down ? BOB.downTime : BOB.staggerTime);
+      this.stun(down ? 'down' : 'stagger', (down ? BOB.downTime : BOB.staggerTime) * longK);
       if (best) { this.target = best; this.sus.set(best, 1); this.lastSeen.copy(best.pos); this.calmUntil.delete(best); }
       else if (!this.target && !this.afterStun) this.afterStun = () => { this.voice('grr'); this.startSearch(from, null, 2); };
     } else if (best && !this.carrying && !this.chasing && !this.stunUntil) this.alarmed(best);
@@ -2596,7 +2609,7 @@ export class Farmer {
     this.raise('down');
     G.events.push({ type: 'bobFireball' });
     const dir = v2.set(this.pos.x - at.x + (Math.random() - 0.5) * 0.4, 0, this.pos.z - at.z + (Math.random() - 0.5) * 0.4).normalize();
-    if (this.state !== 'down') this.hit(BOB.knockdown + 30, dir.clone(), false);
+    if (this.state !== 'down') this.hit(BOB.knockdown + 30, dir.clone(), false, 2.6);   // (a fireball: out ~9 s — user s35)
     const lv = this.body.linvel();
     this.body.setLinvel({ x: lv.x + dir.x * 4.5, y: 6.5, z: lv.z + dir.z * 4.5 }, true);
     this.parts.matchVelocity?.();

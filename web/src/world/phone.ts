@@ -21,7 +21,7 @@ import { HANDS, slider, type Handle } from './hands';
  */
 export const PHONE = {
   /** Real calls: the first one this many s into the round, then every … s; Bob busy = it tries again in … s. */
-  first: [110, 160] as [number, number], every: [170, 230] as [number, number], retry: 15,
+  first: [60, 90] as [number, number], every: [110, 150] as [number, number], retry: 15,   // (s35: often enough that "unplug it mid-call" is always doable)
   /** The caller gives up after … s of ringing; a real call lasts … s; a noise this close (m) cuts it short. */
   ringMax: 30, talk: [16, 24] as [number, number], hear: 9,
   /** Ring cadence: a burst at 0 and at `gap` s, every `period` s. */
@@ -140,8 +140,11 @@ export class Phones {
     // a tin cup of coins on the post: take one (RMB) …
     const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.08, 12), M(0x9aa3ad)); cup.position.copy(L(0.25, H_PAY - 0.42, 0.22)); this.scene.add(cup);
     for (let i = 0; i < 2; i++) { const c = new Prop(this.scene, PROPS.coin, new THREE.Vector3(x + i, -70, z), 0); c.pooled = true; c.bank(); this.props.push(c); this.coins.push(c); }
+    // (user s35: "couldn't call at all, threw the phone — just walk up and click"): RMB at the payphone dials; Bob
+    // answers and the caller oinks down the line by itself. The coin cup / slot / handset aren't needed any more.
+    G.uses.push({ near: (p: Pig) => this.canDial(p), icon: () => 'phone' });
     HANDS.dispenser({ at: cup.position.clone().setY(cup.position.y + 0.06), r: 0.08, icon: 'coin',
-      ready: () => this.payReady && this.coins.some((c) => c.banked),
+      ready: () => false,
       take: (_p, at) => { const c = this.coins.find((k) => k.banked); if (!c) return null; c.unbank(at, yaw); return c; } });
     // … and drop it in the slot (it clicks in)
     HANDS.socket({ icon: 'phone', p: L(0.09, H_PAY + 0.17, 0.3), q: new THREE.Quaternion().setFromAxisAngle(UP, yaw), on: null, r: 0.22, dock: false,
@@ -149,7 +152,7 @@ export class Phones {
       onSnap: (it, by) => { it.bank(); if (by) this.dialFrom(by); } });
     // the handset: take it off its hook and it's at your snout (oink into it); its cord pulls it back if you walk off
     const hook = set.hook;
-    this.handset = HANDS.handle<Handle>({ icon: 'phone', v: 0, kind: 'slide', ready: (p) => this.free(p),
+    this.handset = HANDS.handle<Handle>({ icon: 'phone', v: 0, kind: 'slide', ready: () => false,
       knob(out) { const h = this.heldBy; if (!h) return out.copy(hook); const f = h.forward; return out.set(h.pos.x + f.x * 0.3, h.pos.y + (h.standing ? 0.55 : 0.3), h.pos.z + f.z * 0.3); },
       drive() { /* it rides at the snout */ } });
   }
@@ -283,6 +286,12 @@ export class Phones {
     G.audio.play('wood', { pos: pay.box, vol: 0.35, pitch: 1.8 });
     G.events.push({ type: 'dialed', who: p });
   }
+  /** Can this pig dial from the payphone now (RMB)? */
+  canDial(p: Pig) {
+    if (!this.pay || !this.payReady || this.ring || this.dialAt || this.caller >= 0 || p.held || p.out) return false;
+    return Math.hypot(p.pos.x - this.pay.at.x, p.pos.z - this.pay.at.z) < 1.6;
+  }
+  private listenAt = 0;
   /** The caller oinks into the payphone while Bob listens. */
   private oinkThrough(p: Pig) {
     this.oinked = true; this.listening = false;
@@ -313,7 +322,11 @@ export class Phones {
     if (!this.payReady && now > this.payAt && !this.ring && !this.off) this.payReady = true;
     // pigs: F into the handset; the plug follows its state when nobody holds it (Bob plugs it back in);
     // the handset's cord: walk off and it's yanked back onto its hook
-    for (const p of G.pigs as Pig[]) if (p.input.oinkP && this.oinkNow(p)) this.oinkThrough(p);
+    for (const p of G.pigs as Pig[]) if (p.input.grabP && this.canDial(p)) { p.touch(this.pay!.box); this.dialFrom(p); }
+    // Bob says "Hello?": the caller oinks down the line by itself a moment later (F still works sooner)
+    if (!this.listening) this.listenAt = 0; else if (!this.listenAt) this.listenAt = now;
+    for (const p of G.pigs as Pig[]) if (p.input.oinkP && this.listening && G.pigs[this.caller] === p) this.oinkThrough(p);
+    if (this.listening && this.listenAt && now - this.listenAt > 1.6 && this.caller >= 0 && G.pigs[this.caller]) this.oinkThrough(G.pigs[this.caller] as Pig);
     if (this.plugH && !this.plugH.heldBy) this.plugH.v = this.plugged ? 0 : 1;
     const hs = this.handset?.heldBy;
     if (hs && this.pay && Math.hypot(hs.pos.x - this.pay.base.x, hs.pos.z - this.pay.base.z) > PHONE.lineR + 0.6) { hs.letGo(); G.audio.play('clunk', { pos: this.pay.box, vol: 0.5, pitch: 1.4 }); }

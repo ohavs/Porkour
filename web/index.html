@@ -55,6 +55,10 @@
   #lTabs button:hover { color: var(--gold); }
   #lTabs button { display:flex; align-items:center; gap: 7px; } #lTabs button svg.ui { transition: transform .12s; } #lTabs button:hover svg.ui, #lTabs button.on svg.ui { transform: scale(1.12) rotate(-4deg); }
   #lTabs button.on { color: #fff; border-bottom-color: var(--gold); }
+  #lTabs button { position: relative; }
+  #lTabs button.soon::after { content: attr(data-soon); position:absolute; top: calc(100% + 6px); inset-inline-start: 50%; transform: translateX(-50%); white-space: nowrap;
+    background: #2a160a; color: var(--gold); border: 2px solid #1a0d05; border-radius: 10px; padding: 4px 10px; font-size: 15px; letter-spacing: 0; text-transform: none; z-index: 5; box-shadow: 0 3px 0 #000a; }
+  html[dir=rtl] #lTabs button.soon::after { transform: translateX(50%); }
   #lTop .lRight { margin-inline-start:auto; display:flex; align-items:center; gap: 10px; }
   #lParty { position:absolute; left:14px; top:74px; width: 230px; display:flex; flex-direction:column; gap: 7px; }
   #lParty .ptitle { font-family: Title; font-size: 18px; color: var(--gold); letter-spacing: 1px; text-transform: uppercase; display:flex; align-items:center; gap: 8px; }
@@ -434,7 +438,7 @@
   html[dir=rtl] .ibtn .k { right:auto; left:-4px; }
   html[dir=rtl] #help { right:auto; left:16px; }
   html[dir=rtl] #clock { left:auto; right:16px; padding: 4px 6px 4px 12px; }
-  html[dir=rtl] #missions { left:auto; right:16px; }
+  html[dir=rtl] #missions { right:auto; left:16px; }
   html[dir=rtl] #admin { left:auto; right:12px; }
   html[dir=rtl] .sw:not(#wItems .sw) { transform: scaleX(-1); } html[dir=rtl] .panel .adv .sw { transform: scale(-.85, .85); }
   html[dir=rtl] svg.ui.dirx { transform: scaleX(-1); }
@@ -443,6 +447,22 @@
   html[dir=rtl] #lKeys { left:auto; right:14px; }
   html[dir=rtl] #lPlayBox { right:auto; left:18px; }
   html[dir=rtl] .tin.ltr, html[dir=rtl] input[type=url] { direction: ltr; }
+  /* Bob's grab: the arrows game over the pig (hud.qte) */
+  #qte { position:fixed; left:0; top:0; z-index:6; pointer-events:none; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  #qte .qk { position:relative; transform: translate(var(--dx), var(--dy)); animation: qPop .22s cubic-bezier(.3,1.6,.5,1); filter: drop-shadow(0 3px 0 #0008); }
+  #qte .qk b { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font: 900 18px system-ui, sans-serif; color:#3b2412; padding-top: 8px; }
+  #qte .mbar { width: 110px; }
+  @keyframes qPop { from { transform: translate(var(--dx), var(--dy)) scale(.3); } to { transform: translate(var(--dx), var(--dy)) scale(1); } }
+  #gulagCard { position:absolute; left:50%; top: 96px; transform: translateX(-50%); display:none; flex-direction:column; gap: 6px; padding: 12px 18px; border-radius: 16px;
+    background: linear-gradient(#6a4325, #4a2c16); border: 3px solid #2a160a; box-shadow: inset 0 0 0 2px rgba(255,209,102,.35), 0 6px 0 #0006; min-width: 300px; max-width: 92vw; z-index: 7; pointer-events:none; }
+  #gulagCard.show { display:flex; }
+  #gulagCard h3 { margin:0; display:flex; align-items:center; gap: 8px; font-family: Title; font-weight: normal; font-size: 26px; color: var(--gold); }
+  #gulagCard h3 .ic { width: 30px; height: 30px; }
+  #gulagCard .gd { font-size: 18px; color: #ff8a6a; } #gulagCard .gd span { color: #fff6e6; font-size: 15px; display:block; }
+  #gulagCard .gn { font-size: 15px; color: #b6e36a; }
+  #gulagCard .gj { display:flex; align-items:center; gap: 10px; font-size: 16px; color:#fff6e6; padding: 4px 8px; border-radius: 10px; background: rgba(0,0,0,.25); }
+  #gulagCard .gj .ic { width: 34px; height: 34px; flex:none; } #gulagCard .gj b { margin-inline-start:auto; color: var(--gold); font-size: 18px; }
+  #gulagCard .gj.ok { opacity:.55; text-decoration: line-through; }
 </style>
 </head>
 <body>

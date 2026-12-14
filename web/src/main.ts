@@ -143,7 +143,7 @@ async function boot() {
   const ui = new LobbyUI({
     play: () => { audio.unlock(); if (lobby.inRoom) { if (online.isHost) lobby.action('start'); } else start(); },
     wardrobe: () => { audio.unlock(); wardrobe.open(); },
-    shop: () => { audio.unlock(); wardrobe.open('gadget'); },
+    shop: () => { audio.unlock(); },   // (user s35: "coming soon" — the button shows it)
     online: () => { audio.unlock(); lobby.open(); },
     settings: () => game.menu.open(),
     sound: () => game.menu.toggleSound(),
@@ -168,7 +168,13 @@ async function boot() {
   addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
   const room = params.get('room');
   // after the first frames are drawn (the first frame compiles every shader and can block for a while)
-  if (room || params.has('lobby')) requestAnimationFrame(() => requestAnimationFrame(() => lobby.open(room ?? '')));
+  // always online (user s35): on the real site the lobby signs in with Google, connects and opens my own room by itself
+  // (localhost test builds: only with ?online=1, else the old Online panel / invite links as before)
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  if (!local || params.has('online')) {
+    document.getElementById('tOnline')!.style.display = 'none';
+    requestAnimationFrame(() => requestAnimationFrame(() => lobby.auto(room ?? '')));
+  } else if (room || params.has('lobby')) requestAnimationFrame(() => requestAnimationFrame(() => lobby.open(room ?? '')));
   // gamepad in the menus: the topmost open overlay gets the focus ring (B = Esc, Start = menu / PLAY)
   const shown = (id: string) => { const e = document.getElementById(id); return e?.classList.contains('show') ? e : null; };
   const nav = new PadNav(input, {
@@ -178,6 +184,7 @@ async function boot() {
       if (wardrobe.isOpen) return { el: document.getElementById('wardrobe')!, def: '#wItems .on, #wItems button, #wItems .gd' };
       if (ADMIN.open) return { el: document.getElementById('admin')! };
       if (game.menu.menuOpen) return { el: document.getElementById('menu')!, def: '[data-b=resume]' };
+      if (game.map.isOpen) return { el: document.getElementById('farmMap')!, back: () => game.map.close(), def: '[data-sw]' };
       const sv = shown('saves'); if (sv) return { el: sv, def: '.sslot.on .chip, .sslot .chip.go, .sslot .chip' };
       if (lobby.isOpen) return { el: document.getElementById('lobby')!, def: '[data-a=quick], [data-a=start], .chip.big, [data-a=retry], [data-a=back]' };
       const res = document.getElementById('results');
@@ -197,7 +204,7 @@ async function boot() {
   document.addEventListener('pointerlockchange', () => {
     const locked = !!document.pointerLockElement;
     if (locked) { hint.classList.remove('show'); return; }
-    if (!game.running || game.menu.blocking || lobby.isOpen) return;
+    if (!game.running || game.menu.blocking || lobby.isOpen || game.map.isOpen) return;
     // the same Esc press may also reach the page as a keydown (before or after this): one press = one action
     if (game.lockpick.isOpen || performance.now() - escClosed < 400) { game.lockpick.close(); hint.classList.add('show'); escUntil = performance.now() + 400; return; }
     escUntil = performance.now() + 400;
@@ -210,6 +217,7 @@ async function boot() {
   addEventListener('keydown', (e) => {
     if (e.code !== 'Escape' || e.repeat || performance.now() < escUntil) return;
     if (game.lockpick.isOpen) game.lockpick.close();
+    else if (game.map.isOpen) game.map.close();
     else if (wardrobe.isOpen) wardrobe.close();
     else if (ADMIN.open) { game.menu.toggleAdmin(); input.lock(); }
     else if (game.menu.menuOpen) game.menu.close();

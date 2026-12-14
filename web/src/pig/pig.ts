@@ -38,6 +38,8 @@ export interface PigInput {
   passP?: boolean;
   /** Pockets: put what I hold in / take the last thing out (X) — a one-step press. */
   pocketP?: boolean;
+  /** An arrow key pressed this step (1 W · 2 A · 3 S · 4 D) — the arrows game while Bob holds me. */
+  dirP?: number;
 }
 export const emptyInput = (): PigInput => ({
   mx: 0, mz: 0, yaw: 0, pitch: 0, jump: false, sprint: false, fart: false, stand: false, wallow: false, grab: false, attack: false,
@@ -62,7 +64,7 @@ export const DANCE_SPIN = 4;
 
 export const PIG = {
   mass: 30, walk: 4.8, standWalk: 3.5, sprint: 10.5, accel: 40, airAccel: 10, airBrake: 14,
-  jump: 7.6, standJump: 7.0, fartUp: 9.8, fartFwd: 6, fartCd: 6, sprintCd: 5, sprintDur: 1.6,
+  jump: 7.6, standJump: 7.0, fartUp: 9.8, fartFwd: 6, qteTime: 1.1, pickAgain: 6, fartCd: 6, sprintCd: 5, sprintDur: 1.6, stamDrain: 4.2, stamFill: 3.2,
   /** Beer mode: drunk past `vomit` (the meter's mark), Q = throw up instead of a fart — it blasts you backward into the air
    * (a fart the other way round); past `vomitAuto` it can come up by itself (per second). It sobers you up a bit. */
   vomit: 0.7, vomitAuto: 0.95, vomitRate: 0.05, vomitUp: 8.6, vomitBack: 7.5, vomitSober: 0.35,
@@ -143,7 +145,7 @@ export class Pig implements Holdable {
   mode: Mode = 'normal';
   grounded = false; groundNormal = new THREE.Vector3(0, 1, 0);
   private coyote = 0; private jumpBuf = 0; private ownJump = false;
-  sprintUntil = 0; sprintReady = 0; fartReady = 0; wallowUntil = 0; muddyUntil = 0;
+  sprintUntil = 0; sprintReady = 1; fartReady = 0; wallowUntil = 0; muddyUntil = 0;
   private ragSince = 0; private still = 0; escape = 0;
   chargeStart = -1;
   private rammed = new Set<unknown>();
@@ -273,7 +275,7 @@ export class Pig implements Holdable {
     if (list.length) { G.audio.play('thud', { pos: this.pos, vol: 0.5 }); G.events.push({ type: 'pocketSpill', who: this }); }
   }
   /** Host: loot in my pockets (the stash banks it). */
-  takePocketLoot() { const loot = this.pockets.filter((pr) => pr.value > 0); this.pockets = this.pockets.filter((pr) => pr.value <= 0); return loot; }
+  takePocketLoot(ok: (pr: Prop) => boolean = () => true) { const loot = this.pockets.filter((pr) => pr.value > 0 && ok(pr)); this.pockets = this.pockets.filter((pr) => !loot.includes(pr)); return loot; }
   /** Who I'd pass to right now (null = nobody close): the pad's D-pad → pockets instead. */
   passTarget(): Pig | null {
     let best: Pig | null = null, bd = 2.6;
@@ -411,6 +413,11 @@ export class Pig implements Holdable {
   }
 
   get now() { return G.time; }
+  /** The arrows game (Bob holds me): the arrow to press now (1 W · 2 A · 3 S · 4 D), from a synced counter. */
+  qte = 0; qteAt = 0;
+  /** Picked up by another pig and let go: no pig can pick me up again before this (a breather). */
+  pigFreeAt = 0;
+  qteArrow() { const h = Math.imul((this.qte + 1) * 2654435761 + (G.pigs.indexOf(this) + 3) * 97, 1597334677) >>> 0; return 1 + ((h >>> 13) % 4); }
   escapeNeed() { return G.net === 'client' ? this.netNeed : this.heldBy?.escapeNeed?.(this) ?? 5; }
   get sprinting() { return this.now < this.sprintUntil; }
   get muddy() { return clamp((this.muddyUntil - this.now) / 10, 0, 1); }
@@ -431,7 +438,8 @@ export class Pig implements Holdable {
   get punchT() { const k = (this.now - this.punchAt) / 0.28; return k >= 0 && k <= 1 ? k : 0; }
   /** 0..1 how ready an ability is (HUD). */
   readiness(which: 'fart' | 'sprint') {
-    const [ready, cd] = which === 'fart' ? [this.fartReady, PIG.fartCd * (this.boosted('beans') ? SNACK.fartCd : 1)] : [this.sprintReady, PIG.sprintCd * (this.boosted('energy') ? SNACK.sprintCd : 1)];
+    if (which === 'sprint') return clamp(this.sprintReady, 0, 1);   // (user s35: hold Shift = run while there's stamina; sprintReady = stamina 0..1)
+    const [ready, cd] = [this.fartReady, PIG.fartCd * (this.boosted('beans') ? SNACK.fartCd : 1)];
     return clamp(1 - (ready - this.now) / cd, 0, 1);
   }
 
@@ -498,9 +506,19 @@ export class Pig implements Holdable {
 
     if (this.heldBy) {
       this.mode = 'held';
-      this.escape = Math.max(0, this.escape - dt * (this.heldBy.kind === 'farmer' ? 2.4 : 0.8));
+      // user s35: no Space mashing. Bob holds me = the arrows game (an arrow pops up, press that one of W A S D: right =
+      // a step out, wrong = a step back; it hops to a new arrow if I'm slow); wolves / traps = hold the left mouse button
+      const bob = this.heldBy.kind === 'farmer';
+      this.escape = Math.max(0, this.escape - dt * (bob ? 0.35 : 0.8));
       if (inp.fartP) this.tryFart();
-      if (inp.jumpP && (this.escape += 1) >= this.escapeNeed()) {
+      if (bob) {
+        if (inp.dirP) {
+          if (inp.dirP === this.qteArrow()) { this.escape += 1; G.audio.play('tick', { pos: this.pos, vol: 0.7, pitch: 1.2 + this.escape * 0.04 }); }
+          else this.escape = Math.max(0, this.escape - 1.2);
+          this.qte++; this.qteAt = this.now;
+        } else if (this.now - this.qteAt > PIG.qteTime) { this.qte++; this.qteAt = this.now; }
+      } else if (inp.attack || inp.jump) this.escape += dt * 4;
+      if (this.escape >= this.escapeNeed()) {
         this.heldBy.release(false); this.escape = 0; this.vel.y = 6; this.body.setLinvel(this.vel, true);
       }
       return;
@@ -530,7 +548,7 @@ export class Pig implements Holdable {
     if (inp.standP && this.mode === 'normal') this.toggleStand();
     if (inp.wallowP && this.mode === 'normal' && this.grounded) this.startWallow();
     if (inp.fartP) this.tryFart();
-    if (inp.sprintP && this.now >= this.sprintReady && this.mode === 'normal') this.startSprint();
+    this.staminaStep(inp, dt, true);
     if (inp.oinkP) this.oink();
     if (inp.pocketP && this.mode === 'normal' && G.net !== 'client') this.pocketStep();
     if (G.lobby && (inp.grabP || inp.attackP) && !this.held) this.yaw = inp.yaw;   // lobby: grab / hit where the pointer is
@@ -920,9 +938,25 @@ export class Pig implements Holdable {
     }
   }
 
+  /** Hold Shift = run while there's stamina (user s35: it was a one-press dash). Stamina (`sprintReady` 0..1, synced)
+   *  drains while running, refills after a short rest; empty = winded until it's back to 0.3. */
+  private winded = false; private ramStop = 0; private lastRun = -9;
+  staminaStep(inp: PigInput, dt: number, host: boolean) {
+    const moving = Math.hypot(inp.mx, inp.mz) > 0.3;
+    if (this.sprintReady > 1.5 || !(this.sprintReady >= 0)) this.sprintReady = 1;   // (old saves / snapshots: a time, not stamina)
+    if (this.winded && this.sprintReady > 0.3) this.winded = false;
+    const want = inp.sprint && moving && this.mode === 'normal' && !this.winded && this.sprintReady > 0 && this.now > this.ramStop;
+    const was = this.sprinting;
+    if (want) {
+      this.sprintUntil = this.now + 0.12; this.lastRun = this.now;
+      if (!(ADMIN.noCooldowns && this === G.localPig)) this.sprintReady -= dt / PIG.stamDrain * (this.boosted('energy') ? SNACK.sprintCd : 1);
+      if (this.sprintReady <= 0) { this.sprintReady = 0; this.winded = true; this.sprintUntil = this.now; }
+      if (!was) { if (host) this.startSprint(); else this.setStanding(false); }
+    } else if (this.now - this.lastRun > 0.5) this.sprintReady = Math.min(1, this.sprintReady + dt / PIG.stamFill);
+    if (!host) this.predSprintUntil = this.sprintUntil;
+  }
+
   private startSprint() {
-    this.sprintUntil = this.now + PIG.sprintDur;
-    this.sprintReady = this.now + (ADMIN.noCooldowns && this === G.localPig ? 0.3 : PIG.sprintCd * (this.boosted('energy') ? SNACK.sprintCd : 1));
     if (this.standing) { this.standing = false; this.setShape('four'); }
     G.fx.puff(v1.copy(this.pos).setY(this.pos.y - 0.3), { count: 10, color: 0xd8c29a, speed: 2, up: 0.8, life: 0.8, size: 0.8, alpha: 0.6 });
     G.audio.play('grunt', { pos: this.pos, vol: 0.6 });
@@ -945,7 +979,7 @@ export class Pig implements Holdable {
         else o.body.applyImpulse(dir.multiplyScalar(dv * o.mass), true);
       }
       this.vel.x *= -0.25; this.vel.z *= -0.25; this.vel.y = 3;
-      this.sprintUntil = this.now; this.hostTakes(0.4);
+      this.sprintUntil = this.now; this.ramStop = this.now + 0.7; this.hostTakes(0.4);
       G.audio.play('punch|body', { pos: this.pos, vol: 1 });
       G.fx.bits(this.pos, { count: 12, color: 0xffe08a, speed: 4, up: 2, life: 0.5, size: 0.18, grow: 0, drag: 3, alpha: 1 });
       G.shakeFor(this, 0.45);
@@ -1226,6 +1260,7 @@ export class Pig implements Holdable {
     // heavy loot another pig is dragging: a second pig can take hold too
     if (h.heldBy && !(coop && h.heldBy.kind === 'pig' && h.heldBy !== this && !(h as { helper?: unknown }).helper)) return false;
     if (h.mass > PIG.dragMax && !coop) return false;
+    if (h.kind === 'pig' && this.now < (h as Pig).pigFreeAt) return false;   // (user s35: no picking the same pig up again and again)
     if ((h as Prop).noGrab?.()) return false;
     return true;
   }
@@ -1341,7 +1376,7 @@ export class Pig implements Holdable {
     ignorePair(this.body, h.body, false);
     if (h.kind === 'prop') HANDS.ghostly(h as Prop, false);
     if (!h.heldBy) h.onReleased?.(this, thrown);
-    if (h.kind === 'pig') (h as Pig).startRagdoll(null, false);
+    if (h.kind === 'pig') { (h as Pig).startRagdoll(null, false); (h as Pig).pigFreeAt = this.now + PIG.pickAgain; }
   }
 
   private throwHeld(c: number) {
@@ -1463,7 +1498,7 @@ export class Pig implements Holdable {
     n.push(MODES.indexOf(this.mode), SHAPES.indexOf(this.shape),
       (this.grounded ? 1 : 0) | (this.standing ? 2 : 0) | (this.out ? 4 : 0) | (this.outReason === 'wolf' ? 8 : 0) | (this.absent ? 16 : 0) | (this.cage ? 32 : 0) | (this.now < this.ctlUntil ? 64 : 0),
       this.vel.x, this.vel.y, this.vel.z, this.yaw, this.sprintUntil, this.sprintReady, this.fartReady, this.muddyUntil, this.burntUntil,
-      this.punchAt, this.chargeStart, this.outUntil === Infinity ? -1 : this.outUntil, this.grillAt, this.wobble, this.leanX, this.escape,
+      this.punchAt, this.chargeStart, this.outUntil === Infinity ? -1 : this.outUntil, this.grillAt, this.wobble, this.leanX, Math.round(this.escape * 100) / 100 + this.qte * 100,
       this.heldBy ? this.escapeNeed() : 0, holdableIndex(this.held), carrierCode(this.heldBy));
     this.parts.netState(n);
     const hp = this.grip.pos, r = this.body.rotation(), bp = this.body.translation();
@@ -1501,7 +1536,7 @@ export class Pig implements Holdable {
       this.sprintUntil = n[7]; this.sprintReady = n[8]; this.fartReady = n[9];
     } else {
       // the host is a little behind me: keep my own timers until its catch up; standing follows it if we disagree for long
-      this.sprintUntil = Math.max(n[7], this.predSprintUntil); this.sprintReady = Math.max(n[8], this.predSprint); this.fartReady = Math.max(n[9], this.predFart);
+      this.sprintUntil = Math.max(n[7], this.predSprintUntil); /* stamina: mine (predicted) */ this.fartReady = Math.max(n[9], this.predFart);
       const hostStand = !!(f & 2);
       if (hostStand === this.standing) this.standDiff = 0;
       else if (!this.standDiff) this.standDiff = performance.now();
@@ -1510,7 +1545,7 @@ export class Pig implements Holdable {
     this.muddyUntil = n[10]; this.burntUntil = n[11];
     this.punchAt = n[12]; this.chargeStart = n[13]; this.outUntil = n[14] < 0 ? Infinity : n[14]; this.grillAt = n[15];
     if (!pred) { this.wobble = n[16]; this.leanX = n[17]; this.leanZ = n[40] ?? 0; }
-    this.escape = n[18]; this.netNeed = n[19];
+    this.escape = n[18] % 100; this.qte = Math.floor(n[18] / 100); this.netNeed = n[19];
     const was = this.held;
     this.held = holdableFrom(n[20]);
     if (was && was !== this.held && (was as { helper?: unknown }).helper === this) (was as { helper?: unknown }).helper = null;
@@ -1583,10 +1618,7 @@ export class Pig implements Holdable {
     const normal = this.mode === 'normal' && this.now >= this.predWallow;
     if (inp.standP && normal) this.setStanding(!this.standing);
     if (inp.emote && normal) this.setStanding(inp.emote !== DANCE_SPIN);   // a dance: on two legs at once (the host starts it)
-    if (inp.sprintP && normal && this.now >= this.sprintReady) {
-      this.sprintUntil = this.predSprintUntil = this.now + PIG.sprintDur; this.sprintReady = this.predSprint = this.now + PIG.sprintCd * (this.boosted('energy') ? SNACK.sprintCd : 1);
-      this.setStanding(false);
-    }
+    if (normal) this.staminaStep(inp, dt, false); else this.sprintUntil = this.predSprintUntil = 0;
     if (inp.fartP && this.now >= this.fartReady && normal && this.queasy) {   // throwing up: blasted backward
       this.fartReady = this.predFart = this.now + PIG.fartCd;
       const f = this.forward;

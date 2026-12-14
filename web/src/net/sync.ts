@@ -92,7 +92,7 @@ export class NetHost {
       if (performance.now() - r.at > 500) { inp.mx = inp.mz = 0; HELD.forEach((k) => (inp[k] = false)); }
       PRESS.forEach((k, i) => (inp[k] = !!(r.presses & (1 << i))));
       inp.emote = (r.presses >> 12) & 7; inp.passP = !!(r.presses & (1 << 15));   // (the press word's top bits: an emote, the couch's pass)
-      inp.pocketP = !!(r.presses2 & 1);
+      inp.pocketP = !!(r.presses2 & 1); inp.dirP = (r.presses2 >> 1) & 7;
       r.presses = 0; r.presses2 = 0;
       return inp;
     }
@@ -400,6 +400,7 @@ export class NetClient {
     if (inp.emote) this.pending = (this.pending & ~(7 << 12)) | ((inp.emote & 7) << 12);
     if (inp.passP) this.pending |= 1 << 15;
     if (inp.pocketP) this.pending2 |= 1;
+    if (inp.dirP) this.pending2 = (this.pending2 & ~(7 << 1)) | ((inp.dirP & 7) << 1);
     let held = 0; HELD.forEach((k, i) => { if (inp[k]) held |= 1 << i; });
     const mx = Math.round(inp.mx * 127), mz = Math.round(inp.mz * 127);
     const a = (v: number) => (Number.isFinite(v) ? Math.max(-127, Math.min(127, Math.round(v * AIM))) : 0);

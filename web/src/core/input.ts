@@ -8,20 +8,22 @@
  */
 import { setPadDev, isPS } from '../game/padGlyph';
 
-export type Button = 'jump' | 'sprint' | 'fart' | 'stand' | 'wallow' | 'grab' | 'attack' | 'oink' | 'tilt' | 'view' | 'emote' | 'pass' | 'pocket';
+export type Button = 'jump' | 'sprint' | 'fart' | 'stand' | 'wallow' | 'grab' | 'attack' | 'oink' | 'tilt' | 'view' | 'emote' | 'pass' | 'pocket' | 'map';
 
 const KEYS: Record<string, Button> = {
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyQ: 'fart', KeyE: 'stand',
   KeyC: 'wallow', ControlLeft: 'wallow', KeyF: 'oink', KeyR: 'tilt', KeyV: 'view',
-  KeyB: 'emote', KeyG: 'pass', KeyX: 'pocket',
+  KeyB: 'emote', KeyG: 'pass', KeyX: 'pocket', Tab: 'map',
 };
 /** Gamepad: RB = tip (pour), R3 = oink, D-pad up / down = reach further / back, View (Back) = first ↔ third person. */
+const DIRS: Record<string, number> = { KeyW: 1, ArrowUp: 1, KeyA: 2, ArrowLeft: 2, KeyS: 3, ArrowDown: 3, KeyD: 4, ArrowRight: 4 };
 const PAD: Partial<Record<number, Button>> = { 0: 'jump', 1: 'fart', 2: 'wallow', 3: 'stand', 6: 'grab', 7: 'attack', 4: 'sprint', 10: 'sprint', 5: 'tilt', 11: 'oink', 8: 'view', 14: 'emote', 15: 'pass' };
 /** Lobby: no first person there, so View holds the dance wheel (the D-pad moves the menu focus: `padSkip`). */
 const PAD_LOBBY: Partial<Record<number, Button>> = { ...PAD, 8: 'emote', 14: undefined, 15: undefined };
 
 export class Input {
   moveX = 0; moveY = 0;        // -1..1, y = forward
+  private viewT = 0; private viewMap = false;
   lookX = 0; lookY = 0;        // radians this frame
   held = new Set<Button>();
   private pressed = new Set<Button>();
@@ -49,6 +51,9 @@ export class Input {
   /** Buttons currently held on the pad (released when a menu takes it over). */
   private padHeld = new Set<Button>();
   private padT = 0;
+  /** The last WASD / arrow key pressed (1 up · 2 left · 3 down · 4 right; 0 = none) — Bob's grab: the arrows game. */
+  dirP = 0;
+  private stickDir = 0;
   /** Every button press as it happens (UI that needs exact timing, e.g. the lock-pick). */
   onPress?: (b: Button) => void;
 
@@ -57,6 +62,7 @@ export class Input {
       if (e.repeat) return;
       if (e.isTrusted) setPadDev(false);
       this.keys.add(e.code);
+      const d = DIRS[e.code]; if (d) this.dirP = d;
       const b = KEYS[e.code]; if (b) this.down(b);
       this.onKey?.(e.code);
       if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
@@ -100,6 +106,10 @@ export class Input {
       } else {
         const px = dz(pad.axes[0] ?? 0), py = dz(pad.axes[1] ?? 0);
         if (px || py) { x = px; y = -py; }
+        // a stick flick = an arrow (the grab's arrows game on a pad)
+        const sd = Math.hypot(px, py) < 0.7 ? 0 : Math.abs(px) > Math.abs(py) ? (px > 0 ? 4 : 2) : (py < 0 ? 1 : 3);
+        if (sd && sd !== this.stickDir) this.dirP = sd;
+        this.stickDir = sd;
         this.padRX = dz(pad.axes[2] ?? 0); this.padRY = dz(pad.axes[3] ?? 0);
         // right stick: a curve (fine aim near the middle), per second (same speed at any frame rate), the mouse
         // sensitivity setting scales it too
@@ -107,6 +117,14 @@ export class Input {
         this.lookX += curve(this.padRX) * 3.4 * k * dt; this.lookY += curve(this.padRY) * 2.4 * k * dt * (this.invertY ? -1 : 1);
         const map = this.lobby ? PAD_LOBBY : PAD;
         pad.buttons.forEach((_, i) => {
+          if (i === 8 && !this.lobby) {   // View: a tap = first ↔ third person, held = the farm map (s35)
+            const o = on(i) && !(this.padSkip & (1 << i));
+            if (o && !this.padPrev[i]) { this.viewT = now; this.viewMap = false; }
+            if (o && !this.viewMap && now - this.viewT > 420) { this.viewMap = true; this.down('map'); this.up('map'); }
+            if (!o && this.padPrev[i] && !this.viewMap) { this.down('view'); this.up('view'); }
+            this.padPrev[i] = o;
+            return;
+          }
           const b = map[i], o = on(i) && !(this.padSkip & (1 << i));
           if (b && o && !this.padPrev[i]) { this.down(b); this.padHeld.add(b); }
           if (b && !o && this.padPrev[i]) { this.up(b); this.padHeld.delete(b); }
@@ -123,8 +141,9 @@ export class Input {
   /** Drop latched presses (a UI swallowed them). */
   clearPresses() { this.pressed.clear(); this.released.clear(); }
   /** Read & clear latched edges (called by the first fixed step of a frame). */
-  consume(): { pressed: Set<Button>; released: Set<Button> } {
-    const r = { pressed: this.pressed, released: this.released };
+  consume(): { pressed: Set<Button>; released: Set<Button>; dir: number } {
+    const r = { pressed: this.pressed, released: this.released, dir: this.dirP };
+    this.dirP = 0;
     this.pressed = new Set(); this.released = new Set();
     return r;
   }
