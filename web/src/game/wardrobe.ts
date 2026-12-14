@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { askLeave } from './askLeave';
 import { PigVisual } from '../pig/pigVisual';
 import { ITEMS, SKINS, SLOTS, labelKey, defaultOutfit, type Outfit, type Slot } from '../pig/cosmetics';
 import { SETTINGS, saveSettings } from './settings';
@@ -50,6 +51,12 @@ export class Wardrobe {
   constructor(private color: number) {
     this.outfit = ownedOnly({ ...defaultOutfit(), ...(SETTINGS.outfit ?? {}) });
     $('wDone').addEventListener('click', () => this.close());
+    // (user s37) a click outside the panel closes it; trying on something not bought yet = ask first
+    this.el.addEventListener('mousedown', async (e) => {
+      if (e.target !== this.el || !this.isOpen) return;
+      if (this.trying && !(await askLeave('ask.noBuy'))) return;
+      this.close();
+    });
     $('wRandom').addEventListener('click', () => { this.trying = null; this.set(this.randomOwned()); });
     onLang(() => { if (this.isOpen) this.render(); });
   }

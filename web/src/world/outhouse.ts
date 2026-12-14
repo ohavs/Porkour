@@ -189,7 +189,8 @@ export class Outhouse {
   /** A ram / a hit / something thrown at it: it rocks; enough and over it goes. */
   push(k: number, dir: THREE.Vector3, by: Pig | null) {
     if (!this.upright || G.net === 'client') return;
-    this.rock = Math.min(1.2, this.rock + k);
+    // (user s37: it only goes over with Bob inside — an empty hut just wobbles, so the mission can't be spoiled)
+    this.rock = Math.min(this.occupied ? 1.2 : 0.8, this.rock + k);
     if (Math.hypot(dir.x, dir.z) > 0.01) this.rockDir.set(dir.x, 0, dir.z).normalize();
     G.audio.play('wood', { pos: this.base, vol: clamp(0.5 + k, 0.5, 1), pitch: 0.75 + Math.random() * 0.15 });
     G.noise(this.base, 10);

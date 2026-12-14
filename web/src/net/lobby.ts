@@ -46,6 +46,7 @@ export class Lobby {
 
   constructor(private game: Game, private opts: { start: () => void; wardrobe: () => void; outfit: () => string; onRoom: () => void; friends?: () => void }) {
     this.el = document.getElementById('lobby')!;
+    this.el.addEventListener('mousedown', (e) => { if (e.target === this.el && this.isOpen) this.escape(); });   // (user s37: a click outside closes it)
     online.on('*', (m) => this.onMsg(m));
     // leaving this page (a reload onto the room's farm): out of the room first, so the server doesn't seat a clone
     onBeforeReload(() => { this.navigating = true; online.bye(); });
@@ -122,10 +123,10 @@ export class Lobby {
       }
       case 'room': {
         // the host ended the game: every page (the host's too) reloads straight back into the room's lobby, together
-        if (m.regroup && online.room && (this.inGame || this.preGame)) { g.hud.toast(t('net.regroup'), 3); this.reloadInto(farmId(), online.room.code, 700); break; }
+        if (m.regroup && online.room && (this.inGame || this.preGame)) { this.reloadInto(farmId(), online.room.code, 700); break; }
         // the host picked another farm: every page (the host's too) reloads onto it, straight back into the room
         const rf = asFarm(online.room?.farm ?? '');
-        if (rf && rf !== farmId() && (this.preGame || this.inGame) && online.room) { g.hud.toast(t('net.switching'), 3); this.reloadInto(rf, online.room.code, 600); break; }
+        if (rf && rf !== farmId() && (this.preGame || this.inGame) && online.room) { this.reloadInto(rf, online.room.code, 600); break; }
         if (online.room?.state === 'playing' && !this.inGame && !online.isHost) this.enterGame();
         else if (this.inRoom) this.opts.onRoom();
         break;

@@ -155,14 +155,33 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(ALLOW.has(perm) && isGame(wc.getURL())));
   preferFastGpu();
   createWindow();
-  if (app.isPackaged) {
-    // the shell's own updates (rare: the game itself is the website): downloaded quietly, installed when the app closes
-    try {
-      const { autoUpdater } = require('electron-updater');
-      autoUpdater.autoDownload = true; autoUpdater.autoInstallOnAppQuit = true;
-      autoUpdater.on('error', (err) => console.error('update', err?.message ?? err));
-      autoUpdater.checkForUpdates().catch(() => { /* offline */ });
-    } catch (err) { console.error('updater', err); }
-  }
+  if (app.isPackaged) startUpdater();
 });
+
+// ------------------------------------------------------------------ the shell's own updates (user s37: "updates only from inside the game")
+// Checked at start + every hour, downloaded while you play (the game shows "updating while you play… %"), then
+// "update ready → restart": a silent install (no installer wizard) that reopens the game. Not pressed = installed
+// silently when the game closes; the next start is the new version.
+let upd = { s: 'idle', p: 0, v: '' };
+const sendUpd = () => { try { win?.webContents.send('desk:update', upd); } catch { /* closing */ } };
+let updater = null;
+function startUpdater() {
+  try {
+    const { autoUpdater } = require('electron-updater');
+    updater = autoUpdater;
+    autoUpdater.autoDownload = true; autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.on('checking-for-update', () => { if (upd.s !== 'ready') { upd = { ...upd, s: 'checking' }; sendUpd(); } });
+    autoUpdater.on('update-not-available', () => { if (upd.s !== 'ready') { upd = { s: 'none', p: 0, v: '' }; sendUpd(); } });
+    autoUpdater.on('update-available', (i) => { upd = { s: 'downloading', p: 0, v: String(i?.version ?? '') }; sendUpd(); });
+    autoUpdater.on('download-progress', (pr) => { upd = { ...upd, s: 'downloading', p: Math.round(pr?.percent ?? 0) }; sendUpd(); });
+    autoUpdater.on('update-downloaded', (i) => { upd = { s: 'ready', p: 100, v: String(i?.version ?? upd.v) }; sendUpd(); });
+    autoUpdater.on('error', (err) => { console.error('update', err?.message ?? err); if (upd.s !== 'ready') { upd = { s: 'error', p: 0, v: '' }; sendUpd(); } });
+    const check = () => { if (upd.s !== 'ready' && upd.s !== 'downloading') autoUpdater.checkForUpdates().catch(() => { /* offline */ }); };
+    check();
+    setInterval(check, 60 * 60 * 1000);
+  } catch (err) { console.error('updater', err); }
+}
+ipcMain.on('desk:updateState', (e) => { e.returnValue = upd; });
+// silent install (/S: no wizard, same folder) and the game opens again by itself
+ipcMain.on('desk:updateNow', (e) => { if (fromGame(e) && updater && upd.s === 'ready') setImmediate(() => updater.quitAndInstall(true, true)); });
 app.on('window-all-closed', () => app.quit());

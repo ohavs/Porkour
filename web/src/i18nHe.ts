@@ -1212,9 +1212,11 @@ export const HE: Record<Key, string> = {
   "desk.waiting": "תמשיך בדפדפן…",
   "desk.uncapped": "FPS ללא הגבלה",
   "desk.uncappedD": "בלי הגבלת פריימים, V-Sync כבוי (מהפעם הבאה שתפתח את המשחק)",
-  "desk.quit": "יציאה",
-  "desk.quitQ": "לצאת מהמשחק?",
+  "desk.quit": "סגירת המשחק",
+  "desk.quitQ": "לסגור את המשחק?",
   "desk.get": "אפליקציה למחשב",
   "desk.download": "הורדה",
   "desk.getD": "Porkour ל-Windows: חלק יותר, מסך מלא אמיתי, ו-ShadowPlay מקליט אותו",
+  "ask.noBuy": "לצאת בלי לקנות?",
+  "map.pockets": "כיסים", "map.dist": "{n} מ'", "upd.down": "מתעדכן תוך כדי משחק…", "upd.ready": "העדכון מוכן", "upd.restart": "הפעלה מחדש",
 };

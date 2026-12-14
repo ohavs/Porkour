@@ -132,7 +132,6 @@ export class Hud {
   private status = document.getElementById('status')!;
   private toastEl = document.getElementById('toast')!;
   private charge = document.getElementById('charge')!;
-  private chargeBar = this.charge.firstElementChild as HTMLElement;
   private wob = document.getElementById('wobble')!;
   private wobBar = this.wob.firstElementChild as HTMLElement;
   private help = document.getElementById('help')!;
@@ -241,27 +240,33 @@ export class Hud {
     this.glEl.classList.add('show');
   }
 
-  /** Bob holds me: the arrows game over my pig (user s35) — a big W / A / S / D cap that pops to a new spot every time,
-   *  and the way-out bar under it. */
-  private qteEl: HTMLElement | null = null; private qteN = -1;
-  qte(pig: Pig, cam: THREE.Camera) {
+  /** Bob holds me: the arrows game (user s35) — user s37: a few arrows only, always in the same place on the screen
+   *  (not over the pig: it moved with the camera): one big W / A / S / D cap and a pip per arrow still needed. */
+  private qteEl: HTMLElement | null = null; private qteN = -1; private qteK = '';
+  qte(pig: Pig) {
     const on = pig.mode === 'held' && pig.heldBy?.kind === 'farmer' && !pig.out;
     if (!this.qteEl) { this.qteEl = document.createElement('div'); this.qteEl.id = 'qte'; document.body.appendChild(this.qteEl); }
     const el = this.qteEl;
-    if (!on) { if (el.style.display !== 'none') el.style.display = 'none'; this.qteN = -1; return; }
+    if (!on) { if (el.style.display !== 'none') el.style.display = 'none'; this.qteN = -1; this.qteK = ''; return; }
     el.style.display = '';
     const a = pig.qteArrow(), n = pig.qte;
     if (n !== this.qteN) {
       this.qteN = n;
       const key = PADDEV.on ? '' : ['', 'W', 'A', 'S', 'D'][a];
       const rot = [0, 0, -90, 180, 90][a];
-      el.innerHTML = `<div class="qk" style="--dx:${Math.round(Math.sin(n * 2.3) * 60)}px;--dy:${Math.round(Math.cos(n * 1.7) * 40)}px">` +
-        `<svg viewBox="0 0 24 24" width="54" height="54" style="transform:rotate(${rot}deg)"><path d="M12 3 4 12h5v9h6v-9h5z" fill="#ffd166" stroke="#3b2412" stroke-width="2" stroke-linejoin="round"/></svg>` +
-        (key ? `<b>${key}</b>` : '') + `</div><span class="mbar"><i></i></span>`;
+      const cap = el.querySelector('.qk');
+      const html = `<svg viewBox="0 0 24 24" width="64" height="64" style="transform:rotate(${rot}deg)"><path d="M12 3 4 12h5v9h6v-9h5z" fill="#ffd166" stroke="#3b2412" stroke-width="2" stroke-linejoin="round"/></svg>` +
+        (key ? `<b>${key}</b>` : '');
+      if (!cap) el.innerHTML = `<div class="qk">${html}</div><div class="qp"></div>`;
+      else { cap.innerHTML = html; cap.classList.remove('pop'); void (cap as HTMLElement).offsetWidth; cap.classList.add('pop'); }
     }
-    pig.visual.root.getWorldPosition(v1); v1.y += 1.6; v1.project(cam);
-    el.style.transform = `translate(${((v1.x + 1) / 2) * innerWidth}px, ${((1 - v1.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
-    const bar = el.querySelector<HTMLElement>('.mbar i'); if (bar) bar.style.width = `${Math.round(clamp(pig.escape / Math.max(pig.escapeNeed(), 1), 0, 1) * 100)}%`;
+    const need = Math.max(1, Math.round(pig.escapeNeed())), got = clamp(Math.floor(pig.escape + 1e-3), 0, need);
+    const k = `${got}/${need}`;
+    if (k !== this.qteK) {
+      this.qteK = k;
+      const pips = el.querySelector('.qp');
+      if (pips) pips.innerHTML = Array.from({ length: need }, (_, i) => `<i class="${i < got ? 'on' : ''}"></i>`).join('');
+    }
   }
 
   updateEmotes(cam: THREE.Camera) {
@@ -498,7 +503,7 @@ export class Hud {
       coop(pig.held) && !(pig.held as { helper?: unknown }).helper ? P(IC.two) : '',
       pocketable(pig.held) && pig.pockets.length < POCKETS ? P(kc('X'), IC.pocket) : '',
       gate?.state === 'locked' && weapon ? P(IC.lmb, IC.whack, IC.lock, `<b>${gate.padHp}</b>`) : gate?.state === 'shut' ? P(IC.rmb, IC.gate) : '');
-    else if (G.cage?.canPick(pig) && G.cage.pigs.length) p = row(P(IC.lmb, IC.lmb, IC.lock, `<b>${G.cage.rescue}/${CAGE_CLICKS}</b>`));
+    else if (G.cage?.canPick(pig) && G.cage.pigs.length) p = row(P(IC.lmb, IC.lock, mashBar(G.cage.rescue, CAGE_CLICKS)));   // (user s37: two LMB icons read as "both buttons")
     else if (gate) p = gate.state === 'locked' ? row(P(IC.rmb, IC.lock), P(kc(t('key.shift')), ICONS.sprint)) : row(P(IC.rmb, IC.gate));
     else if (use) p = row(P(IC.rmb, IC[use.icon(pig) as IconId] ?? ''));
     else {
@@ -514,10 +519,8 @@ export class Hud {
       else if (pig.standing && pig.wobble <= 0.55) p = `<div class="pr"><span class="pp dim">${IC.lmb}${IC.fist}</span></div>`;
     }
     if (!p && G.chain && !pig.out && !pig.cage && !pig.heldBy) { const nd = G.chain.needsAt(pig); if (nd) p = `<div class="pr"><span class="pp needs">${nd}</span></div>`; }
-    const c = pig.charge();
     if (this.prompt.dataset.h !== p) { this.prompt.dataset.h = p; this.prompt.innerHTML = p; }
-    this.charge.style.opacity = c > 0 ? '1' : '0';
-    this.chargeBar.style.width = `${c * 100}%`;
+    this.charge.style.opacity = '0';   // (user s37: the bar hid things — the throw arc in the world shows the throw now)
     const w = pig.standing || pig.onBeam ? clamp(pig.wobble, 0, 1) : 0;
     this.wob.style.opacity = w > 0.25 ? '1' : '0';
     this.wobBar.style.width = `${w * 100}%`;

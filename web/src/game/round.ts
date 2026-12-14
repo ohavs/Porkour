@@ -147,7 +147,7 @@ const CSS = `
 #guide svg.arr { width:22px; height:22px; }
 @keyframes guidePop { from { transform: translateX(-50%) scale(.6); } to { transform: translateX(-50%) scale(1); } }
 #missions { position:absolute; right:16px; top:76px; width: 250px; padding: 0; font-size: 15px; }   /* (user s35: on the right, no big box: the round minimap + the mission texts) */
-#missions .mh { display:flex; justify-content:flex-end; align-items:center; font-family: Title; font-size: 18px; color: var(--gold); }
+#missions .mh { display:flex; justify-content:right; align-items:center; font-family: Title; font-size: 18px; color: var(--gold); }
 #missions .mh .tm.low { color:#ff6a4a; }
 #missions .bar { height: 8px; border-radius: 5px; background: rgba(255,246,230,.15); margin: 5px 0 7px; overflow:hidden; }
 #missions .bar > div { height:100%; width:0%; background: linear-gradient(90deg, var(--gold), #fff3b0); transition: width .4s; }

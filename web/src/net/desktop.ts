@@ -17,7 +17,15 @@ export interface DesktopBridge {
   uncapped(): boolean;
   setUncapped(on: boolean): void;
   quit(): void;
+  /** The shell's own update (shells from 1.1.0; older ones don't have these). */
+  update?(): DeskUpdate;
+  onUpdate?(f: (u: DeskUpdate) => void): void;
+  /** Install the downloaded update silently and open the game again. */
+  updateNow?(): void;
 }
+
+/** idle / checking / none / downloading (p = %) / ready / error */
+export interface DeskUpdate { s: string; p: number; v: string }
 
 export const desk: DesktopBridge | null = (window as any).porkourDesktop ?? null;
 

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Porkour</title>
+<style>
+  @font-face { font-family: Title; src: url('fonts/TitleFont.ttf'); }
+  @font-face { font-family: Title; src: url('fonts/TitleHe.ttf'); unicode-range: U+0590-05FF; }
+  @font-face { font-family: Body; src: url('fonts/BodyFont.ttf'); }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 40%, #6b4426, #1e0f05); font-family: Body, system-ui, sans-serif; color: #fff6e6; }
+  .card { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px 36px; border-radius: 22px; text-align: center; max-width: 86vw;
+    background: linear-gradient(#7a4e2b, #553219); border: 4px solid #2a160a; box-shadow: inset 0 0 0 2px rgba(255,209,102,.45), 0 10px 0 #0007; }
+  h1 { font-family: Title, sans-serif; font-weight: normal; font-size: 64px; margin: 0; color: #f48fb1; text-shadow: 0 5px 0 #a3405f; transform: rotate(-3deg); }
+  p { margin: 0; font-size: 20px; }
+  a { display: inline-block; margin-top: 6px; padding: 9px 26px; border-radius: 16px; background: linear-gradient(180deg, #fffaf0, #f2dcae); color: #3b2412; border: 3px solid #2a170b;
+    box-shadow: 0 4px 0 #2a170b; text-decoration: none; font-weight: bold; font-size: 20px; }
+  a:active { transform: translateY(3px); box-shadow: 0 1px 0 #2a170b; }
+</style>
+</head>
+<body>
+<div class="card"><h1>PORKOUR</h1><p id="m">👋 Bye! You can close this tab.</p><a id="b" href="./">▶ Play</a></div>
+<script>
+  // (s37) where "Close game" lands when the browser won't let a page close its own tab
+  var L = { he: ['👋 להתראות! אפשר לסגור את הלשונית.', '▶ לשחק'], es: ['👋 ¡Adiós! Ya puedes cerrar esta pestaña.', '▶ Jugar'] };
+  var l = ''; try { l = localStorage.getItem('porkour.lang') || ''; } catch (e) {}
+  if (!l) l = (navigator.language || '').slice(0, 2);
+  if (L[l]) { document.getElementById('m').textContent = L[l][0]; document.getElementById('b').textContent = L[l][1]; }
+  if (l === 'he') { document.documentElement.dir = 'rtl'; document.documentElement.lang = 'he'; }
+</script>
+</body>
+</html>

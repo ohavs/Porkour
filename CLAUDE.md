@@ -170,10 +170,12 @@ Dead by Daylight, Party Animals.
   `127.0.0.1:port/cb?t=<ID token>` → the game. The server then gives a **pass** (`hub.js` `makePass` / `readPass`: HMAC,
   30 days, renewed on every hello; key `PASS_KEY` = kept in the Durable Object's storage, random per start on Node) and
   the exe connects with it (no quiet Google refresh inside an app). Build + release: `.github/workflows/desktop.yml`
-  (windows-latest, electron-builder NSIS one-click per-user installer, GitHub Release `v<version>` when
+  (windows-latest, electron-builder NSIS assisted installer (s37: pick the folder; per-user / all users page), GitHub Release `v<version>` when
   `desktop/package.json`'s version has none) → `https://github.com/ohavs/Porkour/releases/latest/download/Porkour-Setup.exe`
-  (the web settings show a "PC app" download row on Windows). Installed apps update themselves (electron-updater, on
-  quit). Shell change = bump `desktop/package.json` version. Unsigned → SmartScreen "More info → Run anyway". Local
+  (the web settings show a "PC app" download row on Windows). Installed apps update themselves (s37, user: "updates only
+  from inside the game, never the wizard again"): electron-updater checks at start + hourly, downloads while you play
+  (`desk:update` → `game/deskUpdate.ts` chip at the top: ⬇ "updating while you play" % → ✓ ready + Restart =
+  `quitAndInstall(silent, run after)`); not pressed = silent install on quit. Old shells (1.0.0) lack `onUpdate`. Shell change = bump `desktop/package.json` version. Unsigned → SmartScreen "More info → Run anyway". Local
   test: `cd desktop && npm i && node node_modules/electron/install.js`, then Playwright `_electron` under `xvfb-run`
   (scratchpad `desk/etest*.cjs`; `PORKOUR_DEBUG=1` prints the login URL).
 - **Performance (2026-11-13)** — scale by *kinds*, not copies; keep it this way when adding content:
@@ -398,7 +400,7 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    RTL layout (mirrored panels, logical CSS), Hebrew title font, the cage's sign. Checked headless: gate, lobby,
    settings, controls page, wardrobe / shop, online panel, saves, in-round HUD + missions, admin.
    Session 35 (user's long list, 2026-12-14, IN PROGRESS): ✅ hold-Shift sprint with stamina, ✅ Bob's grab = arrow keys
-   QTE over the pig (WASD / arrows / stick flick, `PigInput.dirP`), wolves / traps = hold LMB, ✅ pig pickup cooldown 6 s,
+   QTE (s37: fixed mid-screen, 4 arrows) (WASD / arrows / stick flick, `PigInput.dirP`), wolves / traps = hold LMB, ✅ pig pickup cooldown 6 s,
    ✅ cage: caged pig gets an arrows lock, outsiders free him with 6 LMB clicks (`CAGE_CLICKS`), ✅ gulag card (why you
    died + the jobs), ✅ missions always doable (`Round.keeps` = the stash never banks a mission item, `restock` puts
    lost / smashed ones back, the loo / nap / lunch come again while their mission is open, loo every 90–120 s + timer
@@ -435,6 +437,24 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    ✅ **sign-in passes** (server-signed, 30 days, sliding: Google stays signed in without a fresh token — needed by the
    exe, helps the web too), ✅ the server asking for a code (exe's first start, a code taken back) = the same lock card
    as the gate (user: "the screen that was, much prettier" — never the online panel's error text).
+   Session 37 (user list, 2026-12-14): ✅ minimap redrawn every frame (was 15/s = "low FPS"; mission pins 4/s),
+   ✅ missions + minimap stay on the RIGHT in Hebrew too (`justify-content: right`), ✅ FPS switch on the main settings
+   page (chip under the clock), ✅ **Bob's outhouse only while `looTip` / `looLock` is open** (`Farmer.looPick`; admin
+   `looNow` ignores it) and an empty hut only wobbles (rock capped 0.8: it tips only with Bob inside), ✅ **Bob's grab
+   = 4 arrows** (3 muddy; wrong −1, shake −1 / 3.4 s, `qteTime` 1.8) **fixed mid-screen** with a dot per arrow (`#qte`),
+   ✅ **throw arc** (`game/throwArc.ts`): hold LMB with a light thing = dotted ballistic path + landing ring, distance =
+   camera tilt (`Pig.aimC`: look further = further; fixed elevation `PIG.throwArc` 0.6; lobby keeps the timed charge),
+   the bottom charge bar is gone, ✅ RTL placeholders, ✅ admin trimmed (cage release = first tile of "Me"),
+   ✅ "back to the room — all together" / "switching farm" toasts gone (the loader shows instead), ✅ **loader**
+   (`game/loader.ts`: bouncing snout; `busy(job)` for graphics changes — shaders precompile behind it
+   (`Game.applyGfxBusy`); every page change via `beforeunload`), ✅ click outside closes the wardrobe / online panel
+   (`askLeave` card when trying on an unbought item), ✅ cage rescue from outside: LMB or RMB, each click rattles the
+   door + big sparks, prompt = one LMB + a bar (two LMB icons read as "both buttons"), ✅ map (Tab): pockets under the
+   missions (3 slots, pictures + names), ✅ map: mission pins static, none on top of Bob, **my marker** (`game/waypoint.ts`:
+   click the Tab map = a cyan flag there, click it again = gone; in the world a light beam + ground ring + a screen
+   flag with the distance, stuck to the screen edge when off screen; gone within 4 m; local to me, not shared),
+   ✅ **close game** tile in the pause menu (+ "are you sure"; browser → `bye.html`), ✅ desktop 1.1.0: in-game updates
+   + assisted installer (see the Desktop paragraph).
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
@@ -733,6 +753,13 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
+- **Session 37 (new)**: throw arc (hold LMB, look further / closer to aim) — right feel? · breaking free from Bob
+  (4 arrows in the middle of the screen) — easy enough now? · cage rescue from outside (click the latch 6×: the door
+  rattles) — works with a friend now? · Bob's outhouse only when its mission is on · the loader on graphics changes ·
+  FPS switch in settings · pockets on the Tab map · **map marker** (Tab → click the map → a flag + light beam in the
+  world, gone when you get there) · close game (Esc → ⏻) · **PC app 1.1.0**: the old app updates itself when you close
+  it (or install 1.1.0 once by hand — this time the installer lets you pick the folder); from then on updates show at
+  the top of the game ("updating while you play" → Restart), no installer.
 - **Session 36 (new)**: **the PC app** — on a Windows PC: Esc → Settings → "PC app" → Download (or the link
   https://github.com/ohavs/Porkour/releases/latest/download/Porkour-Setup.exe) → Windows warns (unknown publisher) →
   "More info" → "Run anyway" → it installs and opens full screen. First start: the tester code card, then "Sign in with
