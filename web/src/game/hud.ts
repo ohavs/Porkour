@@ -56,6 +56,8 @@ function pill(...xs: string[]) {
   else if (hold && xs.includes(IC.circle)) w = 'pw.holdTurn';
   else if (xs[0] === IC.aim) w = 'pw.dest';
   else for (let i = xs.length - 1; i >= 0 && !w; i--) w = wordOf.get(xs[i]) ?? '';
+  // (user s35: "too much text — just the mouse with the right button + what it does"; only the pocket keeps its word)
+  if (!xs.includes(IC.pocket)) w = '';
   const shown = w && hold ? xs.filter((x) => x !== IC.hold) : xs;
   return `<span class="pp">${shown.join('')}${w ? `<i class="pw">${t(w as Key)}</i>` : ''}</span>`;
 }
@@ -470,8 +472,9 @@ export class Hud {
     const passIc = pig.held && pig.held.kind !== 'pig' && !coop(pig.held) && (G.pigs as Pig[]).some((o) => o !== pig && !o.out && !o.absent && !o.held && !o.heldBy && o.mode === 'normal' && !o.gulag && o.pos.distanceTo(pig.pos) - (o.seat >= 0 ? 0.6 : 0) < 2.6) ? P(kc('G'), IC.pass) : '';   // (only when G really passes: the same test as Pig.passHeld)
     if (pig.riding) p = row(P(kc('Q'), IC.cloud, IC.sled), P(kc(t('key.space')), IC.feet));   // on a sled: the stick steers, Q = a boost, Space = off
     else if (pig.held && useIc && !chainIc && snack?.left && !pig.out) p = row(`<span class="pp go">${IC.lmb}${useIc}</span>`, P(IC.rmb, IC.drop), passIc, P(IC.lmb, IC.hold, IC.throw));   // a snack: the click comes first
-    else if (pig.held) p = row(P(IC.rmb, IC.drop), passIc, pours(pig.held) ? P(kc('R'), IC.pour) : '', dest ? P(IC.aim, IC[dest]) : goal ? P(IC.aim, goal) : val(pig.held) ? P(IC.aim, IC.stash) : '',   // (what it's for: where it goes)
-      coop(pig.held) && !(pig.held as { helper?: unknown }).helper ? P(IC.two) : '', useIc ? P(IC.lmb, useIc) : '', useIc || weapon ? P(IC.lmb, IC.hold, IC.throw) : P(IC.lmb, IC.throw), weapon ? P(IC.lmb, IC.whack) : '', val(pig.held) ? P(val(pig.held)) : '',
+    // (user s35: holding something = the two mouse buttons and what each does; where it goes is the line on the side)
+    else if (pig.held) p = row(P(IC.rmb, IC.drop), weapon ? P(IC.lmb, IC.whack) : useIc ? P(IC.lmb, useIc) : P(IC.lmb, IC.throw), pours(pig.held) ? P(kc('R'), IC.pour) : '', passIc,
+      coop(pig.held) && !(pig.held as { helper?: unknown }).helper ? P(IC.two) : '',
       pocketable(pig.held) && pig.pockets.length < POCKETS ? P(kc('X'), IC.pocket) : '',
       gate?.state === 'locked' && weapon ? P(IC.lmb, IC.whack, IC.lock, `<b>${gate.padHp}</b>`) : gate?.state === 'shut' ? P(IC.rmb, IC.gate) : '');
     else if (G.cage?.canPick(pig)) p = row(P(IC.rmb, IC.lock));
@@ -508,7 +511,7 @@ export class Hud {
     }
     if (pig.smoking) st.push(B(IC.cig, String(Math.ceil(pig.cigUntil - pig.now))));
     // pockets: what's in them (little pictures), X takes the last one out
-    if (pig.pockets.length) st.push(`<span class="sb pk">${pig.held ? '' : kc('X')}${IC.pocket}${pig.pockets.map((pr) => { const u = pocketThumb(pr); return u ? `<img src="${u}" alt="">` : IC.grab; }).join('')}${pig.pockets.some((pr) => pr.value > 0) ? `<i class="coin"></i>${pig.pockets.reduce((a, pr) => a + pr.value, 0)}` : ''}</span>`);
+    if (pig.pockets.length) st.push(`<span class="sb pk">${IC.pocket}${pig.pockets.length}/${POCKETS}</span>`);   // (user s35: the pocket was too much info)
     // health: only when hurt (a heart + a bar)
     if (pig.hp < HP.max - 0.5 && !pig.gulag) st.push(`<span class="sb hp${pig.hp < 35 ? ' warn' : ''}">${IC.heart}<span class="mbar"><i style="width:${Math.round(pig.hp)}%"></i></span></span>`);
     // the mouse wheel stretched my arms / neck: how far
