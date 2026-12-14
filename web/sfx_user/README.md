@@ -12,6 +12,7 @@ A file here with the name of an existing sound (e.g. `oink1.wav`) replaces it.
 | `yawn` | a man yawning | Bob waking up / out of breath |
 | `wolf_howl` | a wolf howling | night wolves |
 | `banjo` | a short cheerful banjo / fiddle jig | Bob's dance, 4–8 s |
+| `metalpipe` | the loud funny "metal pipe falling" clang (the meme) | a pig whacks Bob with a pan / shovel / sword, 1–2 s |
 
 Good free sources (check the license on each file): freesound.org (filter "Creative Commons 0"),
 pixabay.com/sound-effects (Pixabay license, no attribution needed), Sonniss GDC Game Audio Bundles (royalty-free).

@@ -381,6 +381,22 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    Session 34 (user: "perfect Hebrew, everything, RTL everywhere"): ✅ **Hebrew** — all 1,137 strings (`i18nHe.ts`),
    RTL layout (mirrored panels, logical CSS), Hebrew title font, the cage's sign. Checked headless: gate, lobby,
    settings, controls page, wardrobe / shop, online panel, saves, in-round HUD + missions, admin.
+   Session 35 (user's long list, 2026-12-14, IN PROGRESS): ✅ hold-Shift sprint with stamina, ✅ Bob's grab = arrow keys
+   QTE over the pig (WASD / arrows / stick flick, `PigInput.dirP`), wolves / traps = hold LMB, ✅ pig pickup cooldown 6 s,
+   ✅ cage: caged pig gets an arrows lock, outsiders free him with 6 LMB clicks (`CAGE_CLICKS`), ✅ gulag card (why you
+   died + the jobs), ✅ missions always doable (`Round.keeps` = the stash never banks a mission item, `restock` puts
+   lost / smashed ones back, the loo / nap / lunch come again while their mission is open, loo every 90–120 s + timer
+   sprite over the outhouse), ✅ payphone = walk up + RMB, ✅ catapult = lure Bob into the red zone, RMB fires, homing,
+   ✅ danceBob easier, ✅ HUD declutter (pills = icons only except X pocket; loot arrows only ≤ 11 m; "take X → Y" line in
+   the mission list; progress bar under each mission; the arrow on the first line), ✅ pause menu: click outside =
+   resume, full screen = a button, ✅ always online (Google sign-in first, auto room, no back button while connecting;
+   friend code in the party), shop = "coming soon", ✅ longer stun from weapons (×1.8) and fireballs (×2.6), metal pipe
+   sound hook (`metalpipe`, user's file), ✅ 3 more grills per farm (`world/grills.ts`) + a cherry bomb by each (back
+   60 s after it went off). **Left (do next, in order)**: (a) audit looping sounds (a lobby can drones loudly until picked
+   up; a "helicopter" drone, maybe with the arrows hat); (b) Tab = cartoon map (missions on it, mission list on the right +
+   a button to show / hide the on-screen list) + a real-render minimap under the timer, then fewer in-world arrows;
+   (c) lobby without reloads (players appear, mode switch = no reload, background loading); (d) rewrite the Hebrew
+   (`i18nHe.ts`) naturally; (e) headless tests (solo + 2 browsers), `server npm test`, PR + merge, pending checks.
    **Desktop app (user 2026-12-14, decided, not built yet)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /

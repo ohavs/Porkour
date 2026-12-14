@@ -2312,8 +2312,10 @@ export class Farmer {
     if ((this.hitBy.get('weapon') ?? -10) > this.now - 0.3) return;
     this.hitBy.set('weapon', this.now);
     G.events.push({ type: 'whacked' });
-    G.audio.play('metal', { pos: v1.copy(this.pos).setY(this.pos.y + 1.7), vol: 1, pitch: 0.75 });
-    this.hit(dmg, dir);
+    // the funny metal clang (user s35: a meme sound — `metalpipe` once the user drops it in sfx_user; till then the clank)
+    if (G.audio.has('metalpipe')) G.audio.play('metalpipe', { pos: v1.copy(this.pos).setY(this.pos.y + 1.7), vol: 1, minGap: 0.4 });
+    else G.audio.play('metal', { pos: v1.copy(this.pos).setY(this.pos.y + 1.7), vol: 1, pitch: 0.75 });
+    this.hit(dmg, dir, true, 1.8);
   }
 
   private pickUp(p: Pig) {
@@ -2422,7 +2424,8 @@ export class Farmer {
     return best;
   }
 
-  private hit(dmg: number, dir: THREE.Vector3, blame = true) {
+  /** `longK`: how much longer he stays down / staggered (user s35: a weapon's whack and a fireball knock him out longer). */
+  private hit(dmg: number, dir: THREE.Vector3, blame = true, longK = 1) {
     if (this.state === 'down') return;
     this.stopRiding();
     const winded = this.state === 'pant' || this.state === 'cough' || this.state === 'dance' ? 1.5 : 1;
@@ -2440,7 +2443,7 @@ export class Farmer {
     const from = this.pos.clone().addScaledVector(v1.set(dir.x, 0, dir.z).normalize(), -4);   // (a clone: stun() reuses the temps)
     const down = this.poise >= BOB.knockdown, stagger = !down && this.poise >= BOB.stagger && this.state !== 'stagger';
     if (down || stagger) {
-      this.stun(down ? 'down' : 'stagger', down ? BOB.downTime : BOB.staggerTime);
+      this.stun(down ? 'down' : 'stagger', (down ? BOB.downTime : BOB.staggerTime) * longK);
       if (best) { this.target = best; this.sus.set(best, 1); this.lastSeen.copy(best.pos); this.calmUntil.delete(best); }
       else if (!this.target && !this.afterStun) this.afterStun = () => { this.voice('grr'); this.startSearch(from, null, 2); };
     } else if (best && !this.carrying && !this.chasing && !this.stunUntil) this.alarmed(best);
@@ -2606,7 +2609,7 @@ export class Farmer {
     this.raise('down');
     G.events.push({ type: 'bobFireball' });
     const dir = v2.set(this.pos.x - at.x + (Math.random() - 0.5) * 0.4, 0, this.pos.z - at.z + (Math.random() - 0.5) * 0.4).normalize();
-    if (this.state !== 'down') this.hit(BOB.knockdown + 30, dir.clone(), false);
+    if (this.state !== 'down') this.hit(BOB.knockdown + 30, dir.clone(), false, 2.6);   // (a fireball: out ~9 s — user s35)
     const lv = this.body.linvel();
     this.body.setLinvel({ x: lv.x + dir.x * 4.5, y: 6.5, z: lv.z + dir.z * 4.5 }, true);
     this.parts.matchVelocity?.();

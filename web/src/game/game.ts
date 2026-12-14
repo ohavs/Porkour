@@ -39,6 +39,7 @@ import { Shower } from '../world/shower';
 import { Interiors } from '../world/interiors';
 import { Fireballs } from '../world/fireball';
 import { Gadgets, type PoolId } from '../world/gadgets';
+import { placeGrills, type GrillSpot } from '../world/grills';
 import { scatterSnacks, SNACK_IDS } from '../world/snacks';
 import { LobbyStage, STAGE } from './lobbyStage';
 import { FARM_IDS } from '../world/farms';
@@ -216,6 +217,7 @@ export class Game {
     G.house = this.farm.house ?? null;
     this.porch = this.farm.porch ?? null; G.porch = this.porch;
     if (this.porch) this.porch.troughs = this.farm.troughs ?? [];
+    let grillSpots: GrillSpot[] = [];
     this.mines = new Mines(scene, this.nav, bounds, () => [this.farm.places.stash, this.farm.cage.center, this.farm.farmerSpawn, ...this.farmSpawns,
       ...(this.porch ? [this.porch.chair] : [])], this.farm.inWater);
     G.mines = this.mines;
@@ -225,6 +227,8 @@ export class Game {
       const gs = Gulag.findSpot(this.nav, bounds, f.places.stash, avoid, f.inWater);
       if (gs && !f.chain) { this.gulag = new Gulag(scene, f.props, gs.at, gs.yaw); }
       G.gulag = this.gulag;
+      // more grills on open ground (fart = fireball) with a cherry bomb by each one (s35)
+      if (!f.chain) grillSpots = placeGrills(scene, this.nav, bounds, f.places.stash, [...avoid, ...(gs ? [gs.at] : [])], f.inWater);
       // cannabis mode: the smoking lounge near the shed (its open front faces the shed)
       const shed = f.places.tp.find((x) => x[0] === 'shed');
       if (f.chain?.kind === 1 && shed) {
@@ -254,6 +258,7 @@ export class Game {
     if (G.chain) { ADMIN.chill = true; this.gfx.useBuzz(); }   // chain modes: Bob is laid-back by default (admin → Bob can switch it)
     G.cam = this.gfx.camera;
     this.gadgets = new Gadgets(scene, this.farm.props);
+    this.gadgets.addWorldBombs(scene, this.farm.props, grillSpots.map((g) => g.bomb));
     // the BBQ grill's coals burn all round: a fart next to it goes up in a fireball
     { const cg = this.farm.cage; G.flames.push({ r: 1.0, at: (o) => o.copy(cg.grillPos).setY(cg.grillPos.y + 0.95) }); }
     // snacks: food cans (boosts) and cigarette packs scattered around (same spots on every machine)
