@@ -430,7 +430,8 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    ✅ (d) **Hebrew pass**: instructions in spoken future-tense imperative (תזרוק / תלחץ / תגנוב, not the formal זרוק / לחץ
    mixed with them), buttons + menu tiles as nouns (יציאה, הצטרפות, סגירה, טעינה), prompt pills as infinitives (לזרוק,
    לתפוס; "בהחזקה: לזרוק"), a few literal phrasings fixed. Keep new Hebrew strings in that style.
-   **Left**: (c) **lobby without reloads** — step 1 done s38 (joining a room on the same farm); the rest postponed (s35 look: every farm system assumes one farm
+   **Left**: (c) **lobby without reloads** — done s38 for room switches on the same farm in the lobby; left: regroup /
+   farm switch / mid-round (s35 look: every farm system assumes one farm
    per page load, and switching host → player in place touches ~80 `G.net` checks); cheapest first step = joining a
    friend's room on the same farm without a reload. (e) PR + merge, then the desktop app.
    Session 36 (user: "start with what you think"): ✅ **desktop app** (`desktop/`, see the Desktop paragraph in Tech),
@@ -455,16 +456,19 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    flag with the distance, stuck to the screen edge when off screen; gone within 4 m; local to me, not shared),
    ✅ **close game** tile in the pause menu (+ "are you sure"; browser → `bye.html`), ✅ desktop 1.1.0: in-game updates
    + assisted installer (see the Desktop paragraph).
-   Session 38 (user: "continue" → lobby without reloads, step 1): ✅ **into a friend's room without a reload**
-   (code in the party, friends' invite / join request accepted, `Lobby.joinIn`): same farm + both pages in the lobby →
-   `online.join` while still in my own room (the server leaves it for me), the 'joined' answer → `Game.switchOnline()`
-   (stops the host's background ticks, `net` → null, releases every hold, every pig present + dynamic like a fresh
-   page, then `goOnline('client')` + `enterLobby`); player → player (room to room) works the same. Still a reload:
-   another farm, mid-round, becoming a host (leave → my own room, kicked / room closed, regroup) — a client's world is
-   half snapshot state (kinematic bodies, Bob's brain not copied); next step = remember body types + `restartRound`.
-   Bad / full code = ⚠ toast, I stay. Checked: 3 headless browsers (host → player, player walks 10 m seen on the host,
-   player → another room, that host starts, player in the round; no reload, no errors), round start timing same as a
-   fresh join.
+   Session 38 (user: "continue" → lobby without reloads): ✅ **switching rooms without a reload** on the same farm,
+   in the lobby. Into a friend's room (code in the party, friends' invite / join request, `Lobby.joinIn`): `online.join`
+   while still in my room (the server leaves it for me) → 'joined' → `Game.switchOnline()` (host's background ticks off,
+   `net` → null, every hold released, every pig present + dynamic like a fresh page, others hidden until the first
+   snapshot, `goOnline('client')`); a room already playing = into its round from the host's first snapshot. Back to my
+   own room (party leave, kicked, the friend's room closed; always-online only): `online.create` → 'joined' as host →
+   `Game.switchToHost()` (`restoreBodies()` = every entity body back to the type it had before the first NetClient made
+   it kinematic (`ORIG` in sync.ts), `restartRound(false)` = the whole farm reset, `Round.idle()`, `goOnline('host')`).
+   Still a reload: another farm, anything mid-round (I'm in a round), 'replaced', the server link lost, regroup / farm
+   switch. Bad / full code = ⚠ toast, I stay. Checked: 3 headless browsers — host → player (walks 10 m, seen on the
+   host), player → player, that host starts, player in the round; leave / kicked / room closed → host of a new room
+   (kinematic bodies back to 1 = as built), then a round there (moves like a fresh page, same 2.3 m), a lobby page into
+   a running round in place; no reload, no errors.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
@@ -763,9 +767,10 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
-- **Session 38 (new)**: joining a friend (friend code in the party / Friends → Join / accepting an invite) on the same
-  farm now happens without the page reloading — quick, no loading screen? Anything odd right after joining (your pig,
-  your friend's pig, the outfit)?
+- **Session 38 (new)**: joining a friend (friend code in the party / Friends → Join / accepting an invite) and leaving
+  back to your own room (or being kicked / the friend closing the room) now happen without the page reloading, when
+  you're on the same farm and in the lobby — quick? Anything odd right after (your pig, your friend's, outfits, the farm
+  in the next round)?
 - **Session 37 (new)**: throw arc (hold LMB, look further / closer to aim) — right feel? · breaking free from Bob
   (4 arrows in the middle of the screen) — easy enough now? · cage rescue from outside (click the latch 6×: the door
   rattles) — works with a friend now? · Bob's outhouse only when its mission is on · the loader on graphics changes ·

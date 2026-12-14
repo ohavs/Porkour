@@ -61,7 +61,7 @@ import { GRASS_LEVEL, LAMP_LIGHTS, DETAIL_DIST, PRESET_ORDER, presetOf, setTuned
 import { cullDetail } from '../render/batch';
 import { t, type Key } from '../i18n';
 import { IC, type IconId } from './icons';
-import { NetHost, NetClient } from '../net/sync';
+import { NetHost, restoreBodies, NetClient } from '../net/sync';
 import { online, type Peer } from '../net/online';
 import { parseOutfit } from '../pig/cosmetics';
 
@@ -681,7 +681,7 @@ export class Game {
   }
 
   /** Host / solo: everything back to the start, new mission list. */
-  restartRound() {
+  restartRound(start = true) {
     if (G.net === 'client') return;
     // every part resets on its own: one that throws must not leave the rest of the farm (and the round) half-reset
     const safe = (f: () => void) => { try { f(); } catch (e) { console.error('reset', e); } };
@@ -719,6 +719,7 @@ export class Game {
     safe(() => { this.daynight.setHour(this.farm.clock?.start ?? ROUND_START_HOUR); });
     safe(() => { G.grills = 0; });
     safe(() => { cage.setOpen(false); });
+    if (!start) { safe(() => this.round.idle()); return; }   // (back in the lobby: no round yet, like a fresh page)
     safe(() => { this.round.start(); });
     this.hud.toast(t('e.roundStart'), 2.2);
   }
@@ -1038,6 +1039,26 @@ export class Game {
     safe(() => HANDS.reset());
     for (const p of this.pigs) safe(() => { p.setPresent(true); p.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); });
     this.goOnline('client');
+    for (const p of this.pigs) if (p !== this.local) p.visual.root.visible = false;   // (until the host's first snapshot says who's there)
+    if (this.mode === 'lobby') this.enterLobby();
+  }
+
+  /**
+   * Back to hosting my own room without a reload (s38: left a friend's room, it was closed, I was kicked): the world
+   * this page shows came from that host's snapshots, so it's put back the way a fresh page has it — every body its own
+   * type again, nothing held, every pig present, the whole farm reset (no round yet) — then this page hosts.
+   */
+  switchToHost() {
+    this.net = null; G.rec = null; G.mute = false; this.hostQuiet = false;
+    G.net = 'solo';
+    const safe = (f: () => void) => { try { f(); } catch (e) { console.error('switch', e); } };
+    for (const p of this.pigs) safe(() => { if (p.heldBy) p.heldBy.release?.(false); if (p.held) p.release(false); p.letGo(); p.predicting = false; });
+    safe(() => HANDS.reset());
+    safe(() => restoreBodies());
+    for (const p of this.pigs) safe(() => { p.setPresent(true); p.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); });
+    safe(() => this.wolves.clear());
+    this.restartRound(false);
+    this.goOnline('host');
     if (this.mode === 'lobby') this.enterLobby();
   }
 

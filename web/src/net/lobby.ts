@@ -59,6 +59,9 @@ export class Lobby {
    *  makes my own private room by itself — friends join with the invite link / code; no way back out of it. */
   always = false;
 
+  /** Always online: a room of my own again (its 'joined' makes this page the host, in place). */
+  private home() { online.create(t('net.roomName', { name: profile.name }), false); }
+
   /** Into a friend's room (code, invite, join request) from my room's lobby: the page stays (s38, user: "lobby without
    *  reloads") — the server moves me, its 'joined' switches this page over (another farm: it still reloads onto it).
    *  False = not here (mid-round / not online yet): the caller reloads into the room like before. */
@@ -131,9 +134,10 @@ export class Lobby {
         if (rf && rf !== farmId()) { this.view = 'switching'; this.render(); this.reloadInto(rf, m.room.code, 300); break; }
         // already online in another room (my own, a friend's) and now in this one: this page moves over in place (s38) —
         // as a player only (my world can't become the host of a room that played someone else's), and not mid-round
+        // (my own new room after leaving / losing a friend's: this page hosts again, its farm reset like a fresh page)
         if (!m.rejoined && (this.preGame || this.inGame) && G.net !== 'solo') {
-          if (online.isHost || this.inGame) { this.reloadInto(farmId(), m.room.code, 300); break; }
-          this.game.switchOnline();
+          if (this.inGame) { this.reloadInto(farmId(), m.room.code, 300); break; }
+          if (online.isHost) this.game.switchToHost(); else this.game.switchOnline();
           this.opts.switched?.();
         }
         if (m.room.state === 'playing') this.enterGame();   // late join: straight into the running game
@@ -203,6 +207,8 @@ export class Lobby {
         break;
       case 'closed': case 'kicked': case 'disconnected': case 'replaced':
         if (this.navigating) break;   // this page is already on its way somewhere (a reload into the room): don't redirect it
+        // (a friend's room closed / I was kicked, in the lobby: straight into a room of my own again, no reload — s38)
+        if (this.preGame && !this.inGame && this.always && (m.op === 'closed' || m.op === 'kicked') && online.connected) { g.hud.toast(t(m.op === 'kicked' ? 'net.kicked' : 'net.closed'), 3); this.home(); break; }
         if (this.preGame && !this.inGame) { g.hud.toast(t(m.op === 'kicked' ? 'net.kicked' : m.op === 'replaced' ? 'net.replaced' : 'net.closed'), 3); setTimeout(() => { location.href = location.pathname; }, 1500); break; }
         if (this.inGame) { g.hud.toast(t(m.op === 'kicked' ? 'net.kicked' : m.op === 'replaced' ? 'net.replaced' : 'net.closed'), 3); setTimeout(() => backToLobby(), 2500); }
         else if (m.op === 'disconnected') { this.view = 'error'; this.err = 'unreachable'; if (this.isOpen) this.render(); }
@@ -243,7 +249,12 @@ export class Lobby {
     this.markUrl();
     if (this.inGame) return;
     this.inGame = true;
-    if (this.preGame) { this.close(); this.opts.start(); return; }   // already online on the lobby stage
+    if (this.preGame) {   // already online on the lobby stage (a player that just switched rooms: from the host's first snapshot)
+      const net = this.game.net as { onFirstFrame?: () => void; started?: boolean } | null;
+      const go = () => { this.close(); this.opts.start(); };
+      if (online.isHost || !net || net.started) go(); else net.onFirstFrame = go;
+      return;
+    }
     this.isOpen = true; this.el.classList.add('show');
     this.view = 'joining'; this.render();
     this.game.goOnline(online.isHost ? 'host' : 'client');
@@ -351,7 +362,7 @@ export class Lobby {
       e.stopPropagation();
       const a = b.dataset.a!;
       if (a === 'say') { const m = val('lMsg'); if (m) { online.chat(m); (el.querySelector('#lMsg') as HTMLInputElement).value = ''; } return; }
-      if (a === 'leave') { online.leave(); location.href = location.pathname; return; }
+      if (a === 'leave') { online.leave(); if (this.always && online.connected) this.home(); else location.href = location.pathname; return; }
       if (a === 'friends') { this.opts.friends?.(); return; }
       if (a === 'joinc') {   // a friend's room: this page reloads into it (it may play another farm)
         const c = val('pCode').toUpperCase(); if (c.length !== 4 || c === online.room?.code) return;
