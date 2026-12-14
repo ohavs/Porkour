@@ -381,6 +381,12 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    Session 34 (user: "perfect Hebrew, everything, RTL everywhere"): ✅ **Hebrew** — all 1,137 strings (`i18nHe.ts`),
    RTL layout (mirrored panels, logical CSS), Hebrew title font, the cage's sign. Checked headless: gate, lobby,
    settings, controls page, wardrobe / shop, online panel, saves, in-round HUD + missions, admin.
+   **Desktop app (user 2026-12-14, decided, not built yet)**: friends want an exe (ShadowPlay doesn't record the browser;
+   smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
+   automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
+   vsync off option, force the high-performance GPU, no background throttling; Google login opens in the system browser;
+   unsigned → SmartScreen "Run anyway". Tauri / Rust rewrite rejected. Order (user): first the user's list of fixes, then
+   the exe. ShadowPlay tip given: NVIDIA app → Privacy control → Desktop capture.
    **Next**: later delete the Render services; once EU is proven, maybe delete the Oregon
    service (remove its block from render.yaml FIRST, or the Blueprint recreates it), the font pick (user), test the
    pad on a real controller (user).
