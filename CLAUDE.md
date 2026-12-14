@@ -409,8 +409,12 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    "Friends" button with a red badge for requests, the party's free seats open it, popups `#fpops` work in a round too).
    Tests: `npm test` friends block (both targets); `TEST_ACCOUNTS=1` server + `?testacct=NAME` = a fake Google account
    (local tests only), scratchpad `fr/fr.cjs` = 2 browsers (request → accept → invite → reload into the room).
-   **Left (do next, in order)**: (c) lobby without reloads (players appear, mode switch = no reload, background loading); (d) rewrite the Hebrew
-   (`i18nHe.ts`) naturally; (e) headless tests (solo + 2 browsers), `server npm test`, PR + merge, pending checks.
+   ✅ (d) **Hebrew pass**: instructions in spoken future-tense imperative (תזרוק / תלחץ / תגנוב, not the formal זרוק / לחץ
+   mixed with them), buttons + menu tiles as nouns (יציאה, הצטרפות, סגירה, טעינה), prompt pills as infinitives (לזרוק,
+   לתפוס; "בהחזקה: לזרוק"), a few literal phrasings fixed. Keep new Hebrew strings in that style.
+   **Left**: (c) **lobby without reloads** — postponed to its own session (s35 look: every farm system assumes one farm
+   per page load, and switching host → player in place touches ~80 `G.net` checks); cheapest first step = joining a
+   friend's room on the same farm without a reload. (e) PR + merge, then the desktop app.
    **Desktop app (user 2026-12-14, decided, not built yet)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
