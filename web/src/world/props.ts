@@ -71,7 +71,7 @@ export class Prop implements Holdable {
   smashed = false;
   /** Its screen cracked (Bob's TV): still loot, worth next to nothing. */
   broken = false;
-  private home: { p: THREE.Vector3; q: THREE.Quaternion };
+  home: { p: THREE.Vector3; q: THREE.Quaternion };
   get value() { return this.worth ?? this.def.value ?? 0; }
   /** Value override for this round (a spilled milk churn is just an empty can). */
   worth: number | null = null;
@@ -238,6 +238,10 @@ export class Prop implements Holdable {
     if (this.def.fragile && !this.banked && this.synced.preVel.length() > this.def.fragile) { this.smash(); return; }
     if (this.def.screen && !this.banked && this.synced.preVel.length() > this.def.screen) this.crack();
     if (G.time - this.lastHit < 0.12) return;
+    // only a real knock makes a sound: the speed changed (a can rolling / a crate jittering on the ground keeps its speed
+    // and reported contact forces every step = a clink 8 times a second, a drone — user s35)
+    const lv = this.body.linvel(), pv = this.synced.preVel;
+    if (Math.hypot(lv.x - pv.x, lv.y - pv.y, lv.z - pv.z) < 0.7) return;
     this.lastHit = G.time;
     const vol = Math.min(1, force / (this.mass * 600));
     if (vol < 0.08) return;

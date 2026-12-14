@@ -215,7 +215,7 @@ export class Menu {
       ['', ICONS.stand, 'ab.stand', 'E', 'Y', 'help.stand'], ['note', '', 'cx.oink', 'F', 'R3', 'help.oink'],
       ['pour', '', 'cx.tilt', 'R', 'RB', 'help.tilt' as Key], ['reach', '', 'cx.reach', t('key.wheel' as Key), 'DUD', 'help.reach' as Key],
       ['', SVG.view, 'cx.view', 'V', 'VIEW', 'help.view' as Key], ['swirl', '', 'cx.dance', 'B', 'DL', 'key.emote' as Key],
-      ['pass', '', 'cx.pass', 'G', 'DR', 'key.pass' as Key], ['pocket', '', 'cx.pocket' as Key, 'X', 'DR', 'key.pocket' as Key],
+      ['pass', '', 'cx.pass', 'G', 'DR', 'key.pass' as Key], ['pocket', '', 'cx.pocket' as Key, 'X', 'DR', 'key.pocket' as Key], ['', ui('map', 30), 'cx.map' as Key, 'Tab', 'VIEW', 'key.map' as Key],
       ['', ui('gear', 30), 'menu.settings', 'Esc', 'MENU', 'menu.settings'],
     ];
     return `<h2>${t('help.title')}</h2><div class="ctiles">` + A.map(([ic, raw, lbl, key, g, tip]) =>

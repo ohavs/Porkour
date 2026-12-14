@@ -392,10 +392,15 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    resume, full screen = a button, ✅ always online (Google sign-in first, auto room, no back button while connecting;
    friend code in the party), shop = "coming soon", ✅ longer stun from weapons (×1.8) and fireballs (×2.6), metal pipe
    sound hook (`metalpipe`, user's file), ✅ 3 more grills per farm (`world/grills.ts`) + a cherry bomb by each (back
-   60 s after it went off). **Left (do next, in order)**: (a) audit looping sounds (a lobby can drones loudly until picked
-   up; a "helicopter" drone, maybe with the arrows hat); (b) Tab = cartoon map (missions on it, mission list on the right +
-   a button to show / hide the on-screen list) + a real-render minimap under the timer, then fewer in-world arrows;
-   (c) lobby without reloads (players appear, mode switch = no reload, background loading); (d) rewrite the Hebrew
+   60 s after it went off). ✅ (a) sounds: positional sounds / loops go silent past 95 m (the farm was heard
+   in the lobby, the mower / bees as a far "helicopter" drone), props clink only on a real knock (|Δv| > 0.7: rolling /
+   jittering things clinked 8×/s), a knocked-over container spills only over something that takes it (Bob bumps his
+   kitchen table → the hot sauce emptied itself), the farmhouse table's decor no longer spawns on the bottle;
+   ✅ (b) **farm map** (`game/farmMap.ts`): Tab (pad: hold View) = the farm rendered once from above (ortho, daylight,
+   nothing moving) + ink edges, pins: me (arrow), pigs (pig face in their colour ring), Bob, stash, cage, missions (map
+   pins in the mission colours; NO loot — user: too busy), mission list + switches `SETTINGS.hudList` / `minimap`;
+   minimap (heading-up circle, 42 m) under the timer; the missions column is on the RIGHT now, no box (user).
+   **Left (do next, in order)**: (c) lobby without reloads (players appear, mode switch = no reload, background loading); (d) rewrite the Hebrew
    (`i18nHe.ts`) naturally; (e) headless tests (solo + 2 browsers), `server npm test`, PR + merge, pending checks.
    **Desktop app (user 2026-12-14, decided, not built yet)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay

@@ -51,6 +51,7 @@ import { Lockpick } from './lockpick';
 import { HANDS } from '../world/hands';
 import { FpHands } from './fpHands';
 import { Markers } from './markers';
+import { FarmMap } from './farmMap';
 import { G, ADMIN } from './ctx';
 import { SETTINGS, setPreset, saveSettings } from './settings';
 import { GRASS_LEVEL, LAMP_LIGHTS, DETAIL_DIST, PRESET_ORDER, presetOf, setTuned } from '../render/quality';
@@ -75,6 +76,8 @@ export class Game {
   farm!: FarmBuild;
   grass!: Grass;
   cam: CamRig;
+  /** The Tab farm map + the minimap (game/farmMap.ts). */
+  map!: FarmMap;
   hud!: Hud;
   menu!: Menu;
   farmer: Farmer | null = null;
@@ -276,6 +279,9 @@ export class Game {
     this.round = new Round(scene, this, this.farm.places.stash);
     G.jail = new Jail(scene, this.farm.places.stash);
     this.markers = new Markers(scene, this);
+    this.map = new FarmMap(this, bounds);
+    this.round.miniSlot.appendChild(this.map.mini);
+    this.map.applyHud();
     (window as any).__G = G;
     (window as any).__ADMIN = ADMIN;
     (window as any).__HANDS = HANDS; (window as any).__SEATS = SEATS;
@@ -292,6 +298,7 @@ export class Game {
     // the wheel's pictures (my pig in each dance pose): drawn when the game is idle, not on the first B press
     setTimeout(() => { const cb = () => this.wheel.icons(this.local.visual.color, this.local.visual.outfit); ('requestIdleCallback' in window) ? requestIdleCallback(cb, { timeout: 4000 }) : cb(); }, 6000);
     this.input.onPress = (b) => {
+      if (b === 'map') { if (this.map.isOpen) this.map.close(); else if (this.running && !this.menu.blocking && !this.lockpick.isOpen && !this.wheel.isOpen) this.map.open(); return; }
       if (!this.running || this.menu.blocking) return;
       if (b === 'view') { if (this.mode === 'play' && !this.lockpick.isOpen) this.toggleView(); return; }
       if (b === 'emote') { if (!this.lockpick.isOpen && !this.local.out) { this.wheel.icons(this.local.visual.color, this.local.visual.outfit); this.wheel.open(); } return; }
@@ -1192,6 +1199,7 @@ export class Game {
     googly()?.update(dt);
     this.round.render(dt, this.gfx.camera);
     this.markers.update(this.gfx.camera, this.gfx.renderer.getPixelRatio());
+    this.map.update();
     if (this.menu.blocking) document.getElementById('clickHint')?.classList.remove('show');
     for (const pr of this.farm.props) pr.synced.apply(alpha);
     this.gates.render(alpha);

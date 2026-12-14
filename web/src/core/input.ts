@@ -8,12 +8,12 @@
  */
 import { setPadDev, isPS } from '../game/padGlyph';
 
-export type Button = 'jump' | 'sprint' | 'fart' | 'stand' | 'wallow' | 'grab' | 'attack' | 'oink' | 'tilt' | 'view' | 'emote' | 'pass' | 'pocket';
+export type Button = 'jump' | 'sprint' | 'fart' | 'stand' | 'wallow' | 'grab' | 'attack' | 'oink' | 'tilt' | 'view' | 'emote' | 'pass' | 'pocket' | 'map';
 
 const KEYS: Record<string, Button> = {
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyQ: 'fart', KeyE: 'stand',
   KeyC: 'wallow', ControlLeft: 'wallow', KeyF: 'oink', KeyR: 'tilt', KeyV: 'view',
-  KeyB: 'emote', KeyG: 'pass', KeyX: 'pocket',
+  KeyB: 'emote', KeyG: 'pass', KeyX: 'pocket', Tab: 'map',
 };
 /** Gamepad: RB = tip (pour), R3 = oink, D-pad up / down = reach further / back, View (Back) = first ↔ third person. */
 const DIRS: Record<string, number> = { KeyW: 1, ArrowUp: 1, KeyA: 2, ArrowLeft: 2, KeyS: 3, ArrowDown: 3, KeyD: 4, ArrowRight: 4 };
@@ -23,6 +23,7 @@ const PAD_LOBBY: Partial<Record<number, Button>> = { ...PAD, 8: 'emote', 14: und
 
 export class Input {
   moveX = 0; moveY = 0;        // -1..1, y = forward
+  private viewT = 0; private viewMap = false;
   lookX = 0; lookY = 0;        // radians this frame
   held = new Set<Button>();
   private pressed = new Set<Button>();
@@ -116,6 +117,14 @@ export class Input {
         this.lookX += curve(this.padRX) * 3.4 * k * dt; this.lookY += curve(this.padRY) * 2.4 * k * dt * (this.invertY ? -1 : 1);
         const map = this.lobby ? PAD_LOBBY : PAD;
         pad.buttons.forEach((_, i) => {
+          if (i === 8 && !this.lobby) {   // View: a tap = first ↔ third person, held = the farm map (s35)
+            const o = on(i) && !(this.padSkip & (1 << i));
+            if (o && !this.padPrev[i]) { this.viewT = now; this.viewMap = false; }
+            if (o && !this.viewMap && now - this.viewT > 420) { this.viewMap = true; this.down('map'); this.up('map'); }
+            if (!o && this.padPrev[i] && !this.viewMap) { this.down('view'); this.up('view'); }
+            this.padPrev[i] = o;
+            return;
+          }
           const b = map[i], o = on(i) && !(this.padSkip & (1 << i));
           if (b && o && !this.padPrev[i]) { this.down(b); this.padHeld.add(b); }
           if (b && !o && this.padPrev[i]) { this.up(b); this.padHeld.delete(b); }

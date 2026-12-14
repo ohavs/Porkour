@@ -146,8 +146,8 @@ const CSS = `
 #guide .ic { width:32px; height:32px; } #guide .nx { display:flex; align-items:center; }
 #guide svg.arr { width:22px; height:22px; }
 @keyframes guidePop { from { transform: translateX(-50%) scale(.6); } to { transform: translateX(-50%) scale(1); } }
-#missions { position:absolute; left:16px; top:62px; width: 260px; padding: 8px 12px 9px; border-radius: 14px; background: var(--panel); font-size: 15px; }
-#missions .mh { display:flex; justify-content:space-between; align-items:center; font-family: Title; font-size: 18px; color: var(--gold); }
+#missions { position:absolute; right:16px; top:76px; width: 250px; padding: 0; font-size: 15px; }   /* (user s35: on the right, no big box: the round minimap + the mission texts) */
+#missions .mh { display:flex; justify-content:flex-end; align-items:center; font-family: Title; font-size: 18px; color: var(--gold); }
 #missions .mh .tm.low { color:#ff6a4a; }
 #missions .bar { height: 8px; border-radius: 5px; background: rgba(255,246,230,.15); margin: 5px 0 7px; overflow:hidden; }
 #missions .bar > div { height:100%; width:0%; background: linear-gradient(90deg, var(--gold), #fff3b0); transition: width .4s; }
@@ -213,7 +213,7 @@ export class Round {
   private lastMin = false;
   /** Escape: seconds everyone has stood in the sty (host) / the countdown shown (every browser; 0 = none). */
   private finishT = 0; private finishN = 0; private shownN = 0;
-  private panel: HTMLElement; private mark: HTMLElement; private mark2: HTMLElement; private res: HTMLElement;
+  private panel: HTMLElement; private pHead: HTMLElement; private pBody: HTMLElement; miniSlot: HTMLElement; private mark: HTMLElement; private mark2: HTMLElement; private res: HTMLElement;
   private ring: THREE.Mesh; private coin: THREE.Object3D;
   private panelKey = ''; private resNo = -1;
   /** The next step, right above the prompts (user s29: "I watered it — now what?"): the how-to icons of the mission I
@@ -239,6 +239,9 @@ export class Round {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const hud = document.getElementById('hud')!;
     this.panel = el('div', 'missions', 'txt'); hud.appendChild(this.panel);
+    // the timer, the minimap under it (game/farmMap.ts puts its canvas in the slot), then the list (s35)
+    this.pHead = el('div', '', 'mh'); this.miniSlot = el('div', '', 'mslot'); this.pBody = el('div', '', 'mb');
+    this.panel.append(this.pHead, this.miniSlot, this.pBody);
     this.guide = el('div', 'guide', 'txt'); hud.appendChild(this.guide);
     this.mark = el('div', 'stashmark', 'txt wpt'); hud.appendChild(this.mark);
     this.mark2 = el('div', 'stashmark2', 'txt wpt'); hud.appendChild(this.mark2);
@@ -900,8 +903,8 @@ export class Round {
         : !x.done && (NEED[x.id] ?? 1) > 1 ? `<div class="bar"><div style="width:${Math.min(100, x.n / NEED[x.id]! * 100)}%"></div></div>` : '';
       return `<div class="m${x.done ? ' done' : ''}"><i>${x.done ? "✔" : arrowSvg(missionColor(i), 16)}</i><span>${txt}${bar}${hows[i] && i === howAt ? `<span class="how">${hows[i]}</span>` : ''}</span>${x.req || x.done ? '' : '<s>★</s>'}</div>`;
     }).join('');
-    this.panel.innerHTML = `<div class="mh"><span class="tm${left < 60 ? ' low' : ''}">⏱ ${mm}:${ss}</span></div>` +
-      `${this.modLine()}${take}${rows}` + (this.phase === 'escape' ? `<div class="goal">${t('m.escape')}${this.finishN ? ` 🏁 ${this.finishN}` : this.missions.some((m) => !m.req && !m.done) ? ` · ★ ${t('m.bonusLeft')}` : ''}</div>` : '');
+    this.pHead.innerHTML = `<span class="tm${left < 60 ? ' low' : ''}">⏱ ${mm}:${ss}</span>`;
+    this.pBody.innerHTML = `${this.modLine()}${take}${rows}` + (this.phase === 'escape' ? `<div class="goal">${t('m.escape')}${this.finishN ? ` 🏁 ${this.finishN}` : this.missions.some((m) => !m.req && !m.done) ? ` · ★ ${t('m.bonusLeft')}` : ''}</div>` : '');
     if (this.finishN !== this.shownN) { this.shownN = this.finishN; if (this.finishN) this.game.hud.toast(`🏁 ${this.finishN}`, 0.9); }
   }
 
