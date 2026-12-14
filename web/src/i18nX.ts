@@ -105,6 +105,9 @@ export const EN_X = {
   'net.offline': 'Play offline',
   'net.joinFriend': 'Friend\'s code',
   'lobby.soon': 'Coming soon!',
+  'where.hole': 'Ice-fishing hole',
+  'where.river': 'Water',
+  'take.to': 'Take the {item} to: {where}',
 };
 
 export const ES_X: Record<keyof typeof EN_X, string> = {
@@ -202,4 +205,7 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'net.offline': 'Jugar sin conexión',
   'net.joinFriend': 'Código de un amigo',
   'lobby.soon': '¡Muy pronto!',
+  'where.hole': 'Agujero de pesca',
+  'where.river': 'Agua',
+  'take.to': 'Lleva: {item} → {where}',
 };

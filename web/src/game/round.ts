@@ -154,7 +154,11 @@ const CSS = `
 #missions .how { display:flex; flex-wrap:wrap; align-items:center; gap: 2px; margin-top: 3px; padding: 2px 6px; border-radius: 9px; background: rgba(255,246,230,.12); width: fit-content; }
 #missions .how .ic { width: 20px; height: 20px; } #missions .how kbd.kc { font-size: 12px; padding: 0 5px; }
 #missions .m { display:flex; gap: 7px; align-items: baseline; margin: 2px 0; opacity: .95; }
-#missions .m i { font-style: normal; width: 16px; flex: none; color: var(--gold); align-self: center; display:flex; }
+#missions .m i { font-style: normal; width: 16px; flex: none; color: var(--gold); align-self: flex-start; margin-top: 2px; display:flex; }
+#missions .m > span { flex: 1; min-width: 0; }
+#missions .m .bar { margin: 4px 0 2px; } #missions .m .qn { font-size: 12px; color: var(--gold); }
+#missions .take { display:flex; align-items:center; gap: 6px; margin: 0 0 6px; padding: 3px 8px; border-radius: 10px; background: rgba(255,246,230,.12); box-shadow: inset 0 0 0 2px var(--gc, var(--gold)); font-size: 14px; }
+#missions .take .ic { width: 22px; height: 22px; flex: none; }
 #missions .m s { text-decoration: none; margin-inline-start: auto; color: var(--gold); font-size: 13px; opacity: .8; }
 #missions .m.done { opacity: .55; text-decoration: line-through; }
 #missions .m em { font-style: normal; font-size: 11px; color: #b6e36a; margin-inline-start: auto; }
@@ -408,14 +412,15 @@ export class Round {
     if (this.given.some((x, i) => x && this.game.pigs[i]?.absent)) this.given = this.given.map((x, i) => (this.game.pigs[i]?.absent ? '' : x));
     // loot dropped in the stash
     for (const pr of props) {
-      if (pr.banked || pr.value <= 0 || pr.heldBy) continue;
+      if (pr.banked || pr.value <= 0 || pr.heldBy || this.keeps(pr)) continue;
       const p = pr.synced.currP;
       if (!this.inStash(p) || p.y > this.stash.y + 2.5) continue;
       const lv = pr.body.linvel();
       if (Math.hypot(lv.x, lv.y, lv.z) < 2.5) this.bankProp(pr);
     }
     // loot in a pig's pockets: banked as soon as it's in the stash
-    for (const pg of this.game.pigs) if (pg.pockets.length && !pg.out && !pg.absent && this.inStash(pg.pos)) for (const pr of pg.takePocketLoot()) this.bankProp(pr, pg.pos);
+    for (const pg of this.game.pigs) if (pg.pockets.length && !pg.out && !pg.absent && this.inStash(pg.pos)) for (const pr of pg.takePocketLoot((x) => !this.keeps(x))) this.bankProp(pr, pg.pos);
+    this.restock(dt);
     // pranks that are places / states
     const inWater = this.game.farm.inWater;
     if (this.wants('mugPond')) this.check('mugPond', props.some((p) => (p.def === PROPS.mug || p.def === PROPS.coffeeMug) && !p.banked && inWater(p.synced.currP.x, p.synced.currP.z)));
@@ -480,10 +485,11 @@ export class Round {
     // dancing right in front of Bob (he's awake and looking your way)
     if (this.wants('danceBob') && f && !f.asleep && f.state !== 'down') {
       const fw = f.yaw as number;
-      const ok = pigs.some((p) => p.danceId && !p.out && Math.hypot(p.pos.x - f.pos.x, p.pos.z - f.pos.z) < 8
-        && Math.abs(wrapAngle(Math.atan2(p.pos.x - f.pos.x, p.pos.z - f.pos.z) - fw)) < 1.2);
-      this.danceT = ok ? this.danceT + dt : 0;
-      this.check('danceBob', this.danceT >= 1.5);
+      // (user s35: "didn't work" — 8 m and a narrow cone was too strict, and Bob chased a pig on two legs)
+      const ok = pigs.some((p) => p.danceId && !p.out && Math.hypot(p.pos.x - f.pos.x, p.pos.z - f.pos.z) < 11
+        && (Math.abs(wrapAngle(Math.atan2(p.pos.x - f.pos.x, p.pos.z - f.pos.z) - fw)) < 1.7 || f.sees?.(p)));
+      this.danceT = ok ? this.danceT + dt : Math.max(0, this.danceT - dt * 0.5);
+      this.check('danceBob', this.danceT >= 1.2);
     }
     // up high: hooves 2.4 m over the ground (a roof, the top of a stack, the catapult's landing…)
     if (this.wants('highUp')) {
@@ -504,8 +510,35 @@ export class Round {
     if (this.wants('sofaSwim')) this.check('sofaSwim', it.pieces.some(({ pr }) => !pr.banked && !pr.heldBy && inWater(pr.synced.currP.x, pr.synced.currP.z)));
   }
 
+  /** An open mission still needs this thing somewhere else (smash it, into the pond, onto Bob…): the stash leaves it
+   *  alone (user s35: a melon dropped in the stash was banked → "smash 3 melons" could never be finished). */
+  keeps(pr: Prop) {
+    const id = pr.def?.id ?? '';
+    return this.missions.some((m) => { const d = MDEF[m.id]; return !m.done && !!d?.props?.includes(id) && d.to !== 'stash'; });
+  }
+  /** Every open mission stays doable (user s35: "if the player has a mission he must be able to finish it"): when fewer
+   *  of its things are left than it still needs (smashed by an animal, banked, sunk, fell off the world), one comes
+   *  back where it started, every few seconds, until there are enough. */
+  private restockT = 0;
+  private restock(dt: number) {
+    if (G.net === 'client' || (this.restockT -= dt) > 0) return;
+    this.restockT = 3;
+    const props = this.game.farm.props;
+    for (const m of this.missions) {
+      const d = MDEF[m.id]; if (m.done || !d?.props) continue;
+      const mine = props.filter((p) => d.props!.includes(p.def?.id ?? ''));
+      if (!mine.length) continue;
+      const need = (NEED[m.id] ?? 1) - m.n;
+      const lost = (p: Prop) => { const c = p.synced.currP; return c.y < G.terrain.height(c.x, c.z) - 3 || c.y < -20; };
+      const usable = mine.filter((p) => !p.banked && !p.smashed && !lost(p) && !p.pooled);
+      if (usable.length >= need) continue;
+      const back = mine.find((p) => (p.banked || p.smashed || lost(p)) && !p.heldBy && !p.pooled);
+      if (back) back.reset();
+    }
+  }
   private atWell(p: THREE.Vector3) { const w = this.game.farm.places.well; return !!w && Math.hypot(p.x - w.x, p.z - w.z) < 1.6 && p.y > G.terrain.height(w.x, w.z) + 0.9; }
   private wants(id: MissionId) { return this.missions.some((m) => m.id === id && !m.done); }
+  private hookOpen = (() => { G.missionOpen = (id: string) => this.phase !== 'end' && this.wants(id as MissionId); return true; })();
   /** One more of a counted prank (pots smashed, eggs on Bob…). */
   private count(id: MissionId) {
     const m = this.missions.find((x) => x.id === id);
@@ -708,7 +741,8 @@ export class Round {
       switch (m.id) {
         case 'gateBreak': { const gt = near(((G.gates?.list ?? []) as Gate[]).filter((x) => x.state !== 'broken'), (x) => x.center); mark(i, gt?.markPos); return; }
         case 'lanternsOut': { const sp = near(g.farm.pumpkins?.litSpots() ?? [], (x) => x.markPos); mark(i, sp?.markPos); return; }
-        case 'catapultBob': case 'pigLaunch': mark(i, g.farm.pumpkins?.cat?.spot.markPos); return;
+        case 'catapultBob': { const c = g.farm.pumpkins?.cat; if (c && !c.bobInZone()) { mark(i, c.zoneAt, 0.5); return; } mark(i, c?.spot.markPos); return; }   // lure him to the red X first, then the catapult
+        case 'pigLaunch': mark(i, g.farm.pumpkins?.cat?.spot.markPos); return;
         case 'snowmanDown': mark(i, g.farm.winter?.snowmanSpots()[0]?.markPos); return;
         case 'iceHole': if (L.held?.kind === 'prop') { mark(i, this.wherePos('hole', new THREE.Vector3()), 0.6); return; } mark(i, g.farm.winter?.holeSpot?.markPos); return;
         case 'bobIce': atBob(i); return;
@@ -846,18 +880,28 @@ export class Round {
   private renderPanel() {
     const left = Math.ceil(this.timeLeft), mm = Math.floor(left / 60), ss = String(left % 60).padStart(2, '0');
     const hows = this.missions.map((m) => this.mHow(m));
-    const key = [left, this.banked, this.quota, this.phase, this.mod, this.missions.map((m) => m.id + m.done + m.n).join(), hows.join('#')].join('|');
+    // what's in my hooves and where it goes, in words (user s35: "take the .. to .." on the side)
+    const L = this.game.local, held = L && !L.out ? L.held as (Prop & { label?: string }) | null : null;
+    const tg = held ? this.targetFor(held) : null;
+    const where = tg ? tg.where : held && (held as Prop).value > 0 && !this.keeps(held as Prop) ? 'stash' : null;
+    const take = held && where && held.label ? `<div class="take"${tg ? ` style="--gc:${missionColor(this.missions.findIndex((m) => m.id === tg.id))}"` : ''}>${IC[WHERE_IC[where]]}<span>${t('take.to', { item: t(held.label as Key), where: t(('where.' + where) as Key) })}</span></div>` : '';
+    const key = [take, left, this.banked, this.quota, this.phase, this.mod, this.missions.map((m) => m.id + m.done + m.n).join(), hows.join('#')].join('|');
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (!this.missions.length) { this.panel.style.display = 'none'; return; }
     this.panel.style.display = this.phase === 'end' ? 'none' : '';
+    // (user s35: "fewer icons in the mission list, no over-explaining"): the how-to icons only in the production modes,
+    // and only on the first open step; elsewhere the arrow + the next-step bubble show it
+    const howAt = this.game.farm.chain ? this.missions.findIndex((m) => !m.done && m.id !== 'quota' && !!this.mHow(m)) : -1;
     const rows = this.missions.map((x, i) => {
       const txt = this.mText(x);
-      return `<div class="m${x.done ? ' done' : ''}"><i>${x.done ? "✔" : arrowSvg(missionColor(i), 16)}</i><span>${txt}${hows[i] ? `<span class="how">${hows[i]}</span>` : ''}</span>${x.req || x.done ? '' : '<s>★</s>'}</div>`;
+      // (user s35: a mission's progress bar sits under that mission, not at the top of the list)
+      const bar = x.id === 'quota' && !x.done ? `<div class="bar"><div style="width:${Math.min(100, (this.banked / Math.max(1, this.quota)) * 100)}%"></div></div><span class="qn"><i class="coin"></i>${this.banked} / ${this.quota}</span>`
+        : !x.done && (NEED[x.id] ?? 1) > 1 ? `<div class="bar"><div style="width:${Math.min(100, x.n / NEED[x.id]! * 100)}%"></div></div>` : '';
+      return `<div class="m${x.done ? ' done' : ''}"><i>${x.done ? "✔" : arrowSvg(missionColor(i), 16)}</i><span>${txt}${bar}${hows[i] && i === howAt ? `<span class="how">${hows[i]}</span>` : ''}</span>${x.req || x.done ? '' : '<s>★</s>'}</div>`;
     }).join('');
-    const pct = Math.min(100, (this.banked / Math.max(1, this.quota)) * 100);
-    this.panel.innerHTML = `<div class="mh"><span class="tm${left < 60 ? ' low' : ''}">⏱ ${mm}:${ss}</span><span><i class="coin"></i>${this.banked} / ${this.quota}</span></div>` +
-      `<div class="bar"><div style="width:${pct}%"></div></div>${this.modLine()}${rows}` + (this.phase === 'escape' ? `<div class="goal">${t('m.escape')}${this.finishN ? ` 🏁 ${this.finishN}` : this.missions.some((m) => !m.req && !m.done) ? ` · ★ ${t('m.bonusLeft')}` : ''}</div>` : '');
+    this.panel.innerHTML = `<div class="mh"><span class="tm${left < 60 ? ' low' : ''}">⏱ ${mm}:${ss}</span></div>` +
+      `${this.modLine()}${take}${rows}` + (this.phase === 'escape' ? `<div class="goal">${t('m.escape')}${this.finishN ? ` 🏁 ${this.finishN}` : this.missions.some((m) => !m.req && !m.done) ? ` · ★ ${t('m.bonusLeft')}` : ''}</div>` : '');
     if (this.finishN !== this.shownN) { this.shownN = this.finishN; if (this.finishN) this.game.hud.toast(`🏁 ${this.finishN}`, 0.9); }
   }
 

@@ -275,7 +275,7 @@ export class Pig implements Holdable {
     if (list.length) { G.audio.play('thud', { pos: this.pos, vol: 0.5 }); G.events.push({ type: 'pocketSpill', who: this }); }
   }
   /** Host: loot in my pockets (the stash banks it). */
-  takePocketLoot() { const loot = this.pockets.filter((pr) => pr.value > 0); this.pockets = this.pockets.filter((pr) => pr.value <= 0); return loot; }
+  takePocketLoot(ok: (pr: Prop) => boolean = () => true) { const loot = this.pockets.filter((pr) => pr.value > 0 && ok(pr)); this.pockets = this.pockets.filter((pr) => !loot.includes(pr)); return loot; }
   /** Who I'd pass to right now (null = nobody close): the pad's D-pad → pockets instead. */
   passTarget(): Pig | null {
     let best: Pig | null = null, bd = 2.6;

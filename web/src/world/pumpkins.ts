@@ -28,7 +28,7 @@ export const PUMPKIN = {
   /** A fart / bang this far beyond its cloud blows a lantern out; Bob relights one that's been dark this long. */
   blowR: 1.0, relightAfter: 4, relightTime: 3.4, bobNotice: 30,
   // catapult
-  zoneR: 1.1, maxMass: 60, reload: 2.8, swing: 0.3, release: 0.17, minD: 10, maxD: 46, defD: 30, assist: 0.62, rot: 0.32, noise: 24,
+  zoneR: 1.1, zoneHit: 4.5, maxMass: 60, reload: 2.8, swing: 0.3, release: 0.17, minD: 10, maxD: 46, defD: 30, assist: 0.62, rot: 0.32, noise: 24,
 };
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -303,7 +303,7 @@ export class Catapult {
   /** The release lever: pull it back and it lets fly. */
   release: Handle; private leverG: THREE.Group;
   /** Shots in the air (host): does one come down on Bob? */
-  private flying: { o: Holdable; until: number }[] = [];
+  private flying: { o: Holdable; until: number; homing?: boolean }[] = []; private homing = false;
   readonly y0: number;
 
   constructor(scene: THREE.Scene, public x: number, public z: number, yaw: number, private y: (x: number, z: number) => number) {
@@ -342,6 +342,7 @@ export class Catapult {
     this.release = lever({ pivot: new THREE.Vector3(1.02, 0.62, -0.6), axis: new THREE.Vector3(1, 0, 0), arm: new THREE.Vector3(0, 0.8, 0), min: -0.9, max: 0.4, v: 0.35, icon: 'lever', speed: 3.5,
       frame: () => ({ p: v3.set(this.x, this.y0, this.z), q: q3.setFromAxisAngle(UP, this.yaw) }),
       moved: (v, p) => { if (v < -0.65 && this.ready) { this.fire(p); p.letGo(); } } });
+    this.release.ready = () => false;   // (RMB next to it fires now — the lever only shows the shot)
     this.arm.rotation.x = COCKED;
     // colliders: the frame (the basket is open: things sit in it on the ground)
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, this.y0, z).setRotation(q1.setFromAxisAngle(UP, yaw)));
@@ -361,7 +362,27 @@ export class Catapult {
     }
     this.placeBasket(COCKED);
     this.spot = { kind: 'spot', markPos: new THREE.Vector3(x, this.y0 + 3, z), heldBy: null };
+    // the landing zone (user s35: "step 1 lure Bob to a marked spot, step 2 another pig loads it and clicks"): a red
+    // ring + X on the ground where it shoots; it follows the catapult when it's turned. Bob inside = the shot homes in.
+    const zg = new THREE.Group();
+    const zm = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.75, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(PUMPKIN.zoneHit - 0.35, PUMPKIN.zoneHit, 48), zm); ring.rotation.x = -Math.PI / 2; zg.add(ring);
+    for (const a of [Math.PI / 4, -Math.PI / 4]) { const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.5, PUMPKIN.zoneHit * 1.4), zm); bar.rotation.set(-Math.PI / 2, 0, a); zg.add(bar); }
+    zg.renderOrder = 4; this.zoneG = zg; scene.add(zg);
+    this.zone(this.zoneAt);
+    // RMB next to it (empty hooves) = fire
+    G.uses.push({ near: (p: Pig) => this.canFire(p), icon: () => 'aim' });
   }
+  private zoneG: THREE.Group; zoneAt = new THREE.Vector3();
+  /** Where it shoots (the middle of the red ring). */
+  zone(out: THREE.Vector3) {
+    out.set(this.x + Math.sin(this.yaw) * PUMPKIN.defD, 0, this.z + Math.cos(this.yaw) * PUMPKIN.defD);
+    out.y = this.y(out.x, out.z);
+    return out;
+  }
+  /** Bob is standing in the red ring. */
+  bobInZone() { const f = G.farmer; return !!f && !f.asleep && Math.hypot(f.pos.x - this.zoneAt.x, f.pos.z - this.zoneAt.z) < PUMPKIN.zoneHit; }
+  canFire(p: Pig) { return !p.held && !p.out && this.ready && Math.hypot(p.pos.x - this.x, p.pos.z - this.z) < 2.6; }
 
   /** Where the basket rests (cocked), in world space. */
   basket(out = new THREE.Vector3()) {
@@ -417,6 +438,7 @@ export class Catapult {
   /** Host: the release point of the swing: everything in the basket flies (aimed at Bob when he's about where it points). */
   step() {
     this.track();
+    for (const p of G.pigs as Pig[]) if (p.input.grabP && this.canFire(p)) { p.touch(this.basket(v1)); this.fire(p); }
     if (!this.release.heldBy) this.release.v += (0.35 - this.release.v) * 0.1;   // springs back
     if (!this.launchAt || G.time < this.launchAt) return;
     this.launchAt = 0;
@@ -427,7 +449,12 @@ export class Catapult {
     const target = v1.set(this.x + fx * PUMPKIN.defD, 0, this.z + fz * PUMPKIN.defD);
     target.y = this.y(target.x, target.z);
     const f = G.farmer;
-    if (f && !f.asleep && f.state !== 'down') {
+    this.homing = false;
+    if (f && this.bobInZone()) {   // he's in the red ring: straight at him (and it keeps steering in the air)
+      const d = Math.hypot(f.pos.x - b.x, f.pos.z - b.z), tf = 0.75 + d / 26;
+      target.set(f.pos.x + f.vel.x * tf * 0.8, f.pos.y + 0.9, f.pos.z + f.vel.z * tf * 0.8);
+      this.homing = true;
+    } else if (f && !f.asleep && f.state !== 'down') {
       const dx = f.pos.x - b.x, dz = f.pos.z - b.z, d = Math.hypot(dx, dz);
       const ang = Math.acos(clamp((dx * fx + dz * fz) / Math.max(d, 0.01), -1, 1));
       if (ang < PUMPKIN.assist && d > PUMPKIN.minD && d < PUMPKIN.maxD) {
@@ -442,7 +469,7 @@ export class Catapult {
       const dx = target.x - p.x, dz = target.z - p.z, d = Math.max(PUMPKIN.minD, Math.hypot(dx, dz)), tf = 0.75 + d / 26;
       const k = d / Math.max(Math.hypot(dx, dz), 0.01);
       const vel = new THREE.Vector3((dx * k) / tf, (target.y - p.y + 0.5 * 20 * tf * tf) / tf, (dz * k) / tf);
-      this.flying.push({ o, until: G.time + 4 });
+      this.flying.push({ o, until: G.time + 4, homing: this.homing });
       if (o.kind === 'pig') {
         const pig = o as unknown as Pig;
         pig.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -465,9 +492,14 @@ export class Catapult {
   private track() {
     if (!this.flying.length) return;
     const f = G.farmer;
-    this.flying = this.flying.filter(({ o, until }) => {
+    this.flying = this.flying.filter(({ o, until, homing }) => {
       if (G.time > until || o.heldBy) return false;
       const p = o.body.translation(), gone = (o as unknown as Prop).banked === true;
+      // homing: the shot bends toward Bob on the way (the magnet the red ring promises)
+      if (homing && f && !f.asleep && o.kind !== 'pig') {
+        const lv = o.body.linvel(), dx = f.pos.x - p.x, dz = f.pos.z - p.z, dh = Math.hypot(dx, dz), sp = Math.hypot(lv.x, lv.z);
+        if (dh > 0.4 && sp > 1) { const k = 0.12; o.body.setLinvel({ x: lv.x + (dx / dh * sp - lv.x) * k, y: lv.y, z: lv.z + (dz / dh * sp - lv.z) * k }, true); }
+      }
       if (f && G.time - (until - 4) > 0.3 && Math.hypot(p.x - f.pos.x, p.z - f.pos.z) < 1.3 + o.radius * 0.5 && p.y > f.pos.y - 0.3 && p.y < f.pos.y + 2.4 && f.catapulted()) return false;
       return !gone;
     });
@@ -482,6 +514,9 @@ export class Catapult {
     this.arm.rotation.x = rx;
     this.placeBasket(rx);
     this.spot.markPos.set(this.x, this.y0 + 3, this.z);
+    this.zone(this.zoneAt);
+    this.zoneG.position.set(this.zoneAt.x, this.zoneAt.y + 0.08, this.zoneAt.z);
+    this.zoneG.scale.setScalar(this.bobInZone() ? 1 + Math.sin(G.time * 8) * 0.06 : 1);
   }
   reset() { this.fireT = -10; this.launchAt = 0; this.payload = []; this.flying = []; }
 }

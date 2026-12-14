@@ -17,9 +17,9 @@ import { slider, type Handle } from './hands';
  */
 export const LOO = {
   /** His breaks: the first one this many s into the round, then every … s (he goes between two chores). */
-  first: [70, 120] as [number, number], every: [150, 210] as [number, number],
+  first: [55, 75] as [number, number], every: [90, 120] as [number, number],   // (user s35: every 1.5–2 min, ~30 s inside, a timer over the hut)
   /** Seconds inside; a noise this close (m) or a knock on the door brings him out sooner (in … s: time to finish the job). */
-  time: 18, hear: 14, hurry: 5,
+  time: 30, hear: 14, hurry: 5,
   /** Bolted in: he bangs every … s, bursts the door off after … s. Landed on its door: he heaves it up after … s. */
   bangEvery: 1.2, lockedMax: 20, stuck: 10,
   /** Rocking it: a ram adds this, a headbutt / punch this × the hit's strength, a thrown thing by momentum / … ; 1 = over. */
@@ -329,6 +329,8 @@ export class Outhouse {
     n.push(Math.round(this.tip * 1000) / 1000, this.tipIdx, Math.round(this.door * 100) / 100,
       (this.bolted ? 1 : 0) | (this.broken ? 2 : 0) | (this.occupied ? 4 : 0), Math.round(this.rock * 100) / 100, this.bangs, Math.round(this.rockDir.x * 100) / 100, Math.round(this.rockDir.z * 100) / 100,
       Math.round(this.boltH.v * 100) / 100);
+    const tm = (G.farmer as { looTimer?(o: Outhouse): [number, number] } | null)?.looTimer?.(this) ?? [0, 0];
+    n.push(Math.round(tm[0] * 10) / 10, tm[1]);
   }
   netApply(n: number[]) {
     if (n.length < 6) return;
@@ -338,11 +340,39 @@ export class Outhouse {
     this.rock = n[4]; this.bangs = n[5];
     if (n[6] !== undefined) this.rockDir.set(n[6], 0, n[7]);
     if (n[8] !== undefined) this.boltH.v = n[8];
+    if (n[10] !== undefined) { this.timerAt = n[9]; this.timerKind = n[10]; }
     if (moved) { if (this.tip > 0) this.kinematic(); this.placeBody(); }
   }
 
   // ================================================================== render (every browser)
+  /** The timer over the hut (user s35): seconds to Bob's next visit, or until he comes out (kind 1). */
+  timerAt = 0; timerKind = 0; private timerSpr: THREE.Sprite | null = null; private timerTxt = '';
+  private drawTimer() {
+    if (G.net !== 'client') { const tm = (G.farmer as { looTimer?(o: Outhouse): [number, number] } | null)?.looTimer?.(this); if (tm) { this.timerAt = tm[0]; this.timerKind = tm[1]; } }
+    const left = Math.ceil(this.timerAt - G.time), show = this.timerAt > 0 && left > 0 && left < 600 && this.tip === 0;
+    if (!this.timerSpr) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 112;
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      this.timerSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+      this.timerSpr.scale.set(1.5, 0.66, 1); this.timerSpr.renderOrder = 6;
+      this.timerSpr.position.set(this.base.x, this.base.y + LOO.H + 0.85, this.base.z);
+      (this.root.parent ?? this.root).add(this.timerSpr);
+    }
+    this.timerSpr.visible = show;
+    if (!show) return;
+    const txt = `${this.timerKind ? '💩' : '🚽'} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    if (txt === this.timerTxt) return;
+    this.timerTxt = txt;
+    const tex = (this.timerSpr.material as THREE.SpriteMaterial).map as THREE.CanvasTexture, c = tex.image as HTMLCanvasElement, g = c.getContext('2d')!;
+    g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = this.timerKind ? '#7a3d12' : '#5a3518'; g.strokeStyle = '#2a160a'; g.lineWidth = 8;
+    g.beginPath(); g.roundRect(6, 6, c.width - 12, c.height - 12, 28); g.fill(); g.stroke();
+    g.fillStyle = '#ffd166'; g.font = 'bold 60px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(txt, c.width / 2, c.height / 2 + 3);
+    tex.needsUpdate = true;
+  }
   render(dt: number) {
+    this.drawTimer();
     this.pose(this.tip, this.root.position, this.root.quaternion);
     // jolts when he bangs inside, rocks when it's pushed
     if (this.bangs !== this.shownBangs) { this.shownBangs = this.bangs; this.joltT = 0; }

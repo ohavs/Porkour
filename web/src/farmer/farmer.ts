@@ -272,7 +272,7 @@ export class Farmer {
    * Lunch in the kitchen (world/lunch.ts): the game hour it's due after, had it this round, sitting on his chair (body
    * off), where he stood to sit down, the next bite, this bite reached his mouth, bites eaten, been to the fridge.
    */
-  private mealHour = -1; private mealDone = false; private seated = false; private mealFrom = new THREE.Vector3();
+  private mealHour = -1; private mealDone = false; private mealAgainAt = 0; private seated = false; private mealFrom = new THREE.Vector3();
   private biteNext = 0; private biteIn = false; private mealBites = 0; private fridged = false; private mealTries = 0;
   /** Grumpy Bob: a little storm cloud over his head. */
   private moodCloud: THREE.Group; private moodDrops: THREE.Mesh[] = [];
@@ -804,7 +804,7 @@ export class Farmer {
     if (p.heldBy) return 1;                                    // squealing in one of his traps
     let w = 0;
     if (p.held) w = 1;
-    if (p.standing) w = Math.max(w, 0.55);
+    if (p.standing && !p.danceId) w = Math.max(w, 0.55);   // (a dancing pig is just a silly pig: the "dance at Bob" mission must be doable)
     if (p.sprinting) w = Math.max(w, 0.15);                    // (pigs do run about: only a little odd)
     if (p.smoking) w = Math.max(w, 0.5);                       // a pig smoking a cigarette is NOT normal
     if (p.buzz > 0.3) w = Math.max(w, 0.35);                   // chain modes: a giggling, swaying pig
@@ -903,6 +903,7 @@ export class Farmer {
       }
     }
     // stolen loot lying around where it doesn't belong: he takes it back
+    if (this.state === 'routine' && !this.carrying && this.now > this.looNext + 2 && this.phaseNow() !== 'night' && !marketHours() && this.looPick()) { this.looNow(false); this.voice('mutter', 0.6); return; }
     if (this.state === 'routine' && !this.carrying && this.now > this.tidyScan) {
       this.tidyScan = this.now + 0.5;
       const p = this.spotLoot(v);
@@ -1503,12 +1504,15 @@ export class Farmer {
       this.looNext = this.now + 20;
     }
     // lunch in the kitchen (once a round, before his nap)
-    if (phase !== 'night' && !this.mealDone && this.mealHourPast() && !this.carrying && !marketHours() && (G.lunch as Lunch | null)?.usable) {
-      this.mealDone = true; this.startMeal(); return;
+    const mealAgain = this.mealDone && this.now > this.mealAgainAt && ['chairPull', 'lunchSteal', 'lunchSpike'].some((id) => G.missionOpen(id));
+    if (phase !== 'night' && (!this.mealDone || mealAgain) && this.mealHourPast() && !this.carrying && !marketHours() && (G.lunch as Lunch | null)?.usable) {
+      this.mealDone = true; this.mealAgainAt = this.now + 150; this.startMeal(); return;
     }
     // after lunch: a nap in the hammock (once a round)
-    if (phase === 'day' && !this.napped && G.hour >= this.napHour && !this.carrying && (G.hammock as Hammock | null)?.usable) {
-      this.napped = true; this.go('toHammock'); this.voice('yawn', 0.8); G.events.push({ type: 'bobNap' }); return;
+    // (user s35: a mission that needs his nap / his lunch must stay doable: while one is open he does it again later)
+    const napAgain = this.napped && (G.missionOpen('hammockFlip') || (G.missionOpen('mudFace') && !(G as { house?: unknown }).house));
+    if (phase === 'day' && (!this.napped || napAgain) && G.hour >= this.napHour && !this.carrying && (G.hammock as Hammock | null)?.usable) {
+      this.napped = true; this.napHour = G.hour + 3.5; this.go('toHammock'); this.voice('yawn', 0.8); G.events.push({ type: 'bobNap' }); return;
     }
     if (phase === 'day' && G.mod !== 'grumpy' && Math.random() < BOB.danceChance) this.dance(BOB.danceTime);
     else if (Math.random() < 0.4) this.voice('mutter', 0.5);
@@ -1980,6 +1984,12 @@ export class Farmer {
     let best: Outhouse | null = null, bd = Infinity;
     for (const o of G.loos as Outhouse[]) { if (!o.usable) continue; const d = o.base.distanceTo(this.pos); if (d < bd) { bd = d; best = o; } }
     return best;
+  }
+  /** The outhouse's timer (user s35): [when, 0] = his next visit, [when, 1] = when he comes out; [0, 0] = none. */
+  looTimer(o: Outhouse): [number, number] {
+    if (this.state === 'inLoo') return this.loo === o ? [this.looUntil, 1] : [0, 0];
+    if (this.state === 'loo') return [0, 0];
+    return this.looPick() === o ? [Math.max(this.looNext, this.now + 1), 0] : [0, 0];
   }
   /** Admin: off to the outhouse now / straight inside. */
   looNow(inside = false) {
