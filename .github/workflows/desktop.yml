@@ -38,6 +38,14 @@ jobs:
       - if: steps.v.outputs.exists != '1'
         run: npm ci
       - if: steps.v.outputs.exists != '1'
+        run: npx electron-builder --win --publish never
+      # (the release + its tag are made here: GitHub refuses a published release whose tag doesn't exist yet)
+      - if: steps.v.outputs.exists != '1'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: npx electron-builder --win --publish always
+        run: |
+          v=${{ steps.v.outputs.version }}
+          ls dist
+          gh release create "v$v" dist/Porkour-Setup.exe dist/Porkour-Setup.exe.blockmap dist/latest.yml \
+            --target "$GITHUB_SHA" --title "Porkour $v (Windows)" \
+            --notes "Porkour for Windows. Download Porkour-Setup.exe and run it (Windows SmartScreen: More info → Run anyway). Installed apps update themselves."

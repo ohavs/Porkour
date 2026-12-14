@@ -870,6 +870,9 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
   as the default OK, or should the title remember one farm?
 
 ## Known issues / TODO
+- s36 desktop: release v1.0.0 has no `latest.yml` (its publish step failed half-way; the workflow now makes the release with
+  `gh release create`) — v1.0.0 installs find no update file until v1.0.1 is released (harmless: the game is the website).
+  The installer is unsigned (SmartScreen). Not yet run on a real Windows PC.
 - s28/s32 online: snapshots ride an unreliable channel only on direct (P2P) links — through the relay (WebSocket) they
   are still reliable + ordered (a lost TCP packet holds the next ones ~1 RTT); TURN works only once the Cloudflare keys
   are on Render; a seat is held 40 s (longer drop = rejoin as a new seat); if the host is away > 40 s the room closes
