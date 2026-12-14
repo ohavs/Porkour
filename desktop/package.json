@@ -1,0 +1,44 @@
+{
+  "name": "porkour",
+  "productName": "Porkour",
+  "version": "1.0.0",
+  "description": "Porkour for Windows: the browser game in its own window",
+  "main": "main.js",
+  "private": true,
+  "author": "ohavs",
+  "license": "UNLICENSED",
+  "homepage": "https://ohavs.github.io/Porkour/",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.ohavs.porkour",
+    "productName": "Porkour",
+    "files": ["main.js", "preload.js", "offline.html", "package.json"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "artifactName": "Porkour-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Porkour",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [{ "provider": "github", "owner": "ohavs", "repo": "Porkour", "releaseType": "release" }]
+  }
+}

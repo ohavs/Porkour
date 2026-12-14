@@ -1,4 +1,6 @@
 import { GOOGLE_CLIENT_ID } from './config';
+import { desk } from './desktop';
+import { t } from '../i18n';
 
 /** Who the player is online: a Google account (verified by the server) or a guest with a name. */
 export interface Profile {
@@ -10,6 +12,8 @@ export interface Profile {
   exp?: number;
   /** SHA-256 of the Google account's e-mail (never the e-mail itself): the owner account is recognised by it. */
   emailHash?: string;
+  /** The server's sign-in pass (30 days, renewed on every connect): Google again without a fresh token (s36). */
+  pass?: string;
 }
 
 /**
@@ -61,6 +65,24 @@ function decodeJwt(t: string): any {
   return JSON.parse(json);
 }
 
+/** A Google ID token arrived (the sign-in button, One Tap, or the desktop app's browser sign-in). */
+function applyCredential(credential: string) {
+  const p = decodeJwt(credential);
+  profile.google = true; profile.token = credential; profile.exp = p.exp; profile.pass = undefined;
+  profile.name = String(p.given_name || p.name || profile.name).slice(0, 16);
+  profile.picture = String(p.picture || '');
+  const email = typeof p.email === 'string' ? p.email.toLowerCase() : '';
+  if (email && crypto.subtle) sha256(email).then((h) => { profile.emailHash = h; changed(); }).catch(() => changed());
+  else changed();
+}
+/** The server's pass (welcome): kept; null = the server refused my sign-in. */
+export function setPass(pass: string | null) {
+  if (pass) { if (pass !== profile.pass) { profile.pass = pass; save(); } return; }
+  if (!profile.google) return;
+  if (tokenFresh()) { profile.pass = undefined; save(); return; }   // (another server: its own passes; the token still works)
+  signOut();   // nothing valid left: sign in again (better than playing on silently as a guest)
+}
+
 let gsi: Promise<any> | null = null;
 /** Load Google Identity Services (the official "Sign in with Google" script) once. */
 function loadGsi(): Promise<any> {
@@ -72,15 +94,7 @@ function loadGsi(): Promise<any> {
       const g = (window as any).google;
       g.accounts.id.initialize({
         client_id: GOOGLE_CLIENT_ID,
-        callback: (r: { credential: string }) => {
-          const p = decodeJwt(r.credential);
-          profile.google = true; profile.token = r.credential; profile.exp = p.exp;
-          profile.name = String(p.given_name || p.name || profile.name).slice(0, 16);
-          profile.picture = String(p.picture || '');
-          const email = typeof p.email === 'string' ? p.email.toLowerCase() : '';
-          if (email && crypto.subtle) sha256(email).then((h) => { profile.emailHash = h; changed(); }).catch(() => changed());
-          else changed();
-        },
+        callback: (r: { credential: string }) => applyCredential(r.credential),
         auto_select: true, cancel_on_tap_outside: false, use_fedcm_for_prompt: true, itp_support: true,
       });
       resolve(g);
@@ -94,6 +108,7 @@ function loadGsi(): Promise<any> {
 /** Draws Google's own sign-in button into `el` (does nothing when no client id is configured). */
 export async function renderGoogleButton(el: HTMLElement, locale: string) {
   if (!googleEnabled()) return false;
+  if (desk) { deskButton(el, locale); return true; }
   try {
     const g = await loadGsi();
     el.innerHTML = '';
@@ -102,10 +117,29 @@ export async function renderGoogleButton(el: HTMLElement, locale: string) {
   } catch { return false; }
 }
 
+const G_LOGO = '<svg viewBox="0 0 48 48" width="20" height="20"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6A14.6 14.6 0 0 1 9.5 24c0-1.6.3-3.2.8-4.6l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.2-13.4-9.9l-8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
+/** The desktop app: Google's script can't sign in inside an app, so this button signs in in the system browser. */
+function deskButton(el: HTMLElement, locale: string) {
+  let waiting = false;
+  const draw = () => {
+    el.innerHTML = `<button class="gdesk" type="button">${G_LOGO}<span>${t(waiting ? 'desk.waiting' : 'desk.signin')}</span></button>`;
+    el.querySelector('button')!.addEventListener('click', async () => {
+      if (waiting) { desk!.cancelLogin(); return; }
+      waiting = true; draw();
+      const cred = await desk!.googleLogin(locale).catch(() => null);
+      waiting = false;
+      if (cred) applyCredential(cred);
+      if (el.isConnected) draw();
+    });
+  };
+  draw();
+}
+
 /** Signed in before but the 1-hour token expired: ask Google quietly for a fresh one (One Tap / FedCM). */
 export async function refreshToken(timeoutMs = 4000): Promise<boolean> {
   if (!googleEnabled() || !profile.google) return false;
   if (tokenFresh()) return true;
+  if (desk) return !!profile.pass;   // (no quiet Google refresh inside the app: the pass carries it)
   try {
     const g = await loadGsi();
     return await new Promise<boolean>((res) => {
@@ -120,6 +154,6 @@ export async function refreshToken(timeoutMs = 4000): Promise<boolean> {
 
 export function signOut() {
   (window as any).google?.accounts?.id?.disableAutoSelect?.();
-  profile.google = false; profile.token = undefined; profile.exp = undefined; profile.picture = ''; profile.emailHash = undefined;
+  profile.google = false; profile.token = undefined; profile.exp = undefined; profile.picture = ''; profile.emailHash = undefined; profile.pass = undefined;
   changed();
 }

@@ -1,0 +1,19 @@
+// The game's window into the desktop shell (web/src/net/desktop.ts reads it as `window.porkourDesktop`).
+const { contextBridge, ipcRenderer } = require('electron');
+
+const init = ipcRenderer.sendSync('desk:init');
+let full = !!init.full, uncapped = !!init.uncapped;
+const fullFs = [];
+ipcRenderer.on('desk:full', (_e, on) => { full = !!on; for (const f of fullFs) { try { f(full); } catch { /* the page's problem */ } } });
+
+contextBridge.exposeInMainWorld('porkourDesktop', {
+  version: String(init.version),
+  googleLogin: (lang) => ipcRenderer.invoke('desk:login', String(lang || 'en')),
+  cancelLogin: () => ipcRenderer.send('desk:cancelLogin'),
+  isFull: () => full,
+  setFull: (on) => ipcRenderer.send('desk:setFull', !!on),
+  onFull: (f) => { if (typeof f === 'function') fullFs.push(f); },
+  uncapped: () => uncapped,
+  setUncapped: (on) => { uncapped = !!on; ipcRenderer.send('desk:setUncapped', uncapped); },
+  quit: () => ipcRenderer.send('desk:quit'),
+});

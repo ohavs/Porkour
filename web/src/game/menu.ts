@@ -8,6 +8,7 @@ import { online } from '../net/online';
 import { inviteLink } from '../net/lobby';
 import { level, xpForLevel, ownedOnly } from './shop';
 import { isOwner, canAdmin } from '../net/auth';
+import { desk, offerDesktop, DESKTOP_DOWNLOAD } from '../net/desktop';
 
 /** Admin tiles: an icon per action / switch (by its key or its key's prefix). */
 const AICON: Record<string, string> = {
@@ -70,7 +71,7 @@ const $ = (id: string) => document.getElementById(id)!;
 export class Menu {
   menuOpen = false;
   private advanced = false;
-  private page: 'settings' | 'controls' | 'exit' = 'settings';
+  private page: 'settings' | 'controls' | 'exit' | 'quit' = 'settings';
   private menu = $('menu');
   private panel = $('menuPanel');
   private admin = $('admin');
@@ -172,8 +173,10 @@ export class Menu {
       (room ? tile('invite', 'link', `${t('pm.invite')}<b>${room.code}</b>`, '', t('net.copyInvite')) : '') +
       (exitKind ? tile('page:exit', exitKind === 'exit' ? 'home' : 'exit', t(exitKind === 'exit' ? 'pm.exit' : exitKind === 'end' ? 'pm.end' : 'pm.leave'),
         'exit' + (this.page === 'exit' ? ' on' : ''), t(exitKind === 'exit' ? 'menu.toLobby' : exitKind === 'end' ? 'net.endGame' : 'net.leave')) : '') +
+      (desk ? tile('page:quit', 'power', t('desk.quit'), 'exit' + (this.page === 'quit' ? ' on' : '')) : '') +
       `</nav>`;
-    const body = this.page === 'controls' ? this.controlsPage() : this.page === 'exit' ? this.exitPage(exitKind!, play) : this.settingsPage();
+    const body = this.page === 'controls' ? this.controlsPage() : this.page === 'exit' ? this.exitPage(exitKind!, play)
+      : this.page === 'quit' ? this.quitPage() : this.settingsPage();
     this.panel.classList.add('pause');
     this.panel.innerHTML = rail + `<section class="ppage">${body}</section>`;
     this.wireMenu();
@@ -196,11 +199,15 @@ export class Menu {
       row(ui('music', 26), t('menu.musicS'), slider('music', SETTINGS.music)) +
       row(ui('mouse', 26), t('menu.mouse'), slider('sens', SETTINGS.sens, 3, 0.1)) +
       row(ui('full', 26), t('menu.full'), `<button class="chip small icn" data-b="full">${ui('full', 20)}${t(isFull() ? 'menu.fullOff' : 'menu.fullOn')}</button>`) +
+      (offerDesktop() ? `<div class="field srow" title="${t('desk.getD').replace(/"/g, '&quot;')}"><span class="sl">${ui('monitor', 26)}${t('desk.get')}</span>` +
+        `<a class="chip small icn" href="${DESKTOP_DOWNLOAD}" target="_blank" rel="noopener">${ui('download', 20)}${t('desk.download')}</a></div>` : '') +
       `<div class="btns"><button class="chip small icn" data-b="advanced">${ui('sliders', 20)}${t('menu.more')} ${this.advanced ? '▾' : isRtl() ? '◂' : '▸'}</button></div>` +
       (this.advanced ? `<div class="adv">` +
         f(ui('speaker', 20), t('menu.sfx'), slider('sfx', SETTINGS.sfx)) + f(ui('tree', 20), t('menu.ambience'), slider('ambience', SETTINGS.ambience)) +
         f(ui('updown', 20), t('menu.invert'), sw('invert', SETTINGS.invertY)) +
-        f(ui('rumble', 20), t('menu.rumble'), sw('rumble', SETTINGS.rumble !== false)) + this.graphics() + '</div>' : '');
+        f(ui('rumble', 20), t('menu.rumble'), sw('rumble', SETTINGS.rumble !== false)) +
+        (desk ? `<div class="field" title="${t('desk.uncappedD').replace(/"/g, '&quot;')}"><span class="sl">${ui('fps', 20)}${t('desk.uncapped')}</span>${sw('uncapped', desk.uncapped())}</div>` : '') +
+        this.graphics() + '</div>' : '');
   }
 
   /** Controls: a tile per action = its icon + the key / pad button, one word under it (the full sentence in the tooltip). */
@@ -221,6 +228,13 @@ export class Menu {
     return `<h2>${t('help.title')}</h2><div class="ctiles">` + A.map(([ic, raw, lbl, key, g, tip]) =>
       `<div class="ctile" title="${t(tip).replace(/"/g, '&quot;')}"><div class="ci">${raw || IC[ic as IconId]}</div><div class="ck">${cap(key, g)}</div><span>${t(lbl)}</span></div>`).join('') +
       `</div><div class="btns"><button class="chip small icn" data-b="help">${ui('keys', 20)}${t('pm.onScreen')} <kbd class="kc">H</kbd></button></div>`;
+  }
+
+  /** The desktop app: "Quit the game?" — ✔ / ✕. */
+  private quitPage() {
+    return `<div class="pexit">${ui('power', 96)}<h2>${t('desk.quitQ')}</h2>` +
+      `<div class="btns"><button class="chip big warn icn" data-b="quitYes">${ui('yes', 30)}${t('pm.yes')}</button>` +
+      `<button class="chip big plain icn" data-b="exitNo">${ui('close', 30)}${t('pm.no')}</button></div></div>`;
   }
 
   /** "Main menu?" — a big icon, one line, ✔ / ✕. */
@@ -245,6 +259,7 @@ export class Menu {
       if (name.startsWith('g:')) this.setGfx(name.slice(2) as keyof GfxOpts, on as never);
       if (name === 'showFps') { SETTINGS.fps = on; saveSettings(); }
       if (name === 'rumble') { SETTINGS.rumble = on; saveSettings(); }
+      if (name === 'uncapped') desk?.setUncapped(on);
       if (name === 'invert') { SETTINGS.invertY = on; saveSettings(); this.game.applySettings(); }
       if (name === 'full') { setFull(on).then(() => this.renderMenu()); return; }
       this.renderMenu();
@@ -280,6 +295,7 @@ export class Menu {
       if (k === 'admin') { this.close(false); this.toggleAdmin(); }
       if (k === 'invite') navigator.clipboard?.writeText(inviteLink()).then(() => this.game.hud.toast(t('net.copied'), 1.2, '', 'check'));
       if (k === 'exitNo') { this.page = 'settings'; this.renderMenu(); }
+      if (k === 'quitYes') { if (online.room) online.bye(); desk?.quit(); }
       if (k === 'exitYes') {
         if (online.room && online.isHost && this.game.mode === 'play') { online.regroup(); this.close(false); }   // end the game: the room stays together
         else if (online.room) this.onLeave?.();

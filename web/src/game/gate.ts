@@ -18,6 +18,12 @@ export async function gate(): Promise<void> {
     }
   } catch { /* */ }
   if (await hasAccess()) return;
+  return askCode();
+}
+
+/** The lock card (also when the server asks for a code later: the desktop app's first start, a code taken back). */
+export function askCode(): Promise<void> {
+  document.getElementById('gate')?.remove();
   return new Promise((resolve) => {
     const el = document.createElement('div');
     el.id = 'gate'; el.className = 'overlay show';
@@ -36,6 +42,7 @@ export async function gate(): Promise<void> {
     };
     el.querySelector('#gGo')!.addEventListener('click', go);
     input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+    input.addEventListener('keyup', (e) => e.stopPropagation());
     input.addEventListener('input', () => (err.textContent = ''));
     setTimeout(() => input.focus(), 50);
   });

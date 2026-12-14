@@ -1,7 +1,7 @@
 import { farmId } from '../world/farms';
 import { ICE_SERVERS, nextServer, serverUrl } from './config';
 import { accessCode } from './access';
-import { profile } from './auth';
+import { profile, setPass, tokenFresh } from './auth';
 import { ADMIN } from '../game/ctx';
 
 export interface Peer { id: number; uid: string; name: string; picture: string; google: boolean; slot: number; outfit: string; away?: boolean }
@@ -119,7 +119,7 @@ export class Online {
       const timer = setTimeout(() => { fail('timeout'); ws.close(); }, timeoutMs);
       ws.onopen = () => {
         opened = true;
-        this.send({ op: 'hello', v: 1, name: profile.name, token: profile.google ? profile.token : undefined, outfit: this.outfit, tab: tabId(), access: accessCode() || undefined, test: testAccount() || undefined });
+        this.send({ op: 'hello', v: 1, name: profile.name, token: profile.google && (tokenFresh() || !profile.pass) ? profile.token : undefined, pass: profile.google ? profile.pass : undefined, outfit: this.outfit, tab: tabId(), access: accessCode() || undefined, test: testAccount() || undefined });
       };
       ws.onmessage = (ev) => {
         if (this.ws !== ws) return;
@@ -130,7 +130,7 @@ export class Online {
           return;
         }
         let m: any; try { m = JSON.parse(ev.data); } catch { return; }
-        if (m.op === 'welcome') { done = true; clearTimeout(timer); this.me = m.you; this.googleOnServer = !!m.googleEnabled; if (Array.isArray(m.ice)) this.ice = m.ice; resolve(); }
+        if (m.op === 'welcome') { done = true; clearTimeout(timer); this.me = m.you; if (m.pass) setPass(m.pass); else if (m.authError) setPass(null); this.googleOnServer = !!m.googleEnabled; if (Array.isArray(m.ice)) this.ice = m.ice; resolve(); }
         if (m.op === 'error' && m.code === 'version') { fail('version'); }
         if (m.op === 'error' && m.code === 'access') { this.leaving = true; fail('access'); }   // early access: no valid code
         this.control(m);

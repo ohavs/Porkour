@@ -1,5 +1,6 @@
 import { online, testAccount, type Peer, type RoomInfo } from './online';
 import { ui } from '../game/uiIcons';
+import { askCode } from '../game/gate';
 import { profile, onProfile, googleEnabled, renderGoogleButton, refreshToken, setGuestName, signOut } from './auth';
 import { serverPick, serverUrl } from './config';
 import { t, lang, onLang, type Key } from '../i18n';
@@ -74,11 +75,13 @@ export class Lobby {
     if (this.always && googleEnabled() && !profile.google && !testAccount()) { this.view = 'signin'; this.render(); return; }
     if (online.connected && online.me) { this.afterConnect(); return; }
     this.view = 'connecting'; this.render();
-    if (profile.google) await refreshToken();
+    if (profile.google && !profile.pass) await refreshToken();
     try {
       await online.connect(this.opts.outfit());
       this.afterConnect();
     } catch (e) {
+      // no tester code (the desktop app's first start, a code taken back): the lock card, then straight on
+      if ((e as Error).message === 'access') { this.view = 'connecting'; this.render(); await askCode(); this.connect(); return; }
       this.view = 'error'; this.err = (e as Error).message; this.render();
     }
   }

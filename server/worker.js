@@ -28,7 +28,10 @@ export class Hub {
     this.hub = null;
     state.blockConcurrencyWhile(async () => {
       const all = await state.storage.list({ prefix: 'a:' });
-      this.hub = createHub(env, { load: () => [...all.values()], put: (a) => { state.storage.put('a:' + a.uid, a); } });
+      // (the key that signs sign-in passes: made once, kept, so passes outlive deploys and restarts)
+      let PASS_KEY = await state.storage.get('passKey');
+      if (!PASS_KEY) { PASS_KEY = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join(''); await state.storage.put('passKey', PASS_KEY); }
+      this.hub = createHub({ ...env, PASS_KEY }, { load: () => [...all.values()], put: (a) => { state.storage.put('a:' + a.uid, a); } });
     });
     // (no protocol-level pings from a Worker: a closed laptop shows up as silence instead)
     this.sweep = setInterval(() => {
