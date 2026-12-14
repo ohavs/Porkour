@@ -1,5 +1,6 @@
 import { PADDEV } from './padGlyph';
 import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
 import { clamp, wrapAngle } from '../core/util';
 import { step, owners, world, raycast, L as L_ } from '../core/physics';
 import type { Input } from '../core/input';
@@ -1018,6 +1019,26 @@ export class Game {
       this.net = new NetClient(this, online);
     }
     this.syncPeers();
+  }
+
+  /**
+   * Into another room on this same farm without reloading the page (s38, user: "lobby without reloads"): my own room's
+   * host (or a player of another room) becomes a player of the new one. The world is put back the way a freshly loaded
+   * page has it (every pig present, nothing held, no host-only ticking), then it follows the new host's snapshots
+   * exactly like a page that just joined. Only into a room as a player: becoming the host of a world that came from
+   * someone else's snapshots would start from half-copied state (that path still reloads).
+   */
+  switchOnline() {
+    this.bgWorker?.terminate(); this.bgWorker = null;
+    this.net = null; G.rec = null; G.mute = false;
+    this.seatHold.clear(); this.hostQuiet = false;
+    G.net = 'solo';
+    const safe = (f: () => void) => { try { f(); } catch (e) { console.error('switch', e); } };
+    for (const p of this.pigs) safe(() => { if (p.heldBy) p.heldBy.release?.(false); if (p.held) p.release(false); p.letGo(); p.predicting = false; });
+    safe(() => HANDS.reset());
+    for (const p of this.pigs) safe(() => { p.setPresent(true); p.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); });
+    this.goOnline('client');
+    if (this.mode === 'lobby') this.enterLobby();
   }
 
   /** Names, outfits, who is in the game (host decides presence; players get it in snapshots). */
