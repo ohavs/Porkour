@@ -93,6 +93,8 @@ export class Menu {
     const fullBtn = () => { bFull.querySelector('svg')?.remove(); bFull.insertAdjacentHTML('afterbegin', fullIcon()); };
     bFull.addEventListener('click', () => toggleFull()); fullBtn();
     onFull(() => { fullBtn(); if (this.menuOpen) this.renderMenu(); });
+    // a click outside the pause panel = back to the game (user s35)
+    this.menu.addEventListener('mousedown', (e) => { if (e.target === this.menu && this.menuOpen) this.close(); });
     this.soundIcon();
     onLang(() => { if (this.menuOpen) this.renderMenu(); if (ADMIN.open) this.renderAdmin(); });
     if (new URLSearchParams(location.search).has('admin')) setTimeout(() => this.toggleAdmin(), 50);
@@ -193,7 +195,7 @@ export class Menu {
       `<div class="field srow"><span class="sl">${muteBtn}${t('menu.sound')}</span>${slider('sound', muted ? 0 : SETTINGS.sfx)}</div>` +
       row(ui('music', 26), t('menu.musicS'), slider('music', SETTINGS.music)) +
       row(ui('mouse', 26), t('menu.mouse'), slider('sens', SETTINGS.sens, 3, 0.1)) +
-      row(ui('full', 26), t('menu.full'), sw('full', isFull())) +
+      row(ui('full', 26), t('menu.full'), `<button class="chip small icn" data-b="full">${ui('full', 20)}${t(isFull() ? 'menu.fullOff' : 'menu.fullOn')}</button>`) +
       `<div class="btns"><button class="chip small icn" data-b="advanced">${ui('sliders', 20)}${t('menu.more')} ${this.advanced ? '▾' : isRtl() ? '◂' : '▸'}</button></div>` +
       (this.advanced ? `<div class="adv">` +
         f(ui('speaker', 20), t('menu.sfx'), slider('sfx', SETTINGS.sfx)) + f(ui('tree', 20), t('menu.ambience'), slider('ambience', SETTINGS.ambience)) +
@@ -267,6 +269,7 @@ export class Menu {
       if (k.startsWith('page:')) { this.page = k.slice(5) as typeof this.page; this.renderMenu(); return; }
       if (k === 'resume') this.close();
       if (k === 'mute') { this.toggleSound(); this.renderMenu(); }
+      if (k === 'full') setFull(!isFull()).then(() => this.renderMenu());
       if (k === 'help') { this.close(); this.game.hud.flashHelp(20); }
       if (k === 'advanced') { this.advanced = !this.advanced; this.renderMenu(); }
       if (k === 'tune') {   // measure again from the graphics card's guess (while playing)

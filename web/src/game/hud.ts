@@ -218,6 +218,29 @@ export class Hud {
     document.getElementById('hud')!.appendChild(el);
     this.emotes.push({ el, at: (at as { pos?: THREE.Vector3 }).pos ? at as { pos: THREE.Vector3 } : tgt.clone(), h, until: performance.now() / 1000 + secs });
   }
+  /** Bob holds me: the arrows game over my pig (user s35) — a big W / A / S / D cap that pops to a new spot every time,
+   *  and the way-out bar under it. */
+  private qteEl: HTMLElement | null = null; private qteN = -1;
+  qte(pig: Pig, cam: THREE.Camera) {
+    const on = pig.mode === 'held' && pig.heldBy?.kind === 'farmer' && !pig.out;
+    if (!this.qteEl) { this.qteEl = document.createElement('div'); this.qteEl.id = 'qte'; document.body.appendChild(this.qteEl); }
+    const el = this.qteEl;
+    if (!on) { if (el.style.display !== 'none') el.style.display = 'none'; this.qteN = -1; return; }
+    el.style.display = '';
+    const a = pig.qteArrow(), n = pig.qte;
+    if (n !== this.qteN) {
+      this.qteN = n;
+      const key = PADDEV.on ? '' : ['', 'W', 'A', 'S', 'D'][a];
+      const rot = [0, 0, -90, 180, 90][a];
+      el.innerHTML = `<div class="qk" style="--dx:${Math.round(Math.sin(n * 2.3) * 60)}px;--dy:${Math.round(Math.cos(n * 1.7) * 40)}px">` +
+        `<svg viewBox="0 0 24 24" width="54" height="54" style="transform:rotate(${rot}deg)"><path d="M12 3 4 12h5v9h6v-9h5z" fill="#ffd166" stroke="#3b2412" stroke-width="2" stroke-linejoin="round"/></svg>` +
+        (key ? `<b>${key}</b>` : '') + `</div><span class="mbar"><i></i></span>`;
+    }
+    pig.visual.root.getWorldPosition(v1); v1.y += 1.6; v1.project(cam);
+    el.style.transform = `translate(${((v1.x + 1) / 2) * innerWidth}px, ${((1 - v1.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+    const bar = el.querySelector<HTMLElement>('.mbar i'); if (bar) bar.style.width = `${Math.round(clamp(pig.escape / Math.max(pig.escapeNeed(), 1), 0, 1) * 100)}%`;
+  }
+
   updateEmotes(cam: THREE.Camera) {
     const now = performance.now() / 1000;
     this.emotes = this.emotes.filter((e) => {
@@ -437,8 +460,8 @@ export class Hud {
     if (p) { /* (a snack in the hooves, above) */ }
     else if (pig.out) p = row(P(IC[pig.outReason === 'wolf' ? 'wolf' : 'flame'], `<span class="big">${Math.ceil(pig.outUntil - pig.now)}</span>`));
     else if (gl && !pig.held && !pig.handle) p = row(P(IC.lock), ...gl.jobs(pig).map((j) => P(IC.rmb, j.job === 'wheel' ? IC.circle : IC.grab, `<b>${j.n}/${j.of}</b>`)));
-    else if (pig.mode === 'held' && pig.heldBy?.kind === 'farmer') p = row(P(SPACE, IC.mash, mashBar(pig.escape, pig.escapeNeed())), P(kc('Q'), ICONS.fart));
-    else if (pig.mode === 'held' && (pig.heldBy?.kind === 'wolf' || pig.heldBy?.kind === 'trap')) p = row(P(SPACE, IC.mash, mashBar(pig.escape, pig.escapeNeed())));
+    else if (pig.mode === 'held' && pig.heldBy?.kind === 'farmer') p = row(P(kc('W'), kc('A'), kc('S'), kc('D')), P(kc('Q'), ICONS.fart));
+    else if (pig.mode === 'held' && (pig.heldBy?.kind === 'wolf' || pig.heldBy?.kind === 'trap')) p = row(P(IC.lmb, `<span class="hold">⏳</span>`, mashBar(pig.escape, pig.escapeNeed())));
     else if (pig.bacon) p = row(P(IC.flame, `<span class="big">${Math.ceil(pig.baconUntil - pig.now)}</span>`));
     else if (pig.mode === 'ragdoll' || pig.mode === 'held') p = row(P(SPACE, IC.mash));
     else if (pig.cage) p = G.cage?.canPick(pig) ? row(P(IC.rmb, IC.lock)) : '';

@@ -55,6 +55,10 @@
   #lTabs button:hover { color: var(--gold); }
   #lTabs button { display:flex; align-items:center; gap: 7px; } #lTabs button svg.ui { transition: transform .12s; } #lTabs button:hover svg.ui, #lTabs button.on svg.ui { transform: scale(1.12) rotate(-4deg); }
   #lTabs button.on { color: #fff; border-bottom-color: var(--gold); }
+  #lTabs button { position: relative; }
+  #lTabs button.soon::after { content: attr(data-soon); position:absolute; top: calc(100% + 6px); inset-inline-start: 50%; transform: translateX(-50%); white-space: nowrap;
+    background: #2a160a; color: var(--gold); border: 2px solid #1a0d05; border-radius: 10px; padding: 4px 10px; font-size: 15px; letter-spacing: 0; text-transform: none; z-index: 5; box-shadow: 0 3px 0 #000a; }
+  html[dir=rtl] #lTabs button.soon::after { transform: translateX(50%); }
   #lTop .lRight { margin-inline-start:auto; display:flex; align-items:center; gap: 10px; }
   #lParty { position:absolute; left:14px; top:74px; width: 230px; display:flex; flex-direction:column; gap: 7px; }
   #lParty .ptitle { font-family: Title; font-size: 18px; color: var(--gold); letter-spacing: 1px; text-transform: uppercase; display:flex; align-items:center; gap: 8px; }
@@ -443,6 +447,12 @@
   html[dir=rtl] #lKeys { left:auto; right:14px; }
   html[dir=rtl] #lPlayBox { right:auto; left:18px; }
   html[dir=rtl] .tin.ltr, html[dir=rtl] input[type=url] { direction: ltr; }
+  /* Bob's grab: the arrows game over the pig (hud.qte) */
+  #qte { position:fixed; left:0; top:0; z-index:6; pointer-events:none; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  #qte .qk { position:relative; transform: translate(var(--dx), var(--dy)); animation: qPop .22s cubic-bezier(.3,1.6,.5,1); filter: drop-shadow(0 3px 0 #0008); }
+  #qte .qk b { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font: 900 18px system-ui, sans-serif; color:#3b2412; padding-top: 8px; }
+  #qte .mbar { width: 110px; }
+  @keyframes qPop { from { transform: translate(var(--dx), var(--dy)) scale(.3); } to { transform: translate(var(--dx), var(--dy)) scale(1); } }
 </style>
 </head>
 <body>

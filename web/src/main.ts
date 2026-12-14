@@ -143,7 +143,7 @@ async function boot() {
   const ui = new LobbyUI({
     play: () => { audio.unlock(); if (lobby.inRoom) { if (online.isHost) lobby.action('start'); } else start(); },
     wardrobe: () => { audio.unlock(); wardrobe.open(); },
-    shop: () => { audio.unlock(); wardrobe.open('gadget'); },
+    shop: () => { audio.unlock(); },   // (user s35: "coming soon" — the button shows it)
     online: () => { audio.unlock(); lobby.open(); },
     settings: () => game.menu.open(),
     sound: () => game.menu.toggleSound(),
@@ -168,7 +168,13 @@ async function boot() {
   addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
   const room = params.get('room');
   // after the first frames are drawn (the first frame compiles every shader and can block for a while)
-  if (room || params.has('lobby')) requestAnimationFrame(() => requestAnimationFrame(() => lobby.open(room ?? '')));
+  // always online (user s35): on the real site the lobby signs in with Google, connects and opens my own room by itself
+  // (localhost test builds: only with ?online=1, else the old Online panel / invite links as before)
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  if (!local || params.has('online')) {
+    document.getElementById('tOnline')!.style.display = 'none';
+    requestAnimationFrame(() => requestAnimationFrame(() => lobby.auto(room ?? '')));
+  } else if (room || params.has('lobby')) requestAnimationFrame(() => requestAnimationFrame(() => lobby.open(room ?? '')));
   // gamepad in the menus: the topmost open overlay gets the focus ring (B = Esc, Start = menu / PLAY)
   const shown = (id: string) => { const e = document.getElementById(id); return e?.classList.contains('show') ? e : null; };
   const nav = new PadNav(input, {

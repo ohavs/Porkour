@@ -1142,4 +1142,10 @@ export const HE: Record<Key, string> = {
   'ea.code': 'קוד בודק',
   'ea.wrong': 'קוד שגוי',
   'net.err.access': 'משחק מקוון דורש קוד בודק (גישה מוקדמת). פתח פעם אחת את קישור הבודק שלך בדפדפן הזה.',
+  'menu.fullOn': 'למסך מלא',
+  'menu.fullOff': 'יציאה ממסך מלא',
+  'net.signInNeed': 'כדי לשחק צריך להתחבר עם גוגל (המשחק תמיד אונליין, עם החברים).',
+  'net.offline': 'לשחק בלי חיבור',
+  'net.joinFriend': 'קוד של חבר',
+  'lobby.soon': 'בקרוב!',
 };

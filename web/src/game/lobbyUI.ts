@@ -58,6 +58,7 @@ export class LobbyUI {
       e.stopPropagation();
       const k = b.dataset.t;
       if (k === 'wardrobe') h.wardrobe(); if (k === 'shop') h.shop(); if (k === 'online') h.online();
+      if (k === 'shop') { b.classList.add('soon'); b.dataset.soon = t('lobby.soon'); setTimeout(() => b.classList.remove('soon'), 1600); }
     }));
     document.getElementById('lPlay')!.addEventListener('click', (e) => { e.stopPropagation(); if (h.playMode() !== 'wait') h.play(); });
     document.getElementById('lSet')!.addEventListener('click', (e) => { e.stopPropagation(); h.settings(); });

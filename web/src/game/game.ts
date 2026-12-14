@@ -351,7 +351,8 @@ export class Game {
     inp.wallow = h.has('wallow'); inp.grab = h.has('grab');
     inp.attack = h.has('attack');
     if (first) {
-      const { pressed, released } = this.input.consume();
+      const { pressed, released, dir } = this.input.consume();
+      inp.dirP = dir;
       inp.jumpP = pressed.has('jump'); inp.sprintP = pressed.has('sprint'); inp.fartP = pressed.has('fart');
       inp.standP = pressed.has('stand'); inp.wallowP = pressed.has('wallow'); inp.grabP = pressed.has('grab');
       inp.grabR = released.has('grab'); inp.oinkP = pressed.has('oink');
@@ -511,7 +512,7 @@ export class Game {
     host?.endStep();
     if (G.net !== 'client') HANDS.stepHost(FIXED);
     if (G.net !== 'client' && (++this.nanT & 15) === 0) this.nanWatch();
-    if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; }
+    if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; this.scripted.dirP = 0; }
   }
 
   private handleEvents() {
@@ -1047,7 +1048,7 @@ export class Game {
     this.pacc += dt;
     let n = 0;
     while (this.pacc >= FIXED && n < 8) {
-      L.input = n === 0 ? pin : { ...pin, ...NO_PRESSES, emote: 0, passP: false, pocketP: false };
+      L.input = n === 0 ? pin : { ...pin, ...NO_PRESSES, emote: 0, passP: false, pocketP: false, dirP: 0 };
       G.mute = true;
       try { L.predictStep(FIXED); } finally { G.mute = false; }
       step();
@@ -1159,7 +1160,7 @@ export class Game {
         this.predict(dt, inp);
         this.net.sendInput(inp, this.local.predicting ? this.local.pose() : null);
         if (!this.local.predicting) this.local.input = inp;   // (the HUD's crosshair pick reads it)
-        if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; }   // test hook: a press is one frame
+        if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; this.scripted.dirP = 0; }   // test hook: a press is one frame
       }
       alpha = Math.max(0, this.net.frame(dt));
       // nothing from the host for a while (its link is down / reconnecting): say so instead of a silent freeze
@@ -1257,6 +1258,7 @@ export class Game {
     // caged: a lock pulses over the latch (that's where you pick it) instead of a sentence
     if (this.local.cage && !this.farm.cage.canPick(this.local)) this.hud.emote(this.farm.cage.latch, 'lock', 1.1, 0.5);
     this.hud.updateEmotes(this.gfx.camera);
+    this.hud.qte(this.local, this.gfx.camera);
     if (this.farmer) {
       this.hud.updateFarmer(this.farmer, this.local, this.gfx.camera);
       // music: a little faster per alert level, fastest in a chase

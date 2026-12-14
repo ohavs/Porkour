@@ -33,7 +33,7 @@ export const BOB = {
   freeGrace: 4,
   grabReach: 1.9, windup: 0.42, lunge: 0.3, lungeSpeed: 7, catchR: 1.15, recover: 0.85,
   // grip: lots of mashing, progress drains fast, and he shakes the pig every few seconds
-  escapeNeed: 24, escapeNeedMuddy: 14, shakeEvery: 2.2, shakeLoss: 4,
+  escapeNeed: 11, escapeNeedMuddy: 7, shakeEvery: 2.8, shakeLoss: 2,
   slapChance: 0.3, slapWind: 0.35, slap: 0.3, slapReach: 1.75, taunt: 2.2,
   danceChance: 0.18, danceTime: 7,
   // a pig right next to him: now and then he just breaks into a dance (once per pig per `danceNearCool` s; in a chase

@@ -99,6 +99,12 @@ export const EN_X = {
   'sign.bbq': 'BBQ',
   'ea.title': 'Early access', 'ea.code': 'Tester code', 'ea.wrong': 'Wrong code',
   'net.err.access': 'Online play needs a tester code (early access). Open your tester link once in this browser.',
+  'menu.fullOn': 'Go full screen',
+  'menu.fullOff': 'Leave full screen',
+  'net.signInNeed': 'Sign in with Google to play (with your friends, always online).',
+  'net.offline': 'Play offline',
+  'net.joinFriend': 'Friend\'s code',
+  'lobby.soon': 'Coming soon!',
 };
 
 export const ES_X: Record<keyof typeof EN_X, string> = {
@@ -190,4 +196,10 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'sign.bbq': 'BBQ',
   'ea.title': 'Acceso anticipado', 'ea.code': 'Código de tester', 'ea.wrong': 'Código incorrecto',
   'net.err.access': 'Para jugar en línea necesitas un código de tester (acceso anticipado). Abre tu enlace de tester una vez en este navegador.',
+  'menu.fullOn': 'Pantalla completa',
+  'menu.fullOff': 'Salir de pantalla completa',
+  'net.signInNeed': 'Inicia sesión con Google para jugar (siempre en línea, con tus amigos).',
+  'net.offline': 'Jugar sin conexión',
+  'net.joinFriend': 'Código de un amigo',
+  'lobby.soon': '¡Muy pronto!',
 };
