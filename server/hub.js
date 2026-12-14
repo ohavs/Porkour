@@ -9,8 +9,10 @@
 //
 // Env (E): GOOGLE_CLIENT_ID (enables verified Google accounts), EARLY_ACCESS=0 (anyone may play online, no tester code
 //      needed), TURN_KEY_ID + TURN_KEY_API_TOKEN (Cloudflare Realtime TURN: players behind strict routers still connect
-//      directly), OWNER_EMAIL_SHA256, GRACE_MS, SWITCH_MS, TURN_API, DEBUG.
+//      directly), PASS_KEY (signs sign-in passes; the Worker keeps one in its storage, else random per start),
+//      OWNER_EMAIL_SHA256, GRACE_MS, SWITCH_MS, TURN_API, DEBUG.
 import crypto from 'node:crypto';
+import { Buffer } from 'node:buffer';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { createFriends, memoryStore } from './friends.js';
 
@@ -121,6 +123,28 @@ function publicRooms() {
     .sort((a, b) => (a.state === 'lobby' ? 0 : 1) - (b.state === 'lobby' ? 0 : 1) || b.players - a.players).slice(0, 50);
 }
 
+// Sign-in passes (s36, the desktop app): a Google ID token lasts 1 h and the desktop app can't refresh it quietly
+// (Google sign-in runs in the system browser there). A verified Google sign-in gets a pass signed by this server
+// (30 days, renewed on every hello): the next hello with it is the same Google account, no new token needed.
+const PASS_KEY = String(E.PASS_KEY || crypto.randomBytes(32).toString('hex'));
+const PASS_DAYS = 30;
+const b64u = (b) => Buffer.from(b).toString('base64url');
+const passSig = (body) => crypto.createHmac('sha256', PASS_KEY).update(body).digest('base64url');
+function makePass(u) {
+  const body = b64u(JSON.stringify({ uid: u.uid, picture: u.picture, owner: !!u.owner, gn: u.gname, exp: Date.now() + PASS_DAYS * 86400_000 }));
+  return body + '.' + passSig(body);
+}
+function readPass(pass) {
+  const [body, sig] = String(pass ?? '').split('.');
+  if (!body || !sig || body.length > 2000) return null;
+  const want = passSig(body);
+  if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
+  try {
+    const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    return typeof p.uid === 'string' && p.uid.startsWith('g:') && p.exp > Date.now() ? p : null;
+  } catch { return null; }
+}
+
 async function identify(m) {
   const guestName = clean(m.name, 16) || 'Pig';
   // (tests only: a fake Google account per name — never set TEST_ACCOUNTS on a real server)
@@ -131,14 +155,20 @@ async function identify(m) {
         issuer: ['https://accounts.google.com', 'accounts.google.com'], audience: GOOGLE_CLIENT_ID,
       });
       const email = typeof payload.email === 'string' && payload.email_verified !== false ? payload.email.toLowerCase() : '';
+      const gname = clean(payload.given_name || payload.name, 16);
       return {
         uid: 'g:' + payload.sub, google: true, owner: !!email && OWNER_HASHES.has(sha256(email)),
-        name: clean(m.name, 16) || clean(payload.given_name || payload.name, 16) || 'Pig',
+        name: clean(m.name, 16) || gname || 'Pig', gname,
         picture: typeof payload.picture === 'string' && payload.picture.startsWith('https://') ? payload.picture : '',
       };
     } catch (e) {
-      return { uid: 'guest:' + crypto.randomUUID(), google: false, name: guestName, picture: '', error: 'auth' };
+      if (!m.pass) return { uid: 'guest:' + crypto.randomUUID(), google: false, name: guestName, picture: '', error: 'auth' };
     }
+  }
+  if (m.pass) {
+    const p = readPass(m.pass);
+    if (p) return { uid: p.uid, google: true, owner: !!p.owner, name: clean(m.name, 16) || clean(p.gn, 16) || 'Pig', gname: clean(p.gn, 16), picture: typeof p.picture === 'string' && p.picture.startsWith('https://') ? p.picture : '' };
+    return { uid: 'guest:' + crypto.randomUUID(), google: false, name: guestName, picture: '', error: 'auth' };
   }
   return { uid: 'guest:' + crypto.randomUUID(), google: false, name: guestName, picture: '' };
 }
@@ -247,7 +277,7 @@ async function control(ws, m) {
     }
     const ice = await turnServers();
     friends.hello(ws);
-    send(ws, { op: 'welcome', you: { uid: ws.user.uid, name: ws.user.name, picture: ws.user.picture, google: ws.user.google, owner: !!ws.user.owner, num: ws.user.num ?? '' }, authError: ws.user.error, googleEnabled: !!GOOGLE_CLIENT_ID, ...(ice ? { ice } : {}) });
+    send(ws, { op: 'welcome', you: { uid: ws.user.uid, name: ws.user.name, picture: ws.user.picture, google: ws.user.google, owner: !!ws.user.owner, num: ws.user.num ?? '' }, authError: ws.user.error, ...(ws.user.google ? { pass: makePass(ws.user) } : {}), googleEnabled: !!GOOGLE_CLIENT_ID, ...(ice ? { ice } : {}) });
     send(ws, friends.listFor(ws));
     return;
   }

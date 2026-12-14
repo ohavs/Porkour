@@ -64,6 +64,8 @@ const B = {
   enter: `<path d="M11 3.5h9v17h-9" fill="#c98a4b" ${O}/>` + line('M2.5 12h10m-3.4-3.6 3.6 3.6-3.6 3.6', '#fff6e6', 2.4),
   copy: `<rect x="3" y="7" width="11.5" height="13.5" rx="2" fill="#fff6e6" ${O}/><rect x="9" y="3" width="11.5" height="13.5" rx="2" fill="#ffd166" ${O}/>`,
   crown: `<path d="M3 8.5 7.5 12 12 5l4.5 7L21 8.5l-2 10H5z" fill="#ffd166" ${O}/><circle cx="12" cy="5" r="1.3" fill="#ff7a5a" ${O}/>`,
+  download: `<path d="M3.5 15.5v4h17v-4" fill="none" stroke="${INK}" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 15.5v4h17v-4" fill="none" stroke="#fff6e6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` + line('M12 3.5v10m-4-4 4 4 4-4', '#7bd88f', 2.6),
+  power: line('M12 3v8', '#ff8a6a', 2.8) + line('M7.2 6.6a7.5 7.5 0 1 0 9.6 0', '#ff8a6a', 2.8),
 };
 export type UiIcon = keyof typeof B;
 /** A universal menu icon at a given size (px). */

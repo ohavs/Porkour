@@ -1208,4 +1208,13 @@ export const HE: Record<Key, string> = {
   "fr.n.noroom": "לא בחדר",
   "fr.n.here": "כבר ביחד",
   "fr.n.expired": "מאוחר מדי",
+  "desk.signin": "התחברות עם Google",
+  "desk.waiting": "תמשיך בדפדפן…",
+  "desk.uncapped": "FPS ללא הגבלה",
+  "desk.uncappedD": "בלי הגבלת פריימים, V-Sync כבוי (מהפעם הבאה שתפתח את המשחק)",
+  "desk.quit": "יציאה",
+  "desk.quitQ": "לצאת מהמשחק?",
+  "desk.get": "אפליקציה למחשב",
+  "desk.download": "הורדה",
+  "desk.getD": "Porkour ל-Windows: חלק יותר, מסך מלא אמיתי, ו-ShadowPlay מקליט אותו",
 };

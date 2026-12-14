@@ -2,12 +2,17 @@
  * Full screen (user request). Entering it also asks Chrome / Edge to keep the Esc key for the game
  * (Keyboard Lock): Esc then opens the menu instead of leaving full screen (hold Esc to leave).
  */
-export const isFull = () => !!document.fullscreenElement;
+import { desk } from '../net/desktop';
+
+// (the desktop app: the window's own full screen — Esc never leaves it, F11 toggles it)
+export const isFull = () => desk ? desk.isFull() : !!document.fullscreenElement;
 const listeners: (() => void)[] = [];
 export const onFull = (f: () => void) => listeners.push(f);
 document.addEventListener('fullscreenchange', () => { listeners.forEach((f) => f()); if (!isFull()) (navigator as any).keyboard?.unlock?.(); });
+desk?.onFull(() => listeners.forEach((f) => f()));
 
 export async function setFull(on: boolean) {
+  if (desk) { desk.setFull(on); return; }
   try {
     if (on && !isFull()) {
       await document.documentElement.requestFullscreen({ navigationUI: 'hide' });

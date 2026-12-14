@@ -161,6 +161,10 @@
   #status { position:absolute; left:22px; bottom:22px; font-size:18px; line-height:1.35; }
   #toast { position:absolute; left:50%; top:18%; transform:translateX(-50%); font-family: Title; font-size: 40px; color: var(--gold); opacity:0; transition: opacity .3s; white-space:nowrap; text-align:center; }
   #toast small { display:block; font-family: Body; font-size: 22px; color: var(--cream); margin-top: 4px; }
+  /* the desktop app's "Sign in with Google" (signs in in the system browser; Google's dark pill look) */
+  .gdesk { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px; border-radius: 20px;
+    background: #131314; color: #e3e3e3; border: 1px solid #8e918f; font: 500 14px/1 Roboto, Arial, sans-serif; cursor: pointer; }
+  .gdesk:hover { background: #1f1f20; }
   /* top-right icon buttons */
   #topbtns { position:absolute; right:16px; top:14px; display:flex; gap:10px; pointer-events:auto; }
   .ibtn { position:relative; width:44px; height:44px; border-radius:50%; border:none; background: rgba(40,22,8,.5);

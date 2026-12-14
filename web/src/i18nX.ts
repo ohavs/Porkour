@@ -160,6 +160,15 @@ export const EN_X = {
   "fr.n.noroom": "Not in a room",
   "fr.n.here": "Already together",
   "fr.n.expired": "Too late",
+  "desk.signin": "Sign in with Google",
+  "desk.waiting": "Continue in your browser…",
+  "desk.uncapped": "Unlimited FPS",
+  "desk.uncappedD": "No frame cap, V-Sync off (from the next start of the game)",
+  "desk.quit": "Quit",
+  "desk.quitQ": "Quit the game?",
+  "desk.get": "PC app",
+  "desk.download": "Download",
+  "desk.getD": "Porkour for Windows: smoother, real full screen, ShadowPlay records it",
 };
 
 export const ES_X: Record<keyof typeof EN_X, string> = {
@@ -312,4 +321,13 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   "fr.n.noroom": "No está en una sala",
   "fr.n.here": "Ya estáis juntos",
   "fr.n.expired": "Demasiado tarde",
+  "desk.signin": "Iniciar sesión con Google",
+  "desk.waiting": "Continúa en tu navegador…",
+  "desk.uncapped": "FPS sin límite",
+  "desk.uncappedD": "Sin límite de fotogramas, V-Sync desactivado (al volver a abrir el juego)",
+  "desk.quit": "Salir",
+  "desk.quitQ": "¿Salir del juego?",
+  "desk.get": "App para PC",
+  "desk.download": "Descargar",
+  "desk.getD": "Porkour para Windows: más fluido, pantalla completa de verdad, ShadowPlay lo graba",
 };

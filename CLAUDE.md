@@ -160,6 +160,22 @@ Dead by Daylight, Party Animals.
   Tests: `server/test.js` (grace, rejoin, restart, 2 regroups in a row), scratchpad `mp4.cjs` = 4 browsers (`?draw=0` =
   skip drawing, test only). Measured (farm 1, 4 players): delta ≈ 0.85–1.3 kB / snapshot / player (≈ 30 kB/s each,
   host upload ≈ 0.9 Mbps for 3), keyframe ≈ 16 kB, P2P RTT 6–15 ms locally, interpolation delay 70–90 ms.
+- **Desktop app (s36, `desktop/`)**: Electron thin shell (`main.js`, `preload.js` → `window.porkourDesktop`, read by
+  `web/src/net/desktop.ts`) that loads https://ohavs.github.io/Porkour/ (`PORKOUR_URL` = another build). Own window full
+  screen (F11 / the game's button; Esc stays the game's), no background throttling, high-performance GPU (Chromium
+  switch + Windows' per-exe GPU preference in HKCU), "Unlimited FPS" switch in settings → More (next start: no frame
+  limit, v-sync off), "Quit" tile in the pause menu, offline page + retry, only game pages in the window (links → system
+  browser). **Google sign-in**: the in-game button (`.gdesk`) → main opens a one-off listener on 127.0.0.1 (random
+  port + state) and `desktop-login.html` (web/public) in the system browser → GIS there → redirect to
+  `127.0.0.1:port/cb?t=<ID token>` → the game. The server then gives a **pass** (`hub.js` `makePass` / `readPass`: HMAC,
+  30 days, renewed on every hello; key `PASS_KEY` = kept in the Durable Object's storage, random per start on Node) and
+  the exe connects with it (no quiet Google refresh inside an app). Build + release: `.github/workflows/desktop.yml`
+  (windows-latest, electron-builder NSIS one-click per-user installer, GitHub Release `v<version>` when
+  `desktop/package.json`'s version has none) → `https://github.com/ohavs/Porkour/releases/latest/download/Porkour-Setup.exe`
+  (the web settings show a "PC app" download row on Windows). Installed apps update themselves (electron-updater, on
+  quit). Shell change = bump `desktop/package.json` version. Unsigned → SmartScreen "More info → Run anyway". Local
+  test: `cd desktop && npm i && node node_modules/electron/install.js`, then Playwright `_electron` under `xvfb-run`
+  (scratchpad `desk/etest*.cjs`; `PORKOUR_DEBUG=1` prints the login URL).
 - **Performance (2026-11-13)** — scale by *kinds*, not copies; keep it this way when adding content:
   static models MUST be placed through farm helpers (`building` / `decor` / `fence`, or push to `out.statics`) →
   `instanceStatic` turns every repeated part into chunked (36 m) InstancedMeshes; procedural models MUST call
@@ -415,7 +431,11 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    **Left**: (c) **lobby without reloads** — postponed to its own session (s35 look: every farm system assumes one farm
    per page load, and switching host → player in place touches ~80 `G.net` checks); cheapest first step = joining a
    friend's room on the same farm without a reload. (e) PR + merge, then the desktop app.
-   **Desktop app (user 2026-12-14, decided, not built yet)**: friends want an exe (ShadowPlay doesn't record the browser;
+   Session 36 (user: "start with what you think"): ✅ **desktop app** (`desktop/`, see the Desktop paragraph in Tech),
+   ✅ **sign-in passes** (server-signed, 30 days, sliding: Google stays signed in without a fresh token — needed by the
+   exe, helps the web too), ✅ the server asking for a code (exe's first start, a code taken back) = the same lock card
+   as the gate (user: "the screen that was, much prettier" — never the online panel's error text).
+   **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
    vsync off option, force the high-performance GPU, no background throttling; Google login opens in the system browser;
@@ -713,6 +733,11 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
+- **Session 36 (new)**: **the PC app** — on a Windows PC: Esc → Settings → "PC app" → Download (or the link
+  https://github.com/ohavs/Porkour/releases/latest/download/Porkour-Setup.exe) → Windows warns (unknown publisher) →
+  "More info" → "Run anyway" → it installs and opens full screen. First start: the tester code card, then "Sign in with
+  Google" opens your browser → pick the account → back in the game. Does it all work? Smoother than the browser?
+  ShadowPlay records it? (Settings → More → "Unlimited FPS" = more frames, from the next start.)
 - **Session 35 (new)**: **friends** — top bar "Friends" (👥): your name (change it there) + your #number (copy it to a
   friend), search a name / #number → Add; requests pop up at the top (✓ / ✕); the list shows who's online and where;
   Invite = come to my room, Join = ask to get into theirs (each button rests 30 s, shows ✓ sent / ✕ declined). Clear?

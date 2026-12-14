@@ -2,6 +2,9 @@
 import { spawn } from 'node:child_process';
 import WebSocket from 'ws';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const PORT = 8099;
 /** TARGET=worker npm test = the same test against the Cloudflare version (wrangler dev). */
@@ -10,7 +13,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function startServer(extra = { EARLY_ACCESS: '0', TEST_ACCOUNTS: '1' }, port = PORT) {
   const vars = { GRACE_MS: '1500', SWITCH_MS: '1500', ...extra };
   if (WORKER) {   // the Cloudflare version (worker.js) in wrangler's local runtime
-    const args = ['wrangler', 'dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(port + 100), ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])];
+    // (a fresh storage folder every run: accounts saved by an earlier run would change the friends' names)
+    const store = fs.mkdtempSync(path.join(os.tmpdir(), 'porkour-wrangler-'));
+    const args = ['wrangler', 'dev', '--persist-to', store, '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(port + 100), ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])];
     const p = spawn('npx', args, { detached: true, env: { ...process.env, NO_PROXY: '*', no_proxy: '*' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let log = '';
     await new Promise((r, j) => {
@@ -278,6 +283,18 @@ try {
     B2.send({ op: 'fr', a: 'remove', num: A.me.num });
     let fb2 = await B2.next('friends'); while (fb2.list.length) fb2 = await B2.next('friends');
     for (const c of [A, B2, C, G]) c.ws.close();
+  }
+  // ---- sign-in passes (desktop app): a Google sign-in gets a pass; the pass alone = the same account next time
+  {
+    const c1 = client(); await c1.open; c1.send({ op: 'hello', v: 1, name: 'Pat', tab: 'p1', test: 'pat' });
+    const w1 = await c1.next('welcome'); assert.ok(w1.pass, 'a Google sign-in gets a pass'); c1.ws.close();
+    const c2 = client(); await c2.open; c2.send({ op: 'hello', v: 1, name: 'Pat', tab: 'p2', token: 'expired', pass: w1.pass });
+    const w2 = await c2.next('welcome'); assert.equal(w2.you.uid, 'g:test-pat'); assert.equal(w2.you.google, true); assert.ok(w2.pass, 'renewed');
+    assert.equal(w2.authError, undefined); c2.ws.close();
+    const [body, sig] = w1.pass.split('.');
+    const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, 'base64url').toString()), uid: 'g:someone-else' })).toString('base64url') + '.' + sig;
+    const c3 = client(); await c3.open; c3.send({ op: 'hello', v: 1, name: 'Pat', tab: 'p3', pass: forged });
+    const w3 = await c3.next('welcome'); assert.equal(w3.you.google, false, 'a forged pass = guest'); assert.equal(w3.authError, 'auth'); assert.equal(w3.pass, undefined); c3.ws.close();
   }
   console.log('server test: OK');
 } catch (e) {
