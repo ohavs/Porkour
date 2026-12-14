@@ -12,11 +12,12 @@
 //      directly), OWNER_EMAIL_SHA256, GRACE_MS, SWITCH_MS, TURN_API, DEBUG.
 import crypto from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createFriends, memoryStore } from './friends.js';
 
 export const VERSION = 1;
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 
-export function createHub(E = {}) {
+export function createHub(E = {}, store = memoryStore()) {
 // Public value (not a secret): the OAuth client id the game uses for "Sign in with Google" (web/src/net/config.ts).
 const BUILT_IN_GOOGLE_CLIENT_ID = '186251969828-09ngofot9gbr3p951dmm2ad88oo9upum.apps.googleusercontent.com';
 const GOOGLE_CLIENT_ID = (E.GOOGLE_CLIENT_ID || BUILT_IN_GOOGLE_CLIENT_ID).trim();
@@ -108,6 +109,7 @@ function newCode() {
 }
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max);
 function send(ws, obj) { if (ws.isOpen()) ws.out(JSON.stringify(obj)); }
+const friends = createFriends({ conns, send, clean, store });
 const peerInfo = (ws) => ({ id: ws.pid, uid: ws.user.uid, name: ws.user.name, picture: ws.user.picture, google: ws.user.google, slot: ws.slot, outfit: ws.outfit, away: !!ws.gone });
 function roomInfo(r) {
   const host = r.peers.get(r.hostId);
@@ -121,6 +123,8 @@ function publicRooms() {
 
 async function identify(m) {
   const guestName = clean(m.name, 16) || 'Pig';
+  // (tests only: a fake Google account per name — never set TEST_ACCOUNTS on a real server)
+  if (E.TEST_ACCOUNTS === '1' && m.test) return { uid: 'g:test-' + clean(m.test, 24), google: true, name: guestName, picture: '' };
   if (m.token && GOOGLE_CLIENT_ID) {
     try {
       const { payload } = await jwtVerify(String(m.token), googleKeys, {
@@ -154,6 +158,7 @@ function join(ws, r, want = {}, fresh = true) {
     broadcast(r, { op: 'peer_back', peer: peerInfo(ws), fresh }, ws);
     if (fresh && ws.pid === r.hostId) broadcast(r, { op: 'host', id: ws.pid }, ws);   // a new page: new direct connections
     broadcast(r, { op: 'room', room: roomInfo(r) }, ws);
+    friends.touchRoom(r);
     return;
   }
   // the host is away switching farms: its tab gets seat 0 back and becomes the host again; seat 0 waits for it
@@ -172,6 +177,7 @@ function join(ws, r, want = {}, fresh = true) {
   broadcast(r, { op: 'peer_join', peer: peerInfo(ws) }, ws);
   if (returning) broadcast(r, { op: 'host', id: pid }, ws);
   broadcast(r, { op: 'room', room: roomInfo(r) }, ws);
+  friends.touchRoom(r);
 }
 /** The connection dropped without a goodbye: the seat waits GRACE for the same tab to come back. */
 function away(ws) {
@@ -181,7 +187,7 @@ function away(ws) {
   ws.graceTimer = setTimeout(() => { if (ws.room === r) leave(ws, 'lost'); }, GRACE);
 }
 function closeRoom(r, reason) {
-  for (const p of r.peers.values()) { p.room = null; send(p, { op: 'closed', reason }); }
+  for (const p of r.peers.values()) { p.room = null; send(p, { op: 'closed', reason }); friends.touch(p.user?.uid); }
   rooms.delete(r.code);
 }
 
@@ -189,6 +195,7 @@ function leave(ws, reason = 'left') {
   const r = ws.room; if (!r) return;
   ws.room = null; clearTimeout(ws.graceTimer);
   r.peers.delete(ws.pid);
+  friends.touch(ws.user?.uid); friends.touchRoom(r);
   // the host is switching farms (its page reloads): the room waits for it
   if (r.switchUntil > Date.now() && (ws.pid === r.hostId || !r.hostId)) {
     if (ws.pid === r.hostId) {
@@ -230,6 +237,8 @@ async function control(ws, m) {
     ws.tab = clean(m.tab, 40);
     ws.user = await identify(m);
     ws.user.tester = testerOf(m.access);
+    // (TEST_ACCOUNTS: a code-free test account)
+    if (E.TEST_ACCOUNTS === '1' && m.test) ws.user.tester = 1;
     if (EARLY_ACCESS && !ws.user.owner && !ws.user.tester) {
       ws.user = null;
       send(ws, { op: 'error', code: 'access' });
@@ -237,7 +246,9 @@ async function control(ws, m) {
       return;
     }
     const ice = await turnServers();
-    send(ws, { op: 'welcome', you: { uid: ws.user.uid, name: ws.user.name, picture: ws.user.picture, google: ws.user.google, owner: !!ws.user.owner }, authError: ws.user.error, googleEnabled: !!GOOGLE_CLIENT_ID, ...(ice ? { ice } : {}) });
+    friends.hello(ws);
+    send(ws, { op: 'welcome', you: { uid: ws.user.uid, name: ws.user.name, picture: ws.user.picture, google: ws.user.google, owner: !!ws.user.owner, num: ws.user.num ?? '' }, authError: ws.user.error, googleEnabled: !!GOOGLE_CLIENT_ID, ...(ice ? { ice } : {}) });
+    send(ws, friends.listFor(ws));
     return;
   }
   if (!ws.user || ws.user.pending) return send(ws, { op: 'error', code: 'hello' });
@@ -283,6 +294,7 @@ async function control(ws, m) {
       if (typeof m.public === 'boolean') r.public = m.public;
       if (m.name) r.name = clean(m.name, 28) || r.name;
       if (typeof m.save === 'string') r.save = clean(m.save, 40);   // the host's story save ("💾 2 · ★★☆☆☆"), shown to the players
+      friends.touchRoom(r);
       return broadcast(r, { op: 'room', room: roomInfo(r), regroup: m.regroup === true || undefined });
     }
     case 'kick': {
@@ -298,6 +310,7 @@ async function control(ws, m) {
     }
     case 'name': {
       ws.user.name = clean(m.name, 16) || ws.user.name;
+      friends.rename(ws, ws.user.name);   // (a Google account: its friends see the new name too)
       if (r) broadcast(r, { op: 'peer_update', peer: peerInfo(ws) });
       return;
     }
@@ -326,6 +339,7 @@ async function control(ws, m) {
       send(to, { op: 'grant', admin: !!m.admin, from: ws.user.name });
       return send(ws, { op: 'granted', to: to.cid, name: to.user.name, admin: !!m.admin });
     }
+    case 'fr': return friends.op(ws, m);
     // WebRTC signalling for the direct (peer-to-peer) connection: forwarded to one peer of the room
     case 'signal': {
       const p = r?.peers.get(Number(m.to)); if (!p) return;
@@ -369,11 +383,12 @@ function closed(ws, code) {
   if (!conns.delete(ws)) return;
   if (DEBUG) console.log('close', ws.cid, code);
   away(ws);
+  friends.touch(ws.user?.uid);
 }
 /** The status page ("/"). */
 function status(at = '') {
   let players = 0; for (const r of rooms.values()) players += r.peers.size;
-  return { name: 'porkour-server', version: VERSION, rooms: rooms.size, players, google: !!GOOGLE_CLIENT_ID, access: EARLY_ACCESS, turn: !!(TURN_ID && TURN_TOKEN), at };
+  return { name: 'porkour-server', version: VERSION, rooms: rooms.size, players, accounts: friends.count(), google: !!GOOGLE_CLIENT_ID, access: EARLY_ACCESS, turn: !!(TURN_ID && TURN_TOKEN), at };
 }
 
 return { open, message, closed, status, publicRooms, conns, EARLY_ACCESS, GOOGLE_CLIENT_ID };

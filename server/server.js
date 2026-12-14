@@ -3,11 +3,24 @@
 // RENDER_SERVICE_NAME (shown on the status page) + everything hub.js reads.
 import http from 'node:http';
 import { WebSocketServer } from 'ws';
+import fs from 'node:fs';
 import { createHub } from './hub.js';
+import { memoryStore } from './friends.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
-const hub = createHub(process.env);
+// friends' accounts: DATA_FILE (a JSON file) when set, else memory only (Render's free disk is wiped on every deploy
+// anyway: the Cloudflare server is the one that keeps them)
+function fileStore(file) {
+  const all = new Map();
+  try { for (const a of JSON.parse(fs.readFileSync(file, 'utf8'))) all.set(a.uid, a); } catch { /* new */ }
+  let t = null;
+  return {
+    load: () => [...all.values()],
+    put(a) { all.set(a.uid, a); t ??= setTimeout(() => { t = null; fs.writeFile(file, JSON.stringify([...all.values()]), () => {}); }, 1000); },
+  };
+}
+const hub = createHub(process.env, process.env.DATA_FILE ? fileStore(process.env.DATA_FILE) : memoryStore());
 
 const server = http.createServer((req, res) => {
   const headers = { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' };

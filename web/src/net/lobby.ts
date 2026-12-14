@@ -1,4 +1,4 @@
-import { online, type Peer, type RoomInfo } from './online';
+import { online, testAccount, type Peer, type RoomInfo } from './online';
 import { ui } from '../game/uiIcons';
 import { profile, onProfile, googleEnabled, renderGoogleButton, refreshToken, setGuestName, signOut } from './auth';
 import { serverPick, serverUrl } from './config';
@@ -43,7 +43,7 @@ export class Lobby {
   private preGame = false;
   get inRoom() { return !!online.room && this.preGame && !this.inGame; }
 
-  constructor(private game: Game, private opts: { start: () => void; wardrobe: () => void; outfit: () => string; onRoom: () => void }) {
+  constructor(private game: Game, private opts: { start: () => void; wardrobe: () => void; outfit: () => string; onRoom: () => void; friends?: () => void }) {
     this.el = document.getElementById('lobby')!;
     online.on('*', (m) => this.onMsg(m));
     // leaving this page (a reload onto the room's farm): out of the room first, so the server doesn't seat a clone
@@ -71,7 +71,7 @@ export class Lobby {
 
   private async connect() {
     if (!serverUrl()) { this.view = 'error'; this.err = 'noserver'; this.render(); return; }
-    if (this.always && googleEnabled() && !profile.google) { this.view = 'signin'; this.render(); return; }
+    if (this.always && googleEnabled() && !profile.google && !testAccount()) { this.view = 'signin'; this.render(); return; }
     if (online.connected && online.me) { this.afterConnect(); return; }
     this.view = 'connecting'; this.render();
     if (profile.google) await refreshToken();
@@ -311,7 +311,9 @@ export class Lobby {
     const r = online.room!, host = online.isHost;
     const slots = [0, 1, 2, 3].map((i) => {
       const p = [...online.peers.values()].find((x) => x.slot === i);
-      return `<div class="pslot ${p ? (p.id === online.myId ? 'me' : '') : 'add'}"><i class="dot" style="background:${hex(PLAYER_COLORS[i])}"></i>${p ? this.peerHtml(p, host) : `<span class="dim">+</span>`}</div>`;
+      // (a free seat = invite a friend)
+      return p ? `<div class="pslot ${p.id === online.myId ? 'me' : ''}"><i class="dot" style="background:${hex(PLAYER_COLORS[i])}"></i>${this.peerHtml(p, host)}</div>`
+        : `<button class="pslot add" data-a="friends" title="${esc(t('fr.invite'))}"><i class="dot" style="background:${hex(PLAYER_COLORS[i])}"></i>${ui('plus', 18)}${ui('people', 20)}</button>`;
     }).join('');
     return `<div class="ptitle">${t('lobby.room')} <b>${r.code}</b><button class="chip small icn" data-a="invite" title="${esc(t('net.copyInvite'))}">${ui('link', 20)}</button></div>${slots}` +
       `<div id="lChat" class="pchat"></div><div class="prow"><input class="tin" id="lMsg" dir="auto" maxlength="160" placeholder="${esc(t('net.say'))}"><button class="chip small" data-a="say">↵</button></div>` +
@@ -325,6 +327,7 @@ export class Lobby {
       const a = b.dataset.a!;
       if (a === 'say') { const m = val('lMsg'); if (m) { online.chat(m); (el.querySelector('#lMsg') as HTMLInputElement).value = ''; } return; }
       if (a === 'leave') { online.leave(); location.href = location.pathname; return; }
+      if (a === 'friends') { this.opts.friends?.(); return; }
       if (a === 'joinc') {   // a friend's room: this page reloads into it (it may play another farm)
         const c = val('pCode').toUpperCase(); if (c.length !== 4 || c === online.room?.code) return;
         online.leave(); const u = new URL(location.href); u.searchParams.set('room', c); u.searchParams.delete('lobby'); location.href = u.toString(); return;
