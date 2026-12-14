@@ -52,6 +52,8 @@ import { HANDS } from '../world/hands';
 import { FpHands } from './fpHands';
 import { Markers } from './markers';
 import { FarmMap } from './farmMap';
+import { ThrowArc } from './throwArc';
+import { busy } from './loader';
 import { G, ADMIN } from './ctx';
 import { SETTINGS, setPreset, saveSettings } from './settings';
 import { GRASS_LEVEL, LAMP_LIGHTS, DETAIL_DIST, PRESET_ORDER, presetOf, setTuned } from '../render/quality';
@@ -78,6 +80,7 @@ export class Game {
   cam: CamRig;
   /** The Tab farm map + the minimap (game/farmMap.ts). */
   map!: FarmMap;
+  arc!: ThrowArc;
   hud!: Hud;
   menu!: Menu;
   farmer: Farmer | null = null;
@@ -146,7 +149,7 @@ export class Game {
     const slow = fps < cap * 0.7 || (this.gfx.dyn <= 0.65 && fps < cap * 0.9);
     s.low = slow ? s.low + 1 : 0;
     if (s.low >= 2 && i > 0) {
-      SETTINGS.tuned = PRESET_ORDER[i - 1]; setTuned(SETTINGS.tuned); setPreset('auto'); saveSettings(); this.applyGfx();
+      SETTINGS.tuned = PRESET_ORDER[i - 1]; setTuned(SETTINGS.tuned); setPreset('auto'); saveSettings(); void this.applyGfxBusy();
       this.hud.toast(t('toast.tuned', { p: t(('g.' + SETTINGS.tuned) as Key) }), 2.4, '', 'gear');
       this.retune();
     } else if (SETTINGS.tuned !== cur && !slow) { SETTINGS.tuned = cur; setTuned(cur); saveSettings(); }   // runs fine: remember it
@@ -280,6 +283,7 @@ export class Game {
     G.jail = new Jail(scene, this.farm.places.stash);
     this.markers = new Markers(scene, this);
     this.map = new FarmMap(this, bounds);
+    this.arc = new ThrowArc(this.gfx.scene);
     this.round.miniSlot.appendChild(this.map.mini);
     this.map.applyHud();
     (window as any).__G = G;
@@ -335,6 +339,14 @@ export class Game {
     for (let i = 0; i < 30; i++) this.fixed(false);
   }
 
+  /** The same, behind the loader (user s37: picking a preset froze the game a second): new shaders compile while it shows. */
+  applyGfxBusy() {
+    return busy(async () => {
+      this.applyGfx();
+      const r = this.gfx.renderer;
+      try { await Promise.race([r.compileAsync(this.gfx.scene, this.gfx.camera), new Promise((ok) => setTimeout(ok, 6000))]); } catch { /* the next frame compiles it */ }
+    });
+  }
   /** Graphics options → renderer, grass, lamp lights, small-detail distance. */
   applyGfx() {
     const o = SETTINGS.gfx;
@@ -676,6 +688,7 @@ export class Game {
     safe(() => { if (!cage.open) cage.setOpen(true, ''); });
     for (const p of this.pigs) safe(() => { if (p.heldBy) p.heldBy.release?.(false); p.letGo(); });
     safe(() => { HANDS.reset(); });
+    safe(() => { this.map?.wp.clear(); });
     safe(() => { this.farmer?.resetRound(this.farm.farmerSpawn); });
     for (const p of this.pigs) if (!p.absent) safe(() => { if (p.out) p.outUntil = G.time; p.respawn(); });
     for (const p of this.pigs) safe(() => { p.clearSnacks(); p.clearBuzz(); p.pockets.length = 0; });
@@ -1200,6 +1213,7 @@ export class Game {
     this.round.render(dt, this.gfx.camera);
     this.markers.update(this.gfx.camera, this.gfx.renderer.getPixelRatio());
     this.map.update();
+    { const L = this.local, lob = this.mode === 'lobby'; this.arc.update(L, lob ? L.input.yaw : this.cam.yaw, lob ? L.input.pitch : this.cam.pitch, dt); }
     if (this.menu.blocking) document.getElementById('clickHint')?.classList.remove('show');
     for (const pr of this.farm.props) pr.synced.apply(alpha);
     this.gates.render(alpha);
@@ -1273,11 +1287,12 @@ export class Game {
     const goal = this.round.targetFor(this.local.held);
     this.hud.update(this.local, SETTINGS.fps ? this.fps : 0, goal ? IC[WHERE_IC[goal.where]] : '');
     this.hud.reticle(this.local, this.gfx.camera, this.mode !== 'play' ? 0 : fp ? 2 : 1);
+    this.map.wp.update(this.gfx.camera, this.mode === 'play' && this.running && !this.local.out ? this.local.pos : null, dt);
     if (G.net !== 'solo') this.hud.updateTags(this.pigs, this.local, this.gfx.camera);
     // caged: a lock pulses over the latch (that's where you pick it) instead of a sentence
     if (this.local.cage && !this.farm.cage.canPick(this.local)) this.hud.emote(this.farm.cage.latch, 'lock', 1.1, 0.5);
     this.hud.updateEmotes(this.gfx.camera);
-    this.hud.qte(this.local, this.gfx.camera);
+    this.hud.qte(this.local);
     this.hud.gulag(this.local);
     if (this.farmer) {
       this.hud.updateFarmer(this.farmer, this.local, this.gfx.camera);

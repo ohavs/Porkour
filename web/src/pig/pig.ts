@@ -64,7 +64,7 @@ export const DANCE_SPIN = 4;
 
 export const PIG = {
   mass: 30, walk: 4.8, standWalk: 3.5, sprint: 10.5, accel: 40, airAccel: 10, airBrake: 14,
-  jump: 7.6, standJump: 7.0, fartUp: 9.8, fartFwd: 6, qteTime: 1.1, pickAgain: 6, fartCd: 6, sprintCd: 5, sprintDur: 1.6, stamDrain: 4.2, stamFill: 3.2,
+  jump: 7.6, standJump: 7.0, fartUp: 9.8, fartFwd: 6, qteTime: 1.8, pickAgain: 6, fartCd: 6, sprintCd: 5, sprintDur: 1.6, stamDrain: 4.2, stamFill: 3.2,
   /** Beer mode: drunk past `vomit` (the meter's mark), Q = throw up instead of a fart — it blasts you backward into the air
    * (a fart the other way round); past `vomitAuto` it can come up by itself (per second). It sobers you up a bit. */
   vomit: 0.7, vomitAuto: 0.95, vomitRate: 0.05, vomitUp: 8.6, vomitBack: 7.5, vomitSober: 0.35,
@@ -78,7 +78,7 @@ export const PIG = {
    * a slow click mustn't throw the pack away. */
   useClick: 0.45,
   // grip (real physics): lift force = liftMax × g × gripLift, drag force = dragMax × g × gripDrag; throw swing time
-  gripLift: 1.2, gripDrag: 0.6, swing: 0.14,
+  gripLift: 1.2, gripDrag: 0.6, swing: 0.14, throwArc: 0.6,
 };
 
 /**
@@ -509,12 +509,12 @@ export class Pig implements Holdable {
       // user s35: no Space mashing. Bob holds me = the arrows game (an arrow pops up, press that one of W A S D: right =
       // a step out, wrong = a step back; it hops to a new arrow if I'm slow); wolves / traps = hold the left mouse button
       const bob = this.heldBy.kind === 'farmer';
-      this.escape = Math.max(0, this.escape - dt * (bob ? 0.35 : 0.8));
+      this.escape = Math.max(0, this.escape - dt * (bob ? 0.1 : 0.8));
       if (inp.fartP) this.tryFart();
       if (bob) {
         if (inp.dirP) {
           if (inp.dirP === this.qteArrow()) { this.escape += 1; G.audio.play('tick', { pos: this.pos, vol: 0.7, pitch: 1.2 + this.escape * 0.04 }); }
-          else this.escape = Math.max(0, this.escape - 1.2);
+          else this.escape = Math.max(0, this.escape - 1);
           this.qte++; this.qteAt = this.now;
         } else if (this.now - this.qteAt > PIG.qteTime) { this.qte++; this.qteAt = this.now; }
       } else if (inp.attack || inp.jump) this.escape += dt * 4;
@@ -1142,7 +1142,8 @@ export class Pig implements Holdable {
       else this.startHit();
     }
     if (inp.attackR && this.held && this.chargeStart >= 0) {
-      const quick = this.now - this.chargeStart < this.clickT(), c = this.charge();
+      const quick = this.now - this.chargeStart < this.clickT(), c = this.aimC();
+      this.throwAimed = !quick && !G.lobby;
       this.chargeStart = -1;
       const snack = quick ? snackOf(this.held) : null;
       if (snack) this.useSnack(snack);   // (smoking already: a fresh one from the pack — user s29: only one came out)
@@ -1151,7 +1152,7 @@ export class Pig implements Holdable {
       else if (quick && weaponOf(this.held)) this.startHit();   // a weapon: click = whack (hold = throw it)
       // a click = a short throw, hold = further (user: "LMB throws" — the old click-to-bash was a mystery);
       // light things: a real swing (hand flies forward, the thing follows), then let go; heavy ones: a shove
-      else if (this.held.mass > this.liftMax || pushOf(this.held)) this.throwHeld(quick ? 0.25 : c);
+      else if (this.held.mass > this.liftMax || pushOf(this.held)) this.throwHeld(quick ? 0.25 : this.charge());
       else { this.swingT = 0; this.swingC = quick ? 0.3 : c; }
     }
     if (this.swingT >= 0) {
@@ -1379,17 +1380,32 @@ export class Pig implements Holdable {
     if (h.kind === 'pig') { (h as Pig).startRagdoll(null, false); (h as Pig).pigFreeAt = this.now + PIG.pickAgain; }
   }
 
-  private throwHeld(c: number) {
-    const h = this.held; if (!h) return;
+  /**
+   * Aimed throw (user s37: "an arc from the thing to where it lands, distance forward / back with the mouse"): while LMB
+   * is held, the camera's tilt sets how far (look further away = further), the elevation is fixed — the HUD draws the
+   * same arc (`throwArc.ts`). The lobby keeps the timed wind-up (its camera is fixed).
+   */
+  aimC(pitch = this.input.pitch) { return G.lobby ? this.charge() : clamp((1.05 - pitch) / 1.25, 0, 1); }
+  /** Is a held LMB an aimed throw right now (past the click time, a light thing)? */
+  aiming() { return this.chargeStart >= 0 && !!this.held && this.now - this.chargeStart >= this.clickT() && !(this.held.mass > this.liftMax || pushOf(this.held)); }
+  /** The velocity a throw at power c gives the held thing (aimed = the arc's elevation, else the old look-based one). */
+  throwVel(c: number, aimed: boolean, yaw: number, pitch: number, out: THREE.Vector3) {
+    const h = this.held; if (!h) return out.set(0, 0, 0);
     const heavy = h.mass > this.liftMax || !!pushOf(h);
-    const pitch = clamp(-this.input.pitch, -0.3, 0.7) + 0.32;
-    const dir = v1.set(Math.sin(this.input.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(this.input.yaw) * Math.cos(pitch));
+    const el = aimed && !heavy ? PIG.throwArc : clamp(-pitch, -0.3, 0.7) + 0.32;
     const sp = (PIG.throwMin + (PIG.throwMax - PIG.throwMin) * c) * Math.sqrt(clamp(14 / Math.max(h.mass, 6), 0.2, 1.4)) * (heavy ? 0.35 : 1)
       * (this.standing ? PIG.throwStand : 1) * (this.boosted('spinach') ? SNACK.throwK : 1);
+    return out.set(Math.sin(yaw) * Math.cos(el) * sp + this.vel.x * 0.5, Math.sin(el) * sp + Math.max(this.vel.y, 0) * 0.5, Math.cos(yaw) * Math.cos(el) * sp + this.vel.z * 0.5);
+  }
+  private throwAimed = false;
+  private throwHeld(c: number) {
+    const h = this.held; if (!h) return;
+    const v = this.throwVel(c, this.throwAimed, this.input.yaw, this.input.pitch, v1);
+    this.throwAimed = false;
     this.release(true);
     if (this.thrown && this.thrown.h !== h) ignorePair(this.body, this.thrown.h.body, false);
     ignorePair(this.body, h.body, true); this.thrown = { h, until: this.now + 0.35 };
-    h.body.setLinvel({ x: dir.x * sp + this.vel.x * 0.5, y: dir.y * sp + Math.max(this.vel.y, 0) * 0.5, z: dir.z * sp + this.vel.z * 0.5 }, true);
+    h.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
     // keep the spin the swing gave it (plus a little tumble)
     const av = h.body.angvel();
     h.body.setAngvel({ x: av.x + (Math.random() - 0.5) * 4, y: av.y + (Math.random() - 0.5) * 4, z: av.z + (Math.random() - 0.5) * 4 }, true);

@@ -1,4 +1,6 @@
 import { initPocketThumbs } from './game/pockets';
+import { installLoader } from './game/loader';
+import { installDeskUpdate } from './game/deskUpdate';
 import { PadNav } from './game/padNav';
 import { PADDEV } from './game/padGlyph';
 import { initPhysics } from './core/physics';
@@ -58,6 +60,8 @@ loadSettings();
 initShop();
 if (isOwner()) ownerPerks();   // the owner's account: all the coins, the top level
 initLang();
+installLoader();
+installDeskUpdate();
 applyDom();
 const params = new URLSearchParams(location.search);
 const bar = document.querySelector('#bar > div') as HTMLElement;

@@ -203,7 +203,9 @@
   #bobmark i { position:absolute; bottom:0; width:6px; right:-8px; background: var(--gold); border-radius:3px; box-shadow:0 0 0 2px #3b2412; }
   #bobmark.pulse span { animation: pulse .5s ease-in-out infinite; display:inline-block; }
   .flash { animation: flash .6s steps(2) infinite; } @keyframes flash { 50% { opacity:.35; } }
-  #fps { position:absolute; right:8px; bottom:6px; font-size:12px; opacity:.6; }
+  #fps { position:absolute; left:16px; top:58px; font: 700 14px system-ui, 'Segoe UI', sans-serif; color:#b6e36a; padding: 1px 8px; border-radius: 8px; background: rgba(40,22,8,.7); direction: ltr; }
+  #fps:empty { display:none; }
+  html[dir=rtl] #fps { top:74px; }
   /* overlays */
   /* friends (s35): the card, the popups, the badge on the top-bar button */
   .friendsCard { width: 520px; max-height: calc(100vh - 60px); overflow-y: auto; }
@@ -476,21 +478,25 @@
   html[dir=rtl] .ibtn .k { right:auto; left:-4px; }
   html[dir=rtl] #help { right:auto; left:16px; }
   html[dir=rtl] #clock { left:auto; right:16px; padding: 4px 6px 4px 12px; }
-  html[dir=rtl] #missions { right:auto; left:16px; }
   html[dir=rtl] #admin { left:auto; right:12px; }
   html[dir=rtl] .sw:not(#wItems .sw) { transform: scaleX(-1); } html[dir=rtl] .panel .adv .sw { transform: scale(-.85, .85); }
   html[dir=rtl] svg.ui.dirx { transform: scaleX(-1); }
-  html[dir=rtl] #fps { right:auto; left:8px; }
   html[dir=rtl] #lParty { left:auto; right:14px; padding: 6px 2px 8px 6px; }
   html[dir=rtl] #lKeys { left:auto; right:14px; }
   html[dir=rtl] #lPlayBox { right:auto; left:18px; }
   html[dir=rtl] .tin.ltr, html[dir=rtl] input[type=url] { direction: ltr; }
+  /* (user s37: placeholders RTL too — an empty field reads right to left; what you type keeps its own direction) */
+  html[dir=rtl] input:placeholder-shown:not([type=range]):not(#lServer):not(#gCode):not(#lCode), html[dir=rtl] textarea:placeholder-shown { direction: rtl; }
+  html[dir=rtl] :not(#lServer):not(#gCode):not(#lCode)::placeholder { direction: rtl; }
   /* Bob's grab: the arrows game over the pig (hud.qte) */
-  #qte { position:fixed; left:0; top:0; z-index:6; pointer-events:none; display:flex; flex-direction:column; align-items:center; gap:6px; }
-  #qte .qk { position:relative; transform: translate(var(--dx), var(--dy)); animation: qPop .22s cubic-bezier(.3,1.6,.5,1); filter: drop-shadow(0 3px 0 #0008); }
-  #qte .qk b { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font: 900 18px system-ui, sans-serif; color:#3b2412; padding-top: 8px; }
-  #qte .mbar { width: 110px; }
-  @keyframes qPop { from { transform: translate(var(--dx), var(--dy)) scale(.3); } to { transform: translate(var(--dx), var(--dy)) scale(1); } }
+  #qte { position:fixed; left:50%; top:58%; transform:translate(-50%,-50%); z-index:6; pointer-events:none; display:flex; flex-direction:column; align-items:center; gap:8px; }
+  #qte .qk { position:relative; filter: drop-shadow(0 3px 0 #0008); }
+  #qte .qk.pop { animation: qPop .2s cubic-bezier(.3,1.6,.5,1); }
+  #qte .qk b { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font: 900 20px system-ui, sans-serif; color:#3b2412; padding-top: 9px; }
+  #qte .qp { display:flex; gap:7px; direction: ltr; }
+  #qte .qp i { width: 16px; height: 16px; border-radius: 50%; background: rgba(40,22,8,.75); border: 3px solid #2a160a; box-shadow: inset 0 0 0 2px rgba(255,209,102,.35); }
+  #qte .qp i.on { background: #b6e36a; }
+  @keyframes qPop { from { transform: scale(.5); } to { transform: scale(1); } }
   #gulagCard { position:absolute; left:50%; top: 96px; transform: translateX(-50%); display:none; flex-direction:column; gap: 6px; padding: 12px 18px; border-radius: 16px;
     background: linear-gradient(#6a4325, #4a2c16); border: 3px solid #2a160a; box-shadow: inset 0 0 0 2px rgba(255,209,102,.35), 0 6px 0 #0006; min-width: 300px; max-width: 92vw; z-index: 7; pointer-events:none; }
   #gulagCard.show { display:flex; }

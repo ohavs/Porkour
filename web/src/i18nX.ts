@@ -164,11 +164,13 @@ export const EN_X = {
   "desk.waiting": "Continue in your browser…",
   "desk.uncapped": "Unlimited FPS",
   "desk.uncappedD": "No frame cap, V-Sync off (from the next start of the game)",
-  "desk.quit": "Quit",
-  "desk.quitQ": "Quit the game?",
+  "desk.quit": "Close game",
+  "desk.quitQ": "Close the game?",
   "desk.get": "PC app",
   "desk.download": "Download",
   "desk.getD": "Porkour for Windows: smoother, real full screen, ShadowPlay records it",
+  "ask.noBuy": "Leave without buying it?",
+  "map.pockets": "Pockets", "map.dist": "{n} m", "upd.down": "Updating while you play…", "upd.ready": "Update ready", "upd.restart": "Restart",
 };
 
 export const ES_X: Record<keyof typeof EN_X, string> = {
@@ -325,9 +327,11 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   "desk.waiting": "Continúa en tu navegador…",
   "desk.uncapped": "FPS sin límite",
   "desk.uncappedD": "Sin límite de fotogramas, V-Sync desactivado (al volver a abrir el juego)",
-  "desk.quit": "Salir",
-  "desk.quitQ": "¿Salir del juego?",
+  "desk.quit": "Cerrar juego",
+  "desk.quitQ": "¿Cerrar el juego?",
   "desk.get": "App para PC",
   "desk.download": "Descargar",
   "desk.getD": "Porkour para Windows: más fluido, pantalla completa de verdad, ShadowPlay lo graba",
+  "ask.noBuy": "¿Salir sin comprarlo?",
+  "map.pockets": "Bolsillos", "map.dist": "{n} m", "upd.down": "Actualizando mientras juegas…", "upd.ready": "Actualización lista", "upd.restart": "Reiniciar",
 };

@@ -123,7 +123,7 @@ export class Menu {
   }
   private choosePreset(c: PresetChoice) {
     setPreset(c); saveSettings();
-    this.game.applyGfx();
+    void this.game.applyGfxBusy();
     this.game.hud.toast(t('toast.preset', { p: this.presetName(c) }), 1.4);
     if (this.menuOpen) this.renderMenu();
   }
@@ -133,7 +133,9 @@ export class Menu {
     SETTINGS.gfx = { ...SETTINGS.gfx, [k]: v };
     const same = PRESET_ORDER.find((p) => (Object.keys(PRESETS[p]) as (keyof GfxOpts)[]).every((key) => PRESETS[p][key] === SETTINGS.gfx[key]));
     SETTINGS.preset = same && presetOf(SETTINGS.preset) === same ? SETTINGS.preset : same ?? 'custom';
-    saveSettings(); this.game.applyGfx();
+    saveSettings();
+    // (the cheap ones just apply; shadows / outline / bloom / smoothing rebuild shaders: behind the loader)
+    if (['shadows', 'outline', 'bloom', 'aa', 'grass'].includes(k)) void this.game.applyGfxBusy(); else this.game.applyGfx();
   }
 
   // ---------------------------------------------------------------- settings menu
@@ -173,7 +175,7 @@ export class Menu {
       (room ? tile('invite', 'link', `${t('pm.invite')}<b>${room.code}</b>`, '', t('net.copyInvite')) : '') +
       (exitKind ? tile('page:exit', exitKind === 'exit' ? 'home' : 'exit', t(exitKind === 'exit' ? 'pm.exit' : exitKind === 'end' ? 'pm.end' : 'pm.leave'),
         'exit' + (this.page === 'exit' ? ' on' : ''), t(exitKind === 'exit' ? 'menu.toLobby' : exitKind === 'end' ? 'net.endGame' : 'net.leave')) : '') +
-      (desk ? tile('page:quit', 'power', t('desk.quit'), 'exit' + (this.page === 'quit' ? ' on' : '')) : '') +
+      tile('page:quit', 'power', t('desk.quit'), 'exit' + (this.page === 'quit' ? ' on' : '')) +   // (user s37: in the browser too)
       `</nav>`;
     const body = this.page === 'controls' ? this.controlsPage() : this.page === 'exit' ? this.exitPage(exitKind!, play)
       : this.page === 'quit' ? this.quitPage() : this.settingsPage();
@@ -198,6 +200,7 @@ export class Menu {
       `<div class="field srow"><span class="sl">${muteBtn}${t('menu.sound')}</span>${slider('sound', muted ? 0 : SETTINGS.sfx)}</div>` +
       row(ui('music', 26), t('menu.musicS'), slider('music', SETTINGS.music)) +
       row(ui('mouse', 26), t('menu.mouse'), slider('sens', SETTINGS.sens, 3, 0.1)) +
+      row(ui('fps', 26), t('g.showFps'), sw('showFps', !!SETTINGS.fps)) +
       row(ui('full', 26), t('menu.full'), `<button class="chip small icn" data-b="full">${ui('full', 20)}${t(isFull() ? 'menu.fullOff' : 'menu.fullOn')}</button>`) +
       (offerDesktop() ? `<div class="field srow" title="${t('desk.getD').replace(/"/g, '&quot;')}"><span class="sl">${ui('monitor', 26)}${t('desk.get')}</span>` +
         `<a class="chip small icn" href="${DESKTOP_DOWNLOAD}" target="_blank" rel="noopener">${ui('download', 20)}${t('desk.download')}</a></div>` : '') +
@@ -295,7 +298,11 @@ export class Menu {
       if (k === 'admin') { this.close(false); this.toggleAdmin(); }
       if (k === 'invite') navigator.clipboard?.writeText(inviteLink()).then(() => this.game.hud.toast(t('net.copied'), 1.2, '', 'check'));
       if (k === 'exitNo') { this.page = 'settings'; this.renderMenu(); }
-      if (k === 'quitYes') { if (online.room) online.bye(); desk?.quit(); }
+      if (k === 'quitYes') {
+        if (online.room) online.bye();
+        if (desk) desk.quit();
+        else { window.close(); setTimeout(() => location.replace('bye.html'), 200); }   // (a tab the game didn't open can't close itself: a goodbye page)
+      }
       if (k === 'exitYes') {
         if (online.room && online.isHost && this.game.mode === 'play') { online.regroup(); this.close(false); }   // end the game: the room stays together
         else if (online.room) this.onLeave?.();
@@ -327,8 +334,7 @@ export class Menu {
       f(ui('pencil', 20), t('g.outline'), sw('g:outline', !!G0.outline)) + f(ui('sparkle', 20), t('g.bloom'), sw('g:bloom', !!G0.bloom)) +
       f(ui('smooth', 20), t('g.aa'), lv('aa', [[0, 'menu.off'], [1, 'FXAA'], [2, 'SMAA']])) +
       f(ui('pixels', 20), t('g.dpr'), lv('dpr', [[1, '1×'], [1.5, '1.5×'], [2, '2×']])) +
-      f(ui('gauge', 20), t('g.fpsCap'), lv('fpsCap', [[0, 'g.max'], [60, '60'], [30, '30']])) +
-      f(ui('fps', 20), t('g.showFps'), sw('showFps', !!SETTINGS.fps)) + '</div>';
+      f(ui('gauge', 20), t('g.fpsCap'), lv('fpsCap', [[0, 'g.max'], [60, '60'], [30, '30']])) + '</div>';
   }
 
   // ---------------------------------------------------------------- admin panel
@@ -375,10 +381,12 @@ export class Menu {
     let body = '';
     switch (this.aTab) {
       case 'me':
-        body = grid(tog('fly', 'a.fly'), tog('god', 'a.ghost'), tog('fp', 'a.fp'), tog('noCooldowns', 'a.cooldowns'), tog('easyEscape', 'a.escape')) +
-          grid(btn('respawn', 'a.respawn'), btn('mud', 'a.mud'), btn('knock', 'a.knockMe'), btn('hurtMe', 'a.hurtMe'), btn('killMe', 'a.killMe'), btn('tp:bush', 'a.tpBush'), hasTp('wheat') ? btn('tp:wheat', 'a.tpWheat') : '') +
-          sec('a.teleport') + `<div class="tp">${f.places.tp.filter(([k]) => k !== 'wheat').map(([k]) => `<button data-tp="${k}" title="${tip(('a.' + k) as Key)}"><b>📍</b>${short(t(('a.' + k) as Key))}</button>`).join('')}</div>` +
-          (G.net !== 'solo' ? sec('a.online') + `<div id="aNet" class="hint"></div>` + rng('netLag', 'a.netLag', ADMIN.netLag, 0, 500, 25) + grid(tog('predict', 'a.predict')) : '');
+        // (user s37: "far too much in there; the cage release much higher") — the cage release first, the rest trimmed
+        body = grid(btn('free', 'a.freeAll', g.local.cage != null), btn('respawn', 'a.respawn')) +
+          grid(tog('fly', 'a.fly'), tog('god', 'a.ghost'), tog('noCooldowns', 'a.cooldowns'), tog('easyEscape', 'a.escape')) +
+          grid(btn('mud', 'a.mud'), btn('knock', 'a.knockMe'), btn('killMe', 'a.killMe')) +
+          sec('a.teleport') + `<div class="tp">${f.places.tp.map(([k]) => `<button data-tp="${k}" title="${tip(('a.' + k) as Key)}"><b>📍</b>${short(t(('a.' + k) as Key))}</button>`).join('')}</div>` +
+          (G.net !== 'solo' ? sec('a.online') + `<div id="aNet" class="hint"></div>` : '');
         break;
       case 'players': {
         const rows = g.pigs.map((p, i) => ({ p, i })).filter(({ p }) => !p.absent && p !== g.local).map(({ p, i }) =>
@@ -389,44 +397,38 @@ export class Menu {
         break;
       }
       case 'bob':
-        body = grid(tog('bob', 'a.bob'), tog('chill', 'a.chill'), tog('showSight', 'a.showSight')) + rng('bbqTime', 'a.bbq', ADMIN.bbqTime, 5, 120, 5) +
+        body = grid(tog('bob', 'a.bob'), tog('chill', 'a.chill')) + rng('bbqTime', 'a.bbq', ADMIN.bbqTime, 5, 120, 5) +
           sec('a.alert') + `<div class="tiles" style="grid-template-columns:repeat(4,1fr)">${[0, 1, 2, 3].map((l) => `<button data-a="alert:${l}" class="tile${g.farmer?.level === l ? ' on' : ''}" title="${tip(('alert.' + l) as Key)}"><b>${['😴', '🤨', '😠', '🤬'][l]}</b>${l}</button>`).join('')}</div>` +
-          grid(btn('catch', 'a.catchMe'), btn('bobCarry', 'a.bobCarry'), btn('slap', 'a.bobSlap'), btn('bobDown', 'a.bobDown'), btn('bobHunt', 'a.bobHunt'),
-            btn('dance', 'a.bobDance'), btn('danceNear', 'a.bobDanceNear'), btn('mow', 'a.bobMow'), btn('bed', 'a.bobSleep'), g.farm.house?.bed ? btn('bedNow', 'a.bobBedNow') : '',
+          grid(btn('catch', 'a.catchMe'), btn('bobDown', 'a.bobDown'), btn('bobHunt', 'a.bobHunt'), btn('dance', 'a.bobDance'),
+            g.farm.house?.bed ? btn('bedNow', 'a.bobBedNow') : btn('bed', 'a.bobSleep'),
             g.loos.length ? btn('loo:go', 'a.looGo') : '', g.phones?.wall ? btn('phone:ring', 'a.phoneRing') : '', g.hammock ? btn('nap:go', 'a.napGo') : '', g.porch ? btn('coffee:go', 'a.coffeeGo') : '', g.lunch ? btn('lunch:go', 'a.lunchGo') : '', g.shower ? btn('shower:go', 'a.showerGo' as Key) : '',
-            btn('grill', 'a.grillNow'), btn('free', 'a.freeAll'), btn('dogMe', 'a.dogMe'), btn('trapMe', 'a.trapMe'), btn('roosterMe', 'a.roosterMe'), btn('turkeyMe', 'a.turkeyMe'));
+            btn('grill', 'a.grillNow'));
         break;
       case 'world':
         body = rng('hour', 'a.time', +G.hour.toFixed(1), 0, 23.9, 0.1) + rng('daySpeed', 'a.timeSpeed', ADMIN.daySpeed, 0, 20, 0.5) +
           grid(tog('freezeTime', 'a.freeze'), btn('day', 'a.toDay'), btn('night', 'a.toNight'), btn('wolves', 'a.wolves'), btn('nowolves', 'a.noWolves')) +
-          sec('a.fire') + grid(btn('fireball:me', 'a.fireballMe'), btn('fireball:bob', 'a.fireballBob'), btn('tp:grill', 'a.tpGrill')) +
-          sec('a.mines') + grid(tog('mines', 'a.minesOn'), btn('mine:me', 'a.mineMe'), btn('mine:bob', 'a.mineBob'), btn('mines:new', 'a.minesNew'), g.gulag ? btn('tp:gulag', 'a.tpGulag') : '') +
-          rng('gameSpeed', 'a.gameSpeed', ADMIN.gameSpeed, 0.25, 3, 0.25) +
+          grid(btn('fireball:bob', 'a.fireballBob'), tog('mines', 'a.minesOn'), btn('mine:me', 'a.mineMe')) +
           sec('a.mods') + grid(...(['none', 'rain', 'fog', 'grumpy', 'market'] as const).map((m) => `<button data-a="mod:${m}" class="tile${G.mod === m ? ' on' : ''}"><b>${adminIcon('mod:' + m)}</b>${m === 'none' ? t('menu.off') : short(t(('mod.' + m) as Key))}</button>`),
             `<button data-a="mod:random" class="tile${ADMIN.mod === 'random' ? ' on' : ''}" title="${tip('a.modRandom')}"><b>🎲</b>${short(t('a.modRandom'))}</button>`) +
           sec('a.round') + rng('roundMins', 'a.roundMins', ADMIN.roundMins, 1, 20, 1) +
-          grid(btn('roundWin', 'a.roundWin'), btn('loot100', 'a.loot100'), btn('roundEnd', 'a.roundEnd'), btn('roundNew', 'a.roundNew')) +
-          `<div class="field"><b class="fi">📈</b><span>${short(t('a.fps'))}</span><div class="seg" data-fps="1"><button data-v="1" class="${SETTINGS.fps ? 'on' : ''}">${t('menu.on')}</button><button data-v="0" class="${!SETTINGS.fps ? 'on' : ''}">${t('menu.off')}</button></div></div>`;
+          grid(btn('roundWin', 'a.roundWin'), btn('loot100', 'a.loot100'), btn('roundEnd', 'a.roundEnd'), btn('roundNew', 'a.roundNew'));
         break;
       case 'farm':
         body = (G.net === 'solo' ? grid(...FARM_IDS.map((x) => `<button data-farm="${x}" class="tile${farmId() === x ? ' on' : ''}"><b>${FARM_EMOJI[x] ?? '🏡'}</b>${short(t(('farm.' + x) as Key))}</button>`)) : '') +
           (f.chain ? sec('a.chain') + grid(...f.chain.adminButtons().map(([k, l]) => btn(k, l as Key))) : '') +
-          sec('a.gates') + grid(btn('gates:lock', 'a.gatesLock'), btn('gates:shut', 'a.gatesShut'), btn('gates:open', 'a.gatesOpen'), btn('gate:smash', 'a.gateSmash'), btn('gate:bob', 'a.gateBob'), btn('tp:gate', 'a.tpGate')) +
-          (g.loos.length ? sec('a.loo') + grid(btn('loo:in', 'a.looIn'), btn('loo:bolt', 'a.looBolt'), btn('loo:tip', 'a.looTip'), btn('tp:loo', 'a.tpLoo'), btn('tp:safe', 'a.tpSafe')) : '') +
-          (g.phones ? sec('a.phone') + grid(btn('phone:prank', 'a.phonePrank'), btn('phone:plug', 'a.phonePlug'), btn('tp:phone', 'a.tpPhone'), btn('tp:pay', 'a.tpPay'), btn('clock:strike', 'a.clockStrike')) : '') +
-          (g.hammock ? sec('a.nap') + grid(btn('nap:in', 'a.napIn'), btn('nap:swing', 'a.napSwing'), btn('nap:mud', 'a.napMud'), btn('tp:hammock', 'a.tpHammock')) : '') +
-          (g.lunch ? sec('a.lunch') + grid(btn('lunch:go', 'a.lunchGo'), btn('lunch:chair', 'a.lunchChair'), btn('lunch:hot', 'a.lunchHot'), btn('lunch:mud', 'a.lunchMud'), btn('tp:kitchen', 'a.tpKitchen')) : '') +
-          (g.shower ? sec('a.shower' as Key) + grid(btn('shower:go', 'a.showerGo' as Key), btn('shower:in', 'a.showerIn' as Key), btn('shower:cold', 'a.showerCold' as Key), btn('tp:bath', 'a.tpBath' as Key), btn('tp:heater', 'a.tpHeater' as Key)) : '') +
-          (g.porch ? sec('a.coffee') + grid(btn('coffee:sip', 'a.coffeeSip'), btn('coffee:hot', 'a.coffeeHot'), btn('coffee:mud', 'a.coffeeMud'), btn('coffee:sauce', 'a.coffeeSauce'), btn('tp:porch', 'a.tpPorch')) : '') +
+          sec('a.gates') + grid(btn('gates:open', 'a.gatesOpen'), btn('gate:smash', 'a.gateSmash')) +
+          (g.loos.length ? sec('a.loo') + grid(btn('loo:in', 'a.looIn'), btn('loo:tip', 'a.looTip'), btn('tp:loo', 'a.tpLoo')) : '') +
+          (g.phones ? sec('a.phone') + grid(btn('phone:prank', 'a.phonePrank'), btn('tp:phone', 'a.tpPhone')) : '') +
+          (g.hammock ? sec('a.nap') + grid(btn('nap:in', 'a.napIn'), btn('tp:hammock', 'a.tpHammock')) : '') +
+          (g.lunch ? sec('a.lunch') + grid(btn('lunch:chair', 'a.lunchChair'), btn('tp:kitchen', 'a.tpKitchen')) : '') +
+          (g.shower ? sec('a.shower' as Key) + grid(btn('shower:in', 'a.showerIn' as Key), btn('shower:cold', 'a.showerCold' as Key)) : '') +
+          (g.porch ? sec('a.coffee') + grid(btn('coffee:hot', 'a.coffeeHot'), btn('tp:porch', 'a.tpPorch')) : '') +
           (f.orchard ? sec('a.farm2') + grid(btn('tree:shake', 'a.treeShake'), btn('bees:me', 'a.beesMe'), btn('bringApples', 'a.bringApples')) : '') +
           (f.dairy ? sec('a.farm3') + grid(btn('bull:me', 'a.bullMe'), btn('bull:out', 'a.bullOut'), btn('bringRag', 'a.bringRag'), btn('cow:tip', 'a.cowTip'), btn('milk:spill', 'a.milkSpill'), btn('bringCheese', 'a.bringCheese')) : '') +
           (f.pumpkins ? sec('a.farm4') + grid(btn('lantern:out', 'a.lanternOut'), btn('lanterns:out', 'a.lanternsOut'), btn('lanterns:on', 'a.lanternsOn'), btn('bob:relight', 'a.bobRelight'), btn('catapult:me', 'a.catapultMe'), btn('catapult:fire', 'a.catapultFire'), btn('catapult:bob', 'a.catapultBob'), btn('bringPumpkin', 'a.bringPumpkin'), btn('giant:me', 'a.giantMe')) : '') +
           (f.winter ? sec('a.farm5') + grid(btn('snowman:down', 'a.snowmanDown'), btn('snowman:bob', 'a.snowmanBob'), btn('bringSnowball', 'a.bringSnowball'), btn('bigball:me', 'a.bigBall'), btn('bob:ice', 'a.bobIce'), btn('snowcoat', 'a.snowCoat')) : '') +
-          (g.interiors?.rooms.length ? sec('a.interiors') + grid(btn('int:room', 'a.intRoom'), g.interiors.radios.length ? btn('int:radio', 'a.intRadio') : '', g.interiors.tvs.length ? btn('int:tv', 'a.intTv') : '',
-            g.interiors.ovens.length ? btn('int:bake', 'a.intBake') : '', g.interiors.baths.length ? btn('int:bath', 'a.intBath') : '', btn('int:lure', 'a.intLure'),
-            g.interiors.gramos.length ? btn('int:gramo', 'a.intGramo') : '', g.interiors.gramos.length ? btn('int:disco', 'a.intDisco') : '',
-            g.interiors.sinks.length ? btn('int:sink', 'a.intSink') : '', g.interiors.sinks.length ? btn('int:tap', 'a.intTap') : '', g.interiors.hearths.length ? btn('int:fire', 'a.intFire') : '') : '') +
-          sec('a.pranks') + grid(btn('pick', 'a.pick'), hasTp('garden') ? `<button data-tp="garden" class="tile"><b>📍</b>${short(t('a.tpGarden'))}</button>` : '');
+          (g.interiors?.rooms.length ? sec('a.interiors') + grid(btn('int:room', 'a.intRoom'), btn('int:lure', 'a.intLure'),
+            g.interiors.gramos.length ? btn('int:disco', 'a.intDisco') : '', g.interiors.sinks.length ? btn('int:sink', 'a.intSink') : '') : '');
         break;
       case 'owner': {
         // the owner (the user's account): coins / a level for anyone online (they get it in their own wallet)
@@ -441,9 +443,8 @@ export class Menu {
       case 'items':
         body = sec('a.shop') + `<div class="tiles"><button data-shop="coins" class="tile"><b>🪙</b>+1000</button><button data-shop="xp" class="tile"><b>⭐</b>+1</button><button data-shop="reset" class="tile" title="${tip('a.shopReset')}"><b>♻️</b>${short(t('a.shopReset'))}</button></div>` +
           grid(btn('gadget:cherryBomb', 'a.giveBomb'), btn('gadget:stinkBomb', 'a.giveStink'), btn('gadget:bone', 'a.giveBone')) +
-          sec('a.snacks') + grid(btn('snack:canBeans', 'a.canBeans'), btn('snack:canSpinach', 'a.canSpinach'), btn('snack:canEnergy', 'a.canEnergy'), btn('snack:canDog', 'a.canDog'), btn('snack:cigPack', 'a.cigPack'), btn('smoke:me', 'a.smokeMe'), btn('boosts:all', 'a.allBoosts')) +
-          sec('a.physics') + grid(btn('bringCrate', 'a.bringCrate'), btn('bringPig', 'a.bringPig'), btn('bringPot', 'a.bringPot'), btn('bringEgg', 'a.bringEgg'), btn('bringGnome', 'a.bringGnome'), btn('bringBone', 'a.bringBone'),
-            btn('bringSafe', 'a.bringSafe'), btn('bring:tv', 'a.bringTv'), btn('bring:clock', 'a.bringClock'));
+          sec('a.snacks') + grid(btn('snack:canBeans', 'a.canBeans'), btn('snack:canSpinach', 'a.canSpinach'), btn('snack:canEnergy', 'a.canEnergy'), btn('snack:cigPack', 'a.cigPack'), btn('boosts:all', 'a.allBoosts')) +
+          sec('a.physics') + grid(btn('bringCrate', 'a.bringCrate'), btn('bringPig', 'a.bringPig'), btn('bringSafe', 'a.bringSafe'));
         break;
     }
     this.admin.innerHTML = `<div class="ahead"><b>🛠️</b>${t('a.title')}<button data-close="1">✕</button></div>` + crash +

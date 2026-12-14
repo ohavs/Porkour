@@ -151,10 +151,12 @@ export class Cage {
       }
       if (p.input.pickP && (this.pigs.includes(p) || this.canPick(p, 0.8))) { this.setOpen(true, 'latch'); break; }
       // a friend outside: clicks (LMB) on the latch knock it open (user s35: "a few clicks, mouse not Space")
-      if (p.input.attackP && !p.held && !this.pigs.includes(p) && this.canPick(p, 0.4)) {
+      // (user s37: "nothing happens, nothing visual") either mouse button counts; each click rattles the door + sparks
+      if ((p.input.attackP || p.input.grabP) && !p.held && !this.pigs.includes(p) && this.canPick(p, 0.4)) {
         this.rescue++; p.touch(this.latch);
-        G.audio.play('metal', { pos: this.latch, vol: 0.8, pitch: 1.3 + this.rescue * 0.05 });
-        G.fx.bits(this.latch, { count: 6, color: 0xffe08a, speed: 2, up: 1.5, life: 0.35, size: 0.06, grow: 0, alpha: 1 });
+        G.audio.play('metal', { pos: this.latch, vol: 1, pitch: 1.3 + this.rescue * 0.05 });
+        G.audio.play('unlock', { pos: this.latch, vol: 0.6, pitch: 0.9 + this.rescue * 0.1 });
+        G.fx.bits(this.latch, { count: 16, color: 0xffd166, speed: 3.5, up: 2, life: 0.5, size: 0.11, grow: 0, alpha: 1 });
         G.noise(this.latch, 10);
         if (this.rescue >= CAGE_CLICKS) { this.setOpen(true, 'latch'); break; }
       }
@@ -191,9 +193,14 @@ export class Cage {
   }
 
   /** Door swing (also run by online players). */
+  private seenRescue = 0; private rattle = 0;
   animate(dt: number) {
     this.doorAngle = damp(this.doorAngle, this.open ? -1.9 : 0, 7, dt);
-    this.door.rotation.y = this.doorAngle;
+    // a friend's click on the latch: the door rattles (every browser sees the synced count go up)
+    if (this.rescue > this.seenRescue) this.rattle = 1;
+    this.seenRescue = this.rescue;
+    this.rattle = Math.max(0, this.rattle - dt * 3.5);
+    this.door.rotation.y = this.doorAngle + Math.sin(this.rattle * 40) * this.rattle * 0.12;
   }
 
   netState(n: number[]) {

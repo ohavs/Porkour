@@ -33,7 +33,7 @@ export const BOB = {
   freeGrace: 4,
   grabReach: 1.9, windup: 0.42, lunge: 0.3, lungeSpeed: 7, catchR: 1.15, recover: 0.85,
   // grip: lots of mashing, progress drains fast, and he shakes the pig every few seconds
-  escapeNeed: 11, escapeNeedMuddy: 7, shakeEvery: 2.8, shakeLoss: 2,
+  escapeNeed: 4, escapeNeedMuddy: 3, shakeEvery: 3.4, shakeLoss: 1,   // (user s37: far fewer arrows to break free)
   slapChance: 0.3, slapWind: 0.35, slap: 0.3, slapReach: 1.75, taunt: 2.2,
   danceChance: 0.18, danceTime: 7,
   // a pig right next to him: now and then he just breaks into a dance (once per pig per `danceNearCool` s; in a chase
@@ -1980,7 +1980,9 @@ export class Farmer {
 
   // ================================================================== toilet breaks (world/outhouse.ts)
   /** The nearest outhouse he can use. */
-  private looPick(): Outhouse | null {
+  private looPick(any = false): Outhouse | null {
+    // (user s37: not every round — only while an outhouse mission (bolt him in / tip it over with him inside) is open)
+    if (!any && !G.missionOpen('looTip') && !G.missionOpen('looLock')) return null;
     let best: Outhouse | null = null, bd = Infinity;
     for (const o of G.loos as Outhouse[]) { if (!o.usable) continue; const d = o.base.distanceTo(this.pos); if (d < bd) { bd = d; best = o; } }
     return best;
@@ -1996,7 +1998,7 @@ export class Farmer {
     if (this.state === 'off' || this.state === 'down') return;
     if (this.state === 'inLoo') return;
     if (this.gone) this.wake();
-    const o = this.looPick(); if (!o) return;
+    const o = this.looPick(true); if (!o) return;
     if (this.carrying) this.release(false);
     this.stopRiding(); this.doing = false; this.path = []; this.target = null; this.hunt = null;
     this.loo = o;
