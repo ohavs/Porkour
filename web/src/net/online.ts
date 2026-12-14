@@ -5,6 +5,9 @@ import { profile } from './auth';
 import { ADMIN } from '../game/ctx';
 
 export interface Peer { id: number; uid: string; name: string; picture: string; google: boolean; slot: number; outfit: string; away?: boolean }
+/** A friend as the server shows it: live presence + the room they're in (never its code). */
+export interface Friend { num: string; name: string; picture: string; online: boolean; room: { players: number; max: number; state: 'lobby' | 'playing'; farm: string; mine: boolean } | null }
+export interface FriendsState { guest?: boolean; me?: { num: string; name: string }; list: Friend[]; inq: { num: string; name: string; picture: string }[]; outq: { num: string; name: string }[] }
 export interface RoomInfo { code: string; name: string; public: boolean; state: 'lobby' | 'playing'; players: number; max: number; host: string; farm: string; save?: string }
 
 type Handler = (m: any) => void;
@@ -22,6 +25,8 @@ export function tabId() {
     return id;
   } catch { return ''; }
 }
+/** Local tests only (a server started with TEST_ACCOUNTS=1): ?testacct=NAME = a fake Google account. */
+export const testAccount = () => { try { return new URLSearchParams(location.search).get('testacct') ?? ''; } catch { return ''; } };
 const newTabId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 // "Duplicate tab" copies sessionStorage, id included: two live tabs with one id would keep taking each other's seat.
 // Each tab asks on load; a tab already using that id answers, and the newcomer picks a fresh one.
@@ -45,7 +50,9 @@ try {
  */
 export class Online {
   ws: WebSocket | null = null;
-  me: { uid: string; name: string; picture: string; google: boolean; owner?: boolean } | null = null;
+  me: { uid: string; name: string; picture: string; google: boolean; owner?: boolean; num?: string } | null = null;
+  /** My friends list (Google accounts; pushed by the server on hello and on every change). */
+  friends: FriendsState | null = null;
   googleOnServer = false;
   room: RoomInfo | null = null;
   myId = 0; hostId = 0;
@@ -112,7 +119,7 @@ export class Online {
       const timer = setTimeout(() => { fail('timeout'); ws.close(); }, timeoutMs);
       ws.onopen = () => {
         opened = true;
-        this.send({ op: 'hello', v: 1, name: profile.name, token: profile.google ? profile.token : undefined, outfit: this.outfit, tab: tabId(), access: accessCode() || undefined });
+        this.send({ op: 'hello', v: 1, name: profile.name, token: profile.google ? profile.token : undefined, outfit: this.outfit, tab: tabId(), access: accessCode() || undefined, test: testAccount() || undefined });
       };
       ws.onmessage = (ev) => {
         if (this.ws !== ws) return;
@@ -218,6 +225,8 @@ export class Online {
       // this tab's seat was taken by the same tab id elsewhere (the tab duplicated): stop here, no reconnect war
       case 'replaced': this.leaving = true; this.reconnecting = false; clearTimeout(this.retryTimer); this.room = null; this.peers.clear(); this.closeAllRtc(); break;
       case 'signal': this.onSignal(m.from, m.data); break;
+      case 'friends': this.friends = m.guest ? { guest: true, list: [], inq: [], outq: [] } : m; break;
+      case 'welcome': this.friends = null; break;
     }
     this.emit(m.op, m);
   }
@@ -247,6 +256,8 @@ export class Online {
     if (this.room) this.send({ op: 'leave' });
     this.ws?.close();
   }
+  /** Friends: search / add / accept / decline / cancel / remove / invite / ask / answer (see server/friends.js). */
+  fr(a: string, m: Record<string, unknown> = {}) { this.send({ op: 'fr', a, ...m }); }
   /** Owner: who's online / give coins + levels. */
   users() { this.send({ op: 'users' }); }
   gift(to: number, coins: number, levels = 0) { this.send({ op: 'gift', to, coins, levels }); }

@@ -7,7 +7,7 @@ const PORT = 8099;
 /** TARGET=worker npm test = the same test against the Cloudflare version (wrangler dev). */
 const WORKER = process.env.TARGET === 'worker';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function startServer(extra = { EARLY_ACCESS: '0' }, port = PORT) {
+async function startServer(extra = { EARLY_ACCESS: '0', TEST_ACCOUNTS: '1' }, port = PORT) {
   const vars = { GRACE_MS: '1500', SWITCH_MS: '1500', ...extra };
   if (WORKER) {   // the Cloudflare version (worker.js) in wrangler's local runtime
     const args = ['wrangler', 'dev', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', String(port + 100), ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])];
@@ -225,6 +225,59 @@ try {
       assert.equal(calls, 1, 'credentials cached'); assert.equal(auth, 'Bearer tok');
     } finally { ts.kill(); api.close(); }
     const c = client(); await c.open; c.send({ op: 'hello', v: 1, name: 'NoTurn' }); assert.equal((await c.next('welcome')).ice, undefined); c.ws.close();
+  }
+  // ---- friends: accounts (Google only), search, request / accept, presence, invite / ask to join, spam guard
+  {
+    const acct = async (name, tab) => { const c = client(); await c.open; c.send({ op: 'hello', v: 1, name, tab, test: name }); const w = await c.next('welcome'); c.me = (await c.next('friends')).me; c.w = w; return c; };
+    const A = await acct('Ann', 'fA'), B = await acct('Ben', 'fB'), C = await acct('Cid', 'fC');
+    assert.match(A.me.num, /^\d{6}$/); assert.notEqual(A.me.num, B.me.num); assert.equal(A.w.you.num, A.me.num);
+    const G = await hello('Guest', 'fG'); assert.equal((await G.next('friends')).guest, true, 'guests have no friends list');
+    G.send({ op: 'fr', a: 'search', q: 'ann' }); assert.equal((await G.next('fnote')).k, 'guest');
+    // search by name / by #number
+    A.send({ op: 'fr', a: 'search', q: 'be' }); let sr = await A.next('fsearch'); assert.equal(sr.list[0].num, B.me.num); assert.equal(sr.list[0].rel, 'none');
+    A.send({ op: 'fr', a: 'search', q: '#' + C.me.num }); sr = await A.next('fsearch'); assert.equal(sr.list[0].name, 'Cid');
+    // request → B gets a popup + the request; A can't spam it
+    A.send({ op: 'fr', a: 'add', num: B.me.num }); assert.equal((await A.next('fnote')).k, 'sent');
+    const pop = await B.next('fpop'); assert.equal(pop.kind, 'friend'); assert.equal(pop.from.name, 'Ann');
+    let fb = await B.next('friends'); assert.equal(fb.inq[0].num, A.me.num);
+    A.send({ op: 'fr', a: 'add', num: C.me.num }); assert.equal((await A.next('fnote')).k, 'wait', 'a 2nd request right away = wait');
+    B.send({ op: 'fr', a: 'accept', num: A.me.num });
+    assert.equal((await A.next('fnote')).k, 'friends');
+    let fa = await A.next('friends'); while (!fa.list.length) fa = await A.next('friends');
+    assert.equal(fa.list[0].name, 'Ben'); assert.equal(fa.list[0].online, true);
+    // B renames: A sees it
+    B.send({ op: 'name', name: 'Benny' });
+    for (let i = 0; i < 5 && fa.list[0]?.name !== 'Benny'; i++) fa = await A.next('friends');
+    assert.equal(fa.list[0].name, 'Benny');
+    // invite: A makes a room, invites B → B accepts → B is told the room
+    A.send({ op: 'create', name: 'Mine', public: false, farm: 'farm2' }); const code = (await A.next('joined')).room.code;
+    await wait(2100);
+    A.send({ op: 'fr', a: 'invite', num: B.me.num }); assert.equal((await A.next('fnote')).k, 'invited');
+    const inv = await B.next('fpop'); assert.equal(inv.kind, 'invite'); assert.equal(inv.room.max, 4);
+    await wait(2100);
+    A.send({ op: 'fr', a: 'invite', num: B.me.num }); const w2 = await A.next('fnote'); assert.equal(w2.k, 'wait', 'same invite again = wait'); assert.ok(w2.s > 20);
+    B.send({ op: 'fr', a: 'answer', kind: 'invite', num: A.me.num, yes: true });
+    const go = await B.next('fgo'); assert.equal(go.code, code); assert.equal(go.farm, 'farm2');
+    assert.equal((await A.next('fnote')).k, 'accepted');
+    B.send({ op: 'fr', a: 'answer', kind: 'invite', num: A.me.num, yes: true }); assert.equal((await B.next('fnote')).k, 'expired', 'an answer works once');
+    // ask to join: B (own room) asks A → A says no → B hears it; strangers can't ask
+    B.send({ op: 'create', name: 'Bs', public: false }); await B.next('joined');
+    B.send({ op: 'fr', a: 'ask', num: A.me.num }); assert.equal((await B.next('fnote')).k, 'asked');
+    assert.equal((await A.next('fpop')).kind, 'ask');
+    A.send({ op: 'fr', a: 'answer', kind: 'ask', num: B.me.num, yes: false }); assert.equal((await B.next('fnote')).k, 'declined');
+    await wait(2100);
+    C.send({ op: 'fr', a: 'ask', num: A.me.num }); assert.equal((await C.next('fnote')).k, 'nofriend');
+    // forged answer (nobody asked) = nothing
+    C.send({ op: 'fr', a: 'answer', kind: 'invite', num: A.me.num, yes: true }); assert.equal((await C.next('fnote')).k, 'expired');
+    // presence: B goes offline → A's list says so
+    B.send({ op: 'leave' }); B.ws.close();
+    for (let i = 0; i < 6 && fa.list[0]?.online; i++) fa = await A.next('friends');
+    assert.equal(fa.list[0].online, false);
+    // the friendship stays; remove = gone for both
+    const B2 = await acct('Ben', 'fB2'); assert.equal(B2.me.name, 'Benny', 'the chosen name is kept');
+    B2.send({ op: 'fr', a: 'remove', num: A.me.num });
+    let fb2 = await B2.next('friends'); while (fb2.list.length) fb2 = await B2.next('friends');
+    for (const c of [A, B2, C, G]) c.ws.close();
   }
   console.log('server test: OK');
 } catch (e) {

@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { loadSettings, saveSettings, SETTINGS } from './game/settings';
 import { initLang, applyDom, setLang, LANGS, lang, t, onLang, type Lang, type Key } from './i18n';
 import { Lobby } from './net/lobby';
+import { FriendsUI } from './net/friends';
 import { LobbyUI } from './game/lobbyUI';
 import { online } from './net/online';
 import { G, ADMIN } from './game/ctx';
@@ -137,14 +138,17 @@ async function boot() {
     wardrobe: () => wardrobe.open(),
     outfit: () => outfitMsg(wardrobe.outfit),
     onRoom: () => ui.render(),
+    friends: () => friends.open(),
   });
+  // friends (s35): the top bar's 👥 button, the party's free seats; popups for invites / join requests anywhere
+  const friends = new FriendsUI(game, { connect: () => lobby.always ? undefined : lobby.open() });
   game.menu.onLeave = () => import('./net/lobby').then((m) => m.backToLobby());
   (window as any).__online = online; (window as any).__lobby = lobby;
   const ui = new LobbyUI({
     play: () => { audio.unlock(); if (lobby.inRoom) { if (online.isHost) lobby.action('start'); } else start(); },
     wardrobe: () => { audio.unlock(); wardrobe.open(); },
     shop: () => { audio.unlock(); },   // (user s35: "coming soon" — the button shows it)
-    online: () => { audio.unlock(); lobby.open(); },
+    online: () => { audio.unlock(); if (online.me || lobby.always) friends.open(); else lobby.open(); },
     settings: () => game.menu.open(),
     sound: () => game.menu.toggleSound(),
     muted: () => audio.muted,
@@ -172,7 +176,6 @@ async function boot() {
   // (localhost test builds: only with ?online=1, else the old Online panel / invite links as before)
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);
   if (!local || params.has('online')) {
-    document.getElementById('tOnline')!.style.display = 'none';
     requestAnimationFrame(() => requestAnimationFrame(() => lobby.auto(room ?? '')));
   } else if (room || params.has('lobby')) requestAnimationFrame(() => requestAnimationFrame(() => lobby.open(room ?? '')));
   // gamepad in the menus: the topmost open overlay gets the focus ring (B = Esc, Start = menu / PLAY)
@@ -185,6 +188,7 @@ async function boot() {
       if (ADMIN.open) return { el: document.getElementById('admin')! };
       if (game.menu.menuOpen) return { el: document.getElementById('menu')!, def: '[data-b=resume]' };
       if (game.map.isOpen) return { el: document.getElementById('farmMap')!, back: () => game.map.close(), def: '[data-sw]' };
+      if (friends.isOpen) return { el: document.getElementById('friends')!, back: () => friends.close(), def: '[data-acc], [data-inv], [data-ask], #frQ, [data-a=close]' };
       const sv = shown('saves'); if (sv) return { el: sv, def: '.sslot.on .chip, .sslot .chip.go, .sslot .chip' };
       if (lobby.isOpen) return { el: document.getElementById('lobby')!, def: '[data-a=quick], [data-a=start], .chip.big, [data-a=retry], [data-a=back]' };
       const res = document.getElementById('results');
@@ -222,6 +226,7 @@ async function boot() {
     else if (ADMIN.open) { game.menu.toggleAdmin(); input.lock(); }
     else if (game.menu.menuOpen) game.menu.close();
     else if (ui.savesOpen) { ui.closeSaves(); return; }
+    else if (friends.isOpen) { friends.close(); return; }
     else if (lobby.isOpen) { lobby.escape(); return; }
     else if (game.hud.showHelp) { game.hud.toggleHelp(); return; }
     else if (game.running) { game.menu.open(); return; }

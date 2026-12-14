@@ -24,11 +24,16 @@ const IDLE = 25000;
 export class Hub {
   constructor(state, env) {
     this.env = env;
-    this.hub = createHub(env);
+    // friends' accounts live in this Durable Object's own storage (one key per account), loaded once at start
+    this.hub = null;
+    state.blockConcurrencyWhile(async () => {
+      const all = await state.storage.list({ prefix: 'a:' });
+      this.hub = createHub(env, { load: () => [...all.values()], put: (a) => { state.storage.put('a:' + a.uid, a); } });
+    });
     // (no protocol-level pings from a Worker: a closed laptop shows up as silence instead)
     this.sweep = setInterval(() => {
       const now = Date.now();
-      for (const c of [...this.hub.conns]) if (now - c.seen > IDLE) { c.kill(); this.hub.closed(c, 1006); }
+      if (this.hub) for (const c of [...this.hub.conns]) if (now - c.seen > IDLE) { c.kill(); this.hub.closed(c, 1006); }
     }, 5000);
   }
 

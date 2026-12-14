@@ -45,6 +45,8 @@ const listeners: (() => void)[] = [];
 export function onProfile(f: () => void) { listeners.push(f); }
 const changed = () => { save(); for (const f of listeners) f(); };
 
+/** The server's name for my account (friends see it): taken quietly, no reconnect. */
+export function adoptName(name: string) { const n = name.replace(/[<>]/g, '').trim().slice(0, 16); if (n && n !== profile.name) { profile.name = n; save(); } }
 export function setGuestName(name: string) {
   const n = name.replace(/[<>]/g, '').trim().slice(0, 16);
   if (n) { profile.name = n; changed(); }
