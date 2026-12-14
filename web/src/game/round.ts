@@ -256,6 +256,11 @@ export class Round {
   private couchT = 0; private napT = 0; private danceT = 0; private highT = 0;
   /** Per pig: the terrace level it last stood on (wallJump: up a wall without a ramp). */
   private lvl = new Map<unknown, number>();
+  /** No round (the lobby, like a fresh page): no missions, nothing banked. */
+  idle() {
+    this.phase = 'play'; this.elapsed = 0; this.banked = 0; this.won = false; this.reason = ''; this.lastMin = false; this.finishT = 0; this.finishN = 0;
+    this.missions = []; this.given = [];
+  }
   start() {
     this.couchT = 0; this.napT = 0; this.danceT = 0; this.highT = 0; this.lvl.clear();
     this.no++;

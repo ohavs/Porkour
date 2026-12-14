@@ -273,6 +273,14 @@ interface Frame {
   wolves: Map<number, WolfState>; ev: string; fired: boolean;
 }
 
+/** Each body's type before the first NetClient on this page made it kinematic: a page that goes back to hosting its own
+ *  room (s38, no reload) puts them back. */
+const ORIG = new Map<RAPIER.RigidBody, RAPIER.RigidBodyType>();
+export function restoreBodies() {
+  for (const [b, t] of ORIG) { try { if (b.bodyType() !== t) b.setBodyType(t, true); } catch { /* */ } }
+  ORIG.clear();
+}
+
 export class NetClient {
   private ents: NetEnt[];
   private frames: Frame[] = [];
@@ -304,7 +312,11 @@ export class NetClient {
   constructor(private game: Game, private on: Online) {
     this.ents = entities(game);
     // here only my own pig is simulated (prediction): everything else is placed from snapshots
-    for (const e of this.ents) if (rb(e) && e !== (game.local as unknown as NetEnt)) rb(e)!.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    for (const e of this.ents) {
+      const b = rb(e); if (!b || e === (game.local as unknown as NetEnt)) continue;
+      if (!ORIG.has(b)) ORIG.set(b, b.bodyType());
+      b.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    }
     on.onData = (from, u8) => { if (from === on.hostId) this.onData(u8); };
     on.onDirect = () => {};
     installRecorders();
