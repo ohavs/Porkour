@@ -31,7 +31,7 @@ export class FriendsUI {
   private tick = 0;
   isOpen = false;
 
-  constructor(private game: Game, private opts: { connect: () => void }) {
+  constructor(private game: Game, private opts: { connect: () => void; join?: (code: string) => boolean }) {
     this.el.id = 'friends'; this.el.className = 'overlay txt';
     this.pops.id = 'fpops'; this.pops.className = 'txt';
     document.body.append(this.el, this.pops);
@@ -123,6 +123,7 @@ export class FriendsUI {
   /** An accepted invite / join request: into that room (this page reloads onto its farm, like a room link). */
   private go(code: string, farm: string) {
     if (!/^[A-Z]{4}$/.test(code) || code === online.room?.code) return;
+    if (asFarm(farm) === farmId() && this.opts.join?.(code)) { this.close(); return; }   // (s38: same farm, in the lobby = no reload)
     this.game.hud.toast(`${ui('enter', 20)} ${code}`, 3);
     online.leave();
     reloadOnFarm(asFarm(farm) ?? farmId(), { room: code });

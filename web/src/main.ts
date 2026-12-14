@@ -143,9 +143,10 @@ async function boot() {
     outfit: () => outfitMsg(wardrobe.outfit),
     onRoom: () => ui.render(),
     friends: () => friends.open(),
+    switched: () => { try { wardrobe.close(); } catch { /* */ } try { if (game.menu.menuOpen) game.menu.close(false); } catch { /* */ } ui.render(); },
   });
   // friends (s35): the top bar's 👥 button, the party's free seats; popups for invites / join requests anywhere
-  const friends = new FriendsUI(game, { connect: () => lobby.always ? undefined : lobby.open() });
+  const friends = new FriendsUI(game, { connect: () => lobby.always ? undefined : lobby.open(), join: (c) => lobby.joinIn(c) });
   game.menu.onLeave = () => import('./net/lobby').then((m) => m.backToLobby());
   (window as any).__online = online; (window as any).__lobby = lobby;
   const ui = new LobbyUI({

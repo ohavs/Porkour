@@ -44,7 +44,7 @@ export class Lobby {
   private preGame = false;
   get inRoom() { return !!online.room && this.preGame && !this.inGame; }
 
-  constructor(private game: Game, private opts: { start: () => void; wardrobe: () => void; outfit: () => string; onRoom: () => void; friends?: () => void }) {
+  constructor(private game: Game, private opts: { start: () => void; wardrobe: () => void; outfit: () => string; onRoom: () => void; friends?: () => void; switched?: () => void }) {
     this.el = document.getElementById('lobby')!;
     this.el.addEventListener('mousedown', (e) => { if (e.target === this.el && this.isOpen) this.escape(); });   // (user s37: a click outside closes it)
     online.on('*', (m) => this.onMsg(m));
@@ -58,6 +58,18 @@ export class Lobby {
   /** Always online (user s35: "it must always be online; sign in to Google first"): the lobby signs in, connects and
    *  makes my own private room by itself — friends join with the invite link / code; no way back out of it. */
   always = false;
+
+  /** Into a friend's room (code, invite, join request) from my room's lobby: the page stays (s38, user: "lobby without
+   *  reloads") — the server moves me, its 'joined' switches this page over (another farm: it still reloads onto it).
+   *  False = not here (mid-round / not online yet): the caller reloads into the room like before. */
+  joinIn(code: string): boolean {
+    code = code.toUpperCase();
+    if (!/^[A-Z]{4}$/.test(code) || code === online.room?.code) return true;
+    if (!this.inRoom || !online.connected || this.navigating || this.reloadAt) return false;
+    this.game.hud.toast(`${ui('enter', 20)} ${code}`, 2);
+    online.join(code);
+    return true;
+  }
   auto(code = '') { this.always = true; this.open(code); }
 
   open(code = '') {
@@ -117,6 +129,13 @@ export class Lobby {
         // the room plays another farm than the one this page built: reload on it, straight back into the room
         const rf = asFarm(m.room.farm);
         if (rf && rf !== farmId()) { this.view = 'switching'; this.render(); this.reloadInto(rf, m.room.code, 300); break; }
+        // already online in another room (my own, a friend's) and now in this one: this page moves over in place (s38) —
+        // as a player only (my world can't become the host of a room that played someone else's), and not mid-round
+        if (!m.rejoined && (this.preGame || this.inGame) && G.net !== 'solo') {
+          if (online.isHost || this.inGame) { this.reloadInto(farmId(), m.room.code, 300); break; }
+          this.game.switchOnline();
+          this.opts.switched?.();
+        }
         if (m.room.state === 'playing') this.enterGame();   // late join: straight into the running game
         else this.enterRoom();
         break;
@@ -176,6 +195,8 @@ export class Lobby {
         else this.renderChat();
         break;
       case 'error':
+        // (a friend's room from my own room's lobby: it's gone / full — I stay where I am)
+        if (this.inRoom && !this.isOpen && (m.code === 'notfound' || m.code === 'full')) { g.hud.toast(`⚠ ${t(('net.err.' + m.code) as Key)}`, 3); break; }
         if (this.view === 'joining') this.view = 'browse';
         this.err = m.code; this.render();
         setTimeout(() => { this.err = ''; if (this.view === 'browse') this.render(); }, 4000);
@@ -334,6 +355,7 @@ export class Lobby {
       if (a === 'friends') { this.opts.friends?.(); return; }
       if (a === 'joinc') {   // a friend's room: this page reloads into it (it may play another farm)
         const c = val('pCode').toUpperCase(); if (c.length !== 4 || c === online.room?.code) return;
+        if (this.joinIn(c)) return;
         online.leave(); const u = new URL(location.href); u.searchParams.set('room', c); u.searchParams.delete('lobby'); location.href = u.toString(); return;
       }
       if (a === 'invite') { const link = inviteLink(); navigator.clipboard?.writeText(link).then(() => { b.textContent = t('net.copied'); setTimeout(() => (b.textContent = t('net.copyInvite')), 1500); }, () => prompt(t('net.copyInvite'), link)); return; }
