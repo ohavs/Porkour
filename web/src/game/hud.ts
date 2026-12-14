@@ -10,6 +10,7 @@ import { t, onLang, type Key } from '../i18n';
 import { sightPoint } from '../world/cover';
 import { IC, kc, type IconId } from './icons';
 import { HANDS } from '../world/hands';
+import { CAGE_CLICKS } from '../world/cage';
 import { SNACK, SNACK_IDS, type SnackId } from '../world/snacks';
 import { POCKETS, pocketable, pocketThumb } from './pockets';
 /** Rush mode per boost: its glow colour + the ability ring it powers. */
@@ -220,6 +221,26 @@ export class Hud {
     document.getElementById('hud')!.appendChild(el);
     this.emotes.push({ el, at: (at as { pos?: THREE.Vector3 }).pos ? at as { pos: THREE.Vector3 } : tgt.clone(), h, until: performance.now() / 1000 + secs });
   }
+  /** The gulag, made clear (user s35: "I didn't understand how I got there or what to do"): a card when I die (why +
+   *  what's next), then a panel with the jobs (big icon, words, progress) while I'm inside. */
+  private glEl: HTMLElement | null = null; private glKey = ''; private deadUntil = 0; private deadWhy = '';
+  died(why: string) { this.deadUntil = performance.now() / 1000 + 4.5; this.deadWhy = why; this.glKey = ''; }
+  gulag(pig: Pig) {
+    if (!this.glEl) { this.glEl = document.createElement('div'); this.glEl.id = 'gulagCard'; this.glEl.className = 'txt'; document.getElementById('hud')!.appendChild(this.glEl); }
+    const gl = pig.gulag ? (G.gulag as { jobs(p: Pig): { job: string; n: number; of: number }[] } | null) : null;
+    const dead = performance.now() / 1000 < this.deadUntil;
+    const jobs = gl?.jobs(pig) ?? [];
+    const key = (pig.gulag ? 'g' : '') + (dead ? 'd' + this.deadWhy : '') + jobs.map((j) => j.job + j.n).join();
+    if (key === this.glKey) return;
+    this.glKey = key;
+    if (!pig.gulag && !dead) { this.glEl.classList.remove('show'); return; }
+    const why = ['shot', 'mine', 'bull', 'bang'].includes(this.deadWhy) ? this.deadWhy : 'other';
+    this.glEl.innerHTML = `<h3>${IC.lock}${t('gl.title')}</h3>` +
+      (dead ? `<div class="gd">${t('gl.dead')} <span>${t(('gl.why.' + why) as Key)}</span></div><div class="gn">${t('gl.doJobs')}</div>` : '') +
+      jobs.map((j) => `<div class="gj${j.n >= j.of ? ' ok' : ''}">${j.job === 'wheel' ? IC.circle : IC.grab}<span>${t(j.job === 'wheel' ? 'gl.wheel' : 'gl.potatoes')}</span><b>${Math.min(j.n, j.of)}/${j.of}</b></div>`).join('');
+    this.glEl.classList.add('show');
+  }
+
   /** Bob holds me: the arrows game over my pig (user s35) — a big W / A / S / D cap that pops to a new spot every time,
    *  and the way-out bar under it. */
   private qteEl: HTMLElement | null = null; private qteN = -1;
@@ -466,7 +487,7 @@ export class Hud {
     else if (pig.mode === 'held' && (pig.heldBy?.kind === 'wolf' || pig.heldBy?.kind === 'trap')) p = row(P(IC.lmb, `<span class="hold">⏳</span>`, mashBar(pig.escape, pig.escapeNeed())));
     else if (pig.bacon) p = row(P(IC.flame, `<span class="big">${Math.ceil(pig.baconUntil - pig.now)}</span>`));
     else if (pig.mode === 'ragdoll' || pig.mode === 'held') p = row(P(SPACE, IC.mash));
-    else if (pig.cage) p = G.cage?.canPick(pig) ? row(P(IC.rmb, IC.lock)) : '';
+    else if (pig.cage) p = row(P(kc('W'), kc('A'), kc('S'), kc('D'), IC.lock));
     else if (G.phones?.oinkNow(pig)) p = row(P(kc('F'), IC.pig, IC.phone));
     else if (pig.handle) p = row(P(IC.rmb, IC.drop), pig.handle.kind === 'crank' ? P(IC.lmb, IC.hold, IC.circle) : P(IC.mouse, IC[pig.handle.icon]));
     const passIc = pig.held && pig.held.kind !== 'pig' && !coop(pig.held) && (G.pigs as Pig[]).some((o) => o !== pig && !o.out && !o.absent && !o.held && !o.heldBy && o.mode === 'normal' && !o.gulag && o.pos.distanceTo(pig.pos) - (o.seat >= 0 ? 0.6 : 0) < 2.6) ? P(kc('G'), IC.pass) : '';   // (only when G really passes: the same test as Pig.passHeld)
@@ -477,7 +498,7 @@ export class Hud {
       coop(pig.held) && !(pig.held as { helper?: unknown }).helper ? P(IC.two) : '',
       pocketable(pig.held) && pig.pockets.length < POCKETS ? P(kc('X'), IC.pocket) : '',
       gate?.state === 'locked' && weapon ? P(IC.lmb, IC.whack, IC.lock, `<b>${gate.padHp}</b>`) : gate?.state === 'shut' ? P(IC.rmb, IC.gate) : '');
-    else if (G.cage?.canPick(pig)) p = row(P(IC.rmb, IC.lock));
+    else if (G.cage?.canPick(pig) && G.cage.pigs.length) p = row(P(IC.lmb, IC.lmb, IC.lock, `<b>${G.cage.rescue}/${CAGE_CLICKS}</b>`));
     else if (gate) p = gate.state === 'locked' ? row(P(IC.rmb, IC.lock), P(kc(t('key.shift')), ICONS.sprint)) : row(P(IC.rmb, IC.gate));
     else if (use) p = row(P(IC.rmb, IC[use.icon(pig) as IconId] ?? ''));
     else {

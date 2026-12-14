@@ -108,6 +108,16 @@ export const EN_X = {
   'where.hole': 'Ice-fishing hole',
   'where.river': 'Water',
   'take.to': 'Take the {item} to: {where}',
+  'gl.title': 'Gulag',
+  'gl.dead': 'Out of health!',
+  'gl.why.shot': 'Bob\'s rock-salt gun got you',
+  'gl.why.mine': 'You stepped on a mine',
+  'gl.why.bull': 'The bull got you',
+  'gl.why.bang': 'A bomb went off next to you',
+  'gl.why.other': 'Too many hits',
+  'gl.doJobs': 'Do the jobs to get back to the farm',
+  'gl.wheel': 'Turn the big wheel (hold the left mouse button on it)',
+  'gl.potatoes': 'Potatoes from the crate into the sack',
 };
 
 export const ES_X: Record<keyof typeof EN_X, string> = {
@@ -208,4 +218,14 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'where.hole': 'Agujero de pesca',
   'where.river': 'Agua',
   'take.to': 'Lleva: {item} → {where}',
+  'gl.title': 'Gulag',
+  'gl.dead': '¡Sin vida!',
+  'gl.why.shot': 'Te dio la escopeta de sal de Bob',
+  'gl.why.mine': 'Pisaste una mina',
+  'gl.why.bull': 'El toro te pilló',
+  'gl.why.bang': 'Te explotó una bomba al lado',
+  'gl.why.other': 'Demasiados golpes',
+  'gl.doJobs': 'Haz las tareas para volver a la granja',
+  'gl.wheel': 'Gira la rueda grande (mantén el botón izquierdo en ella)',
+  'gl.potatoes': 'Patatas del cajón al saco',
 };

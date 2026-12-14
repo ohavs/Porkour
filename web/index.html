@@ -453,6 +453,16 @@
   #qte .qk b { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font: 900 18px system-ui, sans-serif; color:#3b2412; padding-top: 8px; }
   #qte .mbar { width: 110px; }
   @keyframes qPop { from { transform: translate(var(--dx), var(--dy)) scale(.3); } to { transform: translate(var(--dx), var(--dy)) scale(1); } }
+  #gulagCard { position:absolute; left:50%; top: 96px; transform: translateX(-50%); display:none; flex-direction:column; gap: 6px; padding: 12px 18px; border-radius: 16px;
+    background: linear-gradient(#6a4325, #4a2c16); border: 3px solid #2a160a; box-shadow: inset 0 0 0 2px rgba(255,209,102,.35), 0 6px 0 #0006; min-width: 300px; max-width: 92vw; z-index: 7; pointer-events:none; }
+  #gulagCard.show { display:flex; }
+  #gulagCard h3 { margin:0; display:flex; align-items:center; gap: 8px; font-family: Title; font-weight: normal; font-size: 26px; color: var(--gold); }
+  #gulagCard h3 .ic { width: 30px; height: 30px; }
+  #gulagCard .gd { font-size: 18px; color: #ff8a6a; } #gulagCard .gd span { color: #fff6e6; font-size: 15px; display:block; }
+  #gulagCard .gn { font-size: 15px; color: #b6e36a; }
+  #gulagCard .gj { display:flex; align-items:center; gap: 10px; font-size: 16px; color:#fff6e6; padding: 4px 8px; border-radius: 10px; background: rgba(0,0,0,.25); }
+  #gulagCard .gj .ic { width: 34px; height: 34px; flex:none; } #gulagCard .gj b { margin-inline-start:auto; color: var(--gold); font-size: 18px; }
+  #gulagCard .gj.ok { opacity:.55; text-decoration: line-through; }
 </style>
 </head>
 <body>

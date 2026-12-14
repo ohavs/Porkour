@@ -153,7 +153,7 @@ export class Game {
   stage!: LobbyStage;
   private farmSpawns: THREE.Vector3[] = [];
   round!: Round;
-  lockpick!: Lockpick;
+  lockpick!: Lockpick; private pickAgainAt = 0;
   /** Admin first-person test: the pig's arms on screen. */
   fpHands!: FpHands;
   markers!: Markers;
@@ -298,7 +298,7 @@ export class Game {
       }
       // RMB at the cage latch: the lock-pick puzzle (the pig itself doesn't grab there)
       const L = this.local, cage = this.farm.cage;
-      if (b === 'grab' && !L.held && cage.canPick(L)) { this.pickOn = null; this.lockpick.open(this.keyed(cage.pickOpts(L))); this.input.clearPresses(); return; }
+      if (b === 'grab' && !L.held && cage.canPick(L) && L.cage) { this.pickOn = null; this.lockpick.open(this.keyed({ ...cage.pickOpts(L), arrows: true })); this.input.clearPresses(); return; }
       // RMB at a padlocked gate: the same puzzle on Bob's padlock
       const g = b === 'grab' && !L.held ? this.gates.latchOf(L) : null;
       if (g?.state === 'locked') { this.pickOn = g; this.lockpick.open(this.keyed(g.pickOpts(L))); this.input.clearPresses(); }
@@ -541,7 +541,7 @@ export class Game {
         case 'bobFireball': H.emote(bob, 'flame', 1.8, 2.4); break;
         case 'bacon': H.emote(e.who, 'flame', 1.6, 1.0); if (me) H.toast(t('e.baconMe'), 1.6, '', 'flame'); break;
         case 'hurt': if (me) H.hurtFlash(Number(e.why ?? 20)); break;
-        case 'died': H.toast(me ? t('e.diedMe') : t('e.diedOther', { who }), 2, '', 'lock'); break;
+        case 'died': if (me) H.died(String(e.why ?? '')); else H.toast(t('e.diedOther', { who }), 2, '', 'lock'); break;
         case 'gulagOut': if (me) H.toast(t('e.gulagOut'), 1.6, '', 'check'); break;
         case 'vomit': H.emote(e.who, 'vomit', 1.4, 1.4); break;
         case 'bobDance': H.emote(bob, 'note', 1.6, 2.4); break;
@@ -1148,7 +1148,13 @@ export class Game {
       if (!this.input.held.has('emote') || this.menu.blocking) { const id = this.wheel.close(); if (id && !this.menu.blocking) this.pendingEmote = id; }
     }
     const pick = this.lockpick;
-    if (pick.isOpen) {
+    // locked in the cage (user s35: "nothing happens when I click"): the arrows game opens by itself, anywhere inside
+    const caged = !!this.local.cage && this.mode === 'play' && !this.local.out && !this.farm.cage.open && this.local.mode === 'normal';
+    if (caged && !pick.isOpen && !this.menu.blocking && G.time > this.pickAgainAt) { this.pickOn = null; this.lockpick.open(this.keyed({ ...this.farm.cage.pickOpts(this.local), arrows: true })); }
+    if (pick.isOpen && pick.arrows) {
+      if (!caged || this.menu.blocking) { pick.close(); this.pickAgainAt = G.time + 1; }
+      else { pick.dir(this.input.dirP); this.input.dirP = 0; }
+    } else if (pick.isOpen) {
       const still = this.pickOn ? this.pickOn.state === 'locked' && this.pickOn.atLatch(this.local, 0.6) : this.farm.cage.canPick(this.local, 0.6);
       if (Math.hypot(this.input.moveX, this.input.moveY) > 0.5 || !still || this.menu.blocking) pick.close();
       else { const h = this.input.held; pick.update(dt, h.has('grab') || h.has('attack') || h.has('jump')); }
@@ -1259,6 +1265,7 @@ export class Game {
     if (this.local.cage && !this.farm.cage.canPick(this.local)) this.hud.emote(this.farm.cage.latch, 'lock', 1.1, 0.5);
     this.hud.updateEmotes(this.gfx.camera);
     this.hud.qte(this.local, this.gfx.camera);
+    this.hud.gulag(this.local);
     if (this.farmer) {
       this.hud.updateFarmer(this.farmer, this.local, this.gfx.camera);
       // music: a little faster per alert level, fastest in a chase
