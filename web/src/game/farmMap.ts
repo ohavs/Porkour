@@ -53,7 +53,7 @@ export class FarmMap {
   constructor(private game: Game, private bounds: { x0: number; x1: number; z0: number; z1: number }) {
     const css = document.createElement('style');
     css.textContent = CSS;
-    document.head.appendChild(css);
+    document.head.appendChild(css); this.css = css;
     this.el = document.createElement('div'); this.el.id = 'farmMap'; this.el.className = 'overlay';
     document.body.appendChild(this.el);
     this.wp = new Waypoint(game.gfx.scene, (x, z) => G.terrain.height(x, z));
@@ -79,6 +79,10 @@ export class FarmMap {
     this.mini = document.createElement('canvas'); this.mini.id = 'miniMap';
     this.mctx = this.mini.getContext('2d')!;
   }
+
+  private css: HTMLStyleElement;
+  /** Another farm in this page (s40): the map's DOM goes (the new farm's map makes its own). */
+  dispose() { this.css.remove(); this.el.remove(); this.mini.remove(); this.wp.dispose(); }
 
   // ------------------------------------------------------------------ the picture
   /** Render the farm from above once (the first time a round shows the map / minimap). */

@@ -269,6 +269,8 @@ export class Hud {
     }
   }
 
+  /** Another farm in this page (s40): pops over the old farm's actors go. */
+  clearEmotes() { for (const e of this.emotes) e.el.remove(); this.emotes = []; }
   updateEmotes(cam: THREE.Camera) {
     const now = performance.now() / 1000;
     this.emotes = this.emotes.filter((e) => {

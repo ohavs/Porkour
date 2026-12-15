@@ -32,6 +32,8 @@ export class GooglyEyes {
     const e: Eye = { anchor, r, off: new THREE.Vector2(0, -r * 0.3), vel: new THREE.Vector2(), last: new THREE.Vector3(), lastV: new THREE.Vector3(), seen: false, on: true };
     this.eyes.push(e); return e;
   }
+  /** Another farm in this page (s40): every eye goes (the new farm's animals add theirs). */
+  clear() { this.eyes = []; }
   remove(anchor: THREE.Object3D) { this.eyes = this.eyes.filter((e) => e.anchor !== anchor); }
 
   update(dt: number) {

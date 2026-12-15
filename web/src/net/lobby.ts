@@ -7,7 +7,7 @@ import { t, lang, onLang, type Key } from '../i18n';
 import { G } from '../game/ctx';
 import { SETTINGS, saveSettings } from '../game/settings';
 import type { Game } from '../game/game';
-import { asFarm, farmId, reloadOnFarm, onBeforeReload } from '../world/farms';
+import { asFarm, farmId, reloadOnFarm, onBeforeReload, type FarmId } from '../world/farms';
 import { receiveGift, ownerPerks } from '../game/shop';
 import { setAdminGrant } from './auth';
 import { PLAYER_COLORS } from '../game/game';
@@ -139,16 +139,39 @@ export class Lobby {
   }
 
   // ---------------------------------------------------------------- server messages
+  /** Messages that came while the farm was being rebuilt (s40): handled once the new farm is up. */
+  private later: any[] = [];
+  /**
+   * The room plays another farm than this page (the host picked one / Next stage, a friend's room, a room link): the
+   * page builds it in place (s40, no reload) — from a round back onto the stage first — keeping its seat in the room
+   * (a host hosts the new farm, a player follows the host's new world). `then` = what the message goes on to do.
+   */
+  private farmTo(rf: FarmId, then?: () => void) {
+    if (this.inGame) this.backToStage();
+    const role = !online.room || !(this.preGame || this.inGame) || G.net === 'solo' ? 'solo' : online.isHost ? 'host' : 'client';
+    void this.game.switchFarm(rf, role).then(() => {
+      this.markUrl();
+      this.opts.switched?.();
+      then?.();
+      const q = this.later; this.later = [];
+      for (const m of q) this.onMsg(m);
+    });
+  }
   private onMsg(m: any) {
     const g = this.game;
+    if (g.switching) { this.later.push(m); return; }
     switch (m.op) {
       case 'rooms': if (this.view === 'browse') this.renderRooms(); break;
       case 'joined': {
         if (m.rejoined) { if (this.inGame || this.preGame) { g.hud.toast(t('net.reconnected'), 1.6); g.holdSeats(m.missing ?? [], 30); if (online.isHost && g.net && 'needKey' in g.net) for (const id of online.peers.keys()) if (id !== online.myId) g.net.needKey.add(id); g.syncPeers(); } if (this.inRoom) this.opts.onRoom(); if (m.room.state !== 'playing' || this.inGame) break; }
         else this.chat = [];
-        // the room plays another farm than the one this page built: reload on it, straight back into the room
+        // the room plays another farm than the one this page built: built here in place (s40), then into the room
         const rf = asFarm(m.room.farm);
-        if (rf && rf !== farmId()) { this.view = 'switching'; this.render(); this.reloadInto(rf, m.room.code, 300); break; }
+        if (rf && rf !== farmId()) {
+          if (this.navigating || this.reloadAt) break;
+          this.farmTo(rf, () => { if (m.room.state === 'playing') this.enterGame(); else this.enterRoom(); });
+          break;
+        }
         // already online in another room (my own, a friend's) and now in this one: this page moves over in place (s38) —
         // as a player only (my world can't become the host of a room that played someone else's), and not mid-round
         // (my own new room after leaving / losing a friend's: this page hosts again, its farm reset like a fresh page)
@@ -168,9 +191,14 @@ export class Lobby {
           if (m.stay && G.net !== 'solo' && !this.navigating && !this.reloadAt) { this.backToStage(); this.opts.onRoom(); break; }
           this.reloadInto(farmId(), online.room.code, 700); break;
         }
-        // the host picked another farm: every page (the host's too) reloads onto it, straight back into the room
+        // the host picked another farm (the farm card, Next stage, a save): every page (the host's too) builds it in
+        // place (s40), back on the room's stage
         const rf = asFarm(online.room?.farm ?? '');
-        if (rf && rf !== farmId() && (this.preGame || this.inGame) && online.room) { this.reloadInto(rf, online.room.code, 600); break; }
+        if (rf && rf !== farmId() && (this.preGame || this.inGame) && online.room) {
+          if (this.navigating || this.reloadAt) break;
+          this.farmTo(rf, () => this.opts.onRoom());
+          break;
+        }
         if (online.room?.state === 'playing' && !this.inGame && !online.isHost) this.enterGame();
         else if (this.inRoom) this.opts.onRoom();
         break;

@@ -2,7 +2,7 @@ import { PADDEV } from './padGlyph';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { clamp, wrapAngle } from '../core/util';
-import { step, owners, world, raycast, L as L_ } from '../core/physics';
+import { step, owners, world, raycast, resetPhysics, L as L_ } from '../core/physics';
 import type { Input } from '../core/input';
 import type { Audio } from '../core/audio';
 import { Gfx } from '../render/gfx';
@@ -12,7 +12,8 @@ import { googly } from '../render/googly';
 import { Round, ROUND, WHERE_IC } from './round';
 const ROUND_START_HOUR = ROUND.startHour;
 import type { FarmBuild } from '../world/farmKit';
-import { FARM_BUILDERS, farmId } from '../world/farms';
+import { FARM_BUILDERS, farmId, setFarm, farmModels, resetFarmGlobals, reloadOnFarm, type FarmId } from '../world/farms';
+import { has, preload } from '../core/assets';
 import { Farmer } from '../farmer/farmer';
 import { Nav } from '../farmer/nav';
 import { Pig, emptyInput, type PigInput } from '../pig/pig';
@@ -55,13 +56,13 @@ import { Markers } from './markers';
 import { FarmMap } from './farmMap';
 import { ThrowArc } from './throwArc';
 import { busy } from './loader';
-import { G, ADMIN } from './ctx';
+import { G, ADMIN, resetG } from './ctx';
 import { SETTINGS, setPreset, saveSettings } from './settings';
 import { GRASS_LEVEL, LAMP_LIGHTS, DETAIL_DIST, PRESET_ORDER, presetOf, setTuned } from '../render/quality';
-import { cullDetail } from '../render/batch';
+import { cullDetail, clearDetail } from '../render/batch';
 import { t, type Key } from '../i18n';
 import { IC, type IconId } from './icons';
-import { NetHost, restoreBodies, NetClient } from '../net/sync';
+import { NetHost, restoreBodies, forgetBodies, NetClient } from '../net/sync';
 import { online, type Peer } from '../net/online';
 import { parseOutfit } from '../pig/cosmetics';
 
@@ -183,10 +184,21 @@ export class Game {
     this.cam = new CamRig(gfx.camera);
   }
 
-  build() {
+  /** What the scene holds before any farm is built (sky, sun, clouds, particles, the camera): kept on a farm switch. */
+  private base = new Set<THREE.Object3D>();
+  build() { this.buildWorld(true); }
+  /**
+   * Build the farm this page plays (`farmId()`). `first` = the page's first build (the engine-level parts: particles,
+   * googly eyes, HUD, menu, input); later ones (s40: another farm in place) only build the world again.
+   */
+  private buildWorld(first: boolean) {
     const scene = this.gfx.scene;
-    G.fx = new Fx(scene);
-    googly(scene);
+    if (first) {
+      G.fx = new Fx(scene);
+      googly(scene);
+      if (!this.gfx.camera.parent) this.gfx.scene.add(this.gfx.camera);   // so first-person arms (camera children) draw
+      this.base = new Set(scene.children);
+    }
     G.audio = this.audio;
     this.daynight = new DayNight(this.gfx);
     const { terrain, build, bounds } = FARM_BUILDERS[farmId()](scene);
@@ -213,7 +225,8 @@ export class Game {
     console.log(`nav grid ${this.nav.w}x${this.nav.h} in ${(performance.now() - t0) | 0} ms`);
     this.farmer = new Farmer(scene, this.farm.farmerSpawn, this.nav, this.farm.chores, this.farm.cage, this.pigs, this.farm.zones);
     this.farmer.mower.onMow = (x, z, r) => this.grass.mow(x, z, r);
-    if (new URLSearchParams(location.search).get('bob') === '0') { ADMIN.bob = false; this.farmer.setEnabled(false); }
+    if (new URLSearchParams(location.search).get('bob') === '0') ADMIN.bob = false;
+    if (!ADMIN.bob) this.farmer.setEnabled(false);
     this.wolves = new WolfPack(scene, this.nav, bounds);
     if (this.farm.wolfHours) this.wolves.hours = this.farm.wolfHours;
     this.traps = new Traps(scene);
@@ -262,7 +275,8 @@ export class Game {
       G.shower = this.shower;
     }
     G.chain = this.farm.chain ?? null;
-    if (G.chain) { ADMIN.chill = true; this.gfx.useBuzz(); }   // chain modes: Bob is laid-back by default (admin → Bob can switch it)
+    ADMIN.chill = !!G.chain;   // (a farm switch out of a mode: full Bob again)
+    if (G.chain) this.gfx.useBuzz();   // chain modes: Bob is laid-back by default (admin → Bob can switch it)
     G.cam = this.gfx.camera;
     this.gadgets = new Gadgets(scene, this.farm.props);
     this.gadgets.addWorldBombs(scene, this.farm.props, grillSpots.map((g) => g.bomb));
@@ -292,16 +306,17 @@ export class Game {
     (window as any).__HANDS = HANDS; (window as any).__SEATS = SEATS;
     (window as any).__world = () => world;
     this.local.yaw = Math.PI;
-    this.hud = new Hud();
-    this.menu = new Menu(this);
-    this.lockpick = new Lockpick();
+    if (first) {
+      this.hud = new Hud();
+      this.menu = new Menu(this);
+      this.lockpick = new Lockpick();
+    }
     HANDS.init(scene, this.farm.props);
     this.porch?.reset();   // his mug in its spot on the table
-    if (!this.gfx.camera.parent) this.gfx.scene.add(this.gfx.camera);   // so first-person arms (camera children) draw
-    this.fpHands = new FpHands(this.gfx.camera);
+    if (first) this.fpHands = new FpHands(this.gfx.camera);
     this.wheel.onPick = (id) => { if (id) this.pendingEmote = id; };
     // the wheel's pictures (my pig in each dance pose): drawn when the game is idle, not on the first B press
-    setTimeout(() => { const cb = () => this.wheel.icons(this.local.visual.color, this.local.visual.outfit); ('requestIdleCallback' in window) ? requestIdleCallback(cb, { timeout: 4000 }) : cb(); }, 6000);
+    if (first) setTimeout(() => { const cb = () => this.wheel.icons(this.local.visual.color, this.local.visual.outfit); ('requestIdleCallback' in window) ? requestIdleCallback(cb, { timeout: 4000 }) : cb(); }, 6000);
     this.input.onPress = (b) => {
       if (b === 'map') { if (this.map.isOpen) this.map.close(); else if (this.running && !this.menu.blocking && !this.lockpick.isOpen && !this.wheel.isOpen) this.map.open(); return; }
       if (!this.running || this.menu.blocking) return;
@@ -333,7 +348,7 @@ export class Game {
     ADMIN.fp = fpQ !== null ? fpQ !== '0' : !!this.farm.chain;
     this.viewIcon();
     const h = new URLSearchParams(location.search).get('hour');
-    if (h) this.daynight.setHour(parseFloat(h));
+    if (h && first) this.daynight.setHour(parseFloat(h));
     this.applySettings();
     this.applyGfx();
     // warm up physics so everything settles before the first frame
@@ -554,7 +569,7 @@ export class Game {
       const H = this.hud, bob = this.farmer;
       switch (e.type) {
         case 'caught': if (!me) H.emote(e.who, 'carry'); break;
-        case 'cage-open': H.toast(t('e.cageOpen'), 1.4, '', 'lock'); break;
+        case 'cage-open': if (this.mode === 'play') H.toast(t('e.cageOpen'), 1.4, '', 'lock'); break;   // (not the reset on the way back to the stage)
         case 'grilled': H.toast(me ? t('e.grilledMe') : t('e.grilledOther', { who }), 1.8, '', 'flame'); break;
         case 'knockdown': case 'stagger': case 'bobSlipped': case 'bullBob': case 'cheeseBob': case 'catapultBob': case 'bobDunked': case 'bigSnowballBob': case 'sledBob':
           H.emote(bob, 'stars', 1.4, 2.4); break;
@@ -739,6 +754,76 @@ export class Game {
     if (!start) { safe(() => this.round.idle()); return; }   // (back in the lobby: no round yet, like a fresh page)
     safe(() => { this.round.start(); });
     this.hud.toast(t('e.roundStart'), 2.2);
+  }
+
+  /**
+   * Another farm in this same page, no reload (s40, user: "lobby without reloads" — the farm switch / "Next stage"):
+   * the farm's world (every mesh, body, sound loop, registry) is thrown away and the new farm is built in its place,
+   * like a fresh page would build it; the engine stays (renderer + compiled shaders, loaded models and sounds, the
+   * server link and the room, the HUD and menus). Online the role stays: a host hosts the new farm (its players get a
+   * keyframe), a player follows the host's new world. Ends on the lobby stage. Shown behind the loader.
+   */
+  switching = false;
+  /** Back from a round onto the lobby stage with the lobby screen (main.ts: the PLAY button's start() in reverse). */
+  onToStage?: () => void;
+  async switchFarm(id: FarmId, role: 'solo' | 'host' | 'client' = G.net) {
+    if (this.switching) return false;
+    this.switching = true;
+    try {
+      await busy(async () => {
+        const need = farmModels(id).filter((n) => !has(n));
+        if (need.length) await preload(need, () => {});
+        this.teardownWorld();
+        setFarm(id);
+        try { this.buildWorld(false); } catch (e) {   // (a half-built world can't go on: the old way, a page load on that farm)
+          console.error('switchFarm', e);
+          reloadOnFarm(id, online.room ? { room: online.room.code } : {});
+          return;
+        }
+        if (role !== 'solo' && online.room) {
+          this.goOnline(role);
+          if (role === 'client') for (const p of this.pigs) if (p !== this.local) p.visual.root.visible = false;   // (until the host's first snapshot)
+        } else this.local.visual.setOutfit(SETTINGS.outfit ?? defaultOutfit());
+        this.enterLobby();
+        this.last = performance.now();
+        // the new farm's shaders compile behind the loader (the ones the last farm used are still there)
+        const r = this.gfx.renderer;
+        try { await Promise.race([r.compileAsync(this.gfx.scene, this.gfx.camera), new Promise((ok) => setTimeout(ok, 8000))]); } catch { /* the next frame compiles it */ }
+      }, 600);
+    } finally { this.switching = false; }
+    return true;
+  }
+  /** Everything the current farm built goes (see switchFarm). */
+  private teardownWorld() {
+    const safe = (f: () => void) => { try { f(); } catch (e) { console.error('teardown', e); } };
+    safe(() => this.lockpick.close());
+    safe(() => this.wheel.close());
+    safe(() => { if (this.map?.isOpen) this.map.close(false); });
+    safe(() => { if (this.hud.showHelp) this.hud.toggleHelp(); });
+    // online: the old world's sync goes (the role comes back on the new world); host-only ticking stays a host's
+    if (this.net instanceof NetClient) { this.bgWorker?.terminate(); this.bgWorker = null; }
+    this.net = null; G.net = 'solo'; G.rec = null; G.mute = false;
+    this.seatHold.clear(); this.hostQuiet = false;
+    safe(() => this.audio.stopLoops());
+    safe(() => this.round?.dispose());
+    safe(() => this.map?.dispose());
+    safe(() => this.hud.clearEmotes());
+    this.input.clearPresses();
+    // the scene: every object the farm added (not the sky / sun / particles / camera), its GPU buffers freed
+    const scene = this.gfx.scene;
+    for (const o of [...scene.children]) if (!this.base.has(o)) { scene.remove(o); safe(() => disposeTree(o)); }
+    // physics + every shared registry
+    resetPhysics();
+    resetG();
+    G.audio = this.audio; G.cam = this.gfx.camera;
+    Object.assign(HANDS, new (HANDS.constructor as new () => typeof HANDS)());
+    Object.assign(SEATS, new (SEATS.constructor as new () => typeof SEATS)());
+    googly()?.clear(); clearDetail(); forgetBodies(); resetFarmGlobals();
+    // this game's own links into the old farm
+    this.pigs = []; this.farmer = null; this.loos = []; this.phones = null; this.hammock = null; this.porch = null; this.lunch = null;
+    this.shower = null; this.gulag = null; this.lounge = null; this.fireballs = new Fireballs();
+    this.pickOn = null; this.seatWas = -1; this.intRoom = -1; this.acc = 0; this.pacc = 0; this.pendP = null; this.rushFov = 0;
+    this.farmSpawns = []; this.pendingEmote = 0;
   }
 
   /** The outhouse nearest to a spot. */
@@ -1365,6 +1450,21 @@ export class Game {
     if (this.gfx.slowFor >= 8 && !this.slowTip && SETTINGS.preset !== 'low' && SETTINGS.preset !== 'auto') { this.slowTip = true; this.hud.toast(t('toast.slowTip'), 5); }
     requestAnimationFrame(this.frame);
   }
+}
+
+/** Free the GPU side of a removed subtree (geometry buffers, textures, skeletons, render targets). Materials stay: the
+ *  next farm reuses their compiled shaders. A disposed thing that's still shared (a cached model's geometry) is simply
+ *  uploaded again the next time it's drawn. */
+function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh & { dispose?: () => void; skeleton?: THREE.Skeleton; isInstancedMesh?: boolean; isReflector?: boolean };
+    m.geometry?.dispose?.();
+    if (m.isInstancedMesh || m.isReflector) m.dispose?.();
+    m.skeleton?.dispose();
+    const mats = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
+    for (const mat of mats) for (const v of Object.values(mat)) if ((v as THREE.Texture)?.isTexture && !(v as THREE.Texture).isRenderTargetTexture) (v as THREE.Texture).dispose();
+    if ((o as THREE.Light).isLight) (o as THREE.Light & { shadow?: { map?: { dispose(): void } | null } }).shadow?.map?.dispose();
+  });
 }
 
 export { THREE };

@@ -41,7 +41,7 @@ const short = (s: string) => {
 };
 const PLAYER_ICON: Record<string, string> = { jail: '🔒', unjail: '🔓', freeze: '🧊', unfreeze: '🔥', launch: '🚀', knock: '💫', bring: '🧲', goto: '📍', ghost: '👻' };
 const FARM_EMOJI: Record<string, string> = { farm1: '🏡', farm2: '🍎', farm3: '🐄', farm4: '🎃', farm5: '⛄', farm6: '🌿', farm7: '🍺' };
-import { FARM_IDS, farmId, reloadOnFarm, type FarmId } from '../world/farms';
+import { FARM_IDS, farmId, gotoFarm, type FarmId } from '../world/farms';
 import { isFull, setFull, toggleFull, fullIcon, onFull } from './fullscreen';
 import { FLAGS } from './flags';
 import { ui, bars, type UiIcon } from './uiIcons';
@@ -306,7 +306,8 @@ export class Menu {
       if (k === 'exitYes') {
         if (online.room && online.isHost && this.game.mode === 'play') { online.regroup(true); this.close(false); }   // end the game: the room stays together
         else if (online.room) this.onLeave?.();
-        else location.href = location.pathname;   // solo: back to the lobby (the world is rebuilt fresh)
+        else if (this.game.onToStage) { this.close(false); this.game.onToStage(); }   // solo: back on the stage, the farm reset (s40: in place)
+        else location.href = location.pathname;
       }
     }));
   }
@@ -481,7 +482,7 @@ export class Menu {
     if (this.aTab === 'owner' && online.connected && !this.users.length) online.users();
     this.admin.querySelectorAll<HTMLElement>('[data-farm]').forEach((b) => b.addEventListener('click', () => {
       const f = b.dataset.farm as FarmId;
-      if (f !== farmId()) { SETTINGS.farm = f; saveSettings(); reloadOnFarm(f, { admin: '1' }); }
+      if (f !== farmId()) { SETTINGS.farm = f; saveSettings(); this.toggleAdmin(); gotoFarm(f); }   // (s40: in place)
     }));
     // shop test switches (my own coins / items: work for online players too)
     this.admin.querySelectorAll<HTMLElement>('[data-shop]').forEach((b) => b.addEventListener('click', () => {

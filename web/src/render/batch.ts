@@ -15,6 +15,8 @@ const tmpS = new THREE.Vector3();
 
 /** Instanced chunks of small things (flowers, rocks, crops): hidden beyond the graphics "detail distance". */
 const DETAIL: THREE.InstancedMesh[] = [];
+/** Another farm in this page (s40): the old farm's small-detail chunks are gone. */
+export function clearDetail() { DETAIL.length = 0; }
 /** Show small static things only within `dist` metres of the camera (per chunk, so it costs nothing). */
 export function cullDetail(cam: THREE.Vector3, dist: number) {
   for (const m of DETAIL) {

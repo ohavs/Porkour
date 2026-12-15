@@ -41,6 +41,19 @@ export async function initPhysics() {
   queue = new RAPIER.EventQueue(true);
 }
 
+/**
+ * A fresh physics world (s40: another farm without a reload) — every body / collider / joint of the old farm goes with
+ * the old world; the registries keyed by collider handles are emptied (handles start over in the new world).
+ */
+export function resetPhysics() {
+  const old = world;
+  world = new RAPIER.World({ x: 0, y: -20, z: 0 });
+  world.timestep = 1 / 60;
+  queue?.free(); queue = new RAPIER.EventQueue(true);
+  owners.clear(); SEE_THROUGH.clear(); WALKABLE.clear(); ignored.clear();
+  try { old?.free(); } catch (e) { console.warn('physics free', e); }
+}
+
 export function step(onForce?: (h1: number, h2: number, force: number) => void) {
   world.step(queue, hooks);
   queue.drainContactForceEvents((e) => onForce?.(e.collider1(), e.collider2(), e.totalForceMagnitude()));
