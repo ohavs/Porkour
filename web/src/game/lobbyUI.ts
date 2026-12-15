@@ -6,7 +6,7 @@ import { IC, kc } from './icons';
 import { PADDEV, pg, onPadDev } from './padGlyph';
 import { ICONS, SVG } from './hud';
 import { fullIcon, toggleFull, onFull } from './fullscreen';
-import { farmId, FARM_IDS, reloadOnFarm, STORY, MODES, stageOf, type FarmId } from '../world/farms';
+import { farmId, FARM_IDS, gotoFarm, randomFarm, STORY, MODES, stageOf, type FarmId } from '../world/farms';
 import { canAdmin } from '../net/auth';
 import { ui, type UiIcon } from './uiIcons';
 import { saves, slot, storyWon, newGame, loadGame, deleteSave, saveLabel, SLOTS } from './saves';
@@ -67,7 +67,7 @@ export class LobbyUI {
     document.getElementById('lFarm')!.addEventListener('click', (e) => {
       e.stopPropagation();
       const f = (e.target as HTMLElement).closest<HTMLElement>('[data-f]')?.dataset.f as FarmId | 'random' | undefined;
-      // in a room: the host picks the room's farm (every page reloads onto it, the room waits); players can't
+      // in a room: the host picks the room's farm (every page builds it in place, s40); players can't
       if (this.h.party() !== null) {
         if (!this.roomHost()) return;
         if (!f) { this.farmPick = !this.farmPick; this.render(); return; }
@@ -79,9 +79,9 @@ export class LobbyUI {
       if (!f) { this.farmPick = !this.farmPick; this.render(); return; }
       if (f !== 'random' && !unlocked(f)) return;   // locked stage
       SETTINGS.farm = f; saveSettings();
-      if (f === 'random') { const q = new URLSearchParams(location.search); q.delete('farm'); location.href = location.pathname + (q.size ? '?' + q : ''); }
-      else if (f !== farmId()) reloadOnFarm(f);
-      else { this.farmPick = false; this.render(); }
+      this.farmPick = false;
+      gotoFarm(f === 'random' ? randomFarm() : f, f === 'random');   // (s40: in place, no reload)
+      this.render();
     });
     // story saves (💾 above the farm card): solo / the room's host load one or start a new game; players see the host's
     this.saveBtn.id = 'lSave'; this.saveBtn.className = 'saveChip';
@@ -126,7 +126,8 @@ export class LobbyUI {
       return;
     }
     SETTINGS.farm = next; saveSettings();
-    if (next !== farmId()) reloadOnFarm(next); else this.render();
+    gotoFarm(next);
+    this.render();
   }
   /** The saves card: 5 slots, each = its stages (won ones lit), who played, when; load / new / delete. */
   private renderSaves() {

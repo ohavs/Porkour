@@ -47,8 +47,10 @@ export class Waypoint {
   filter: drop-shadow(0 2px 0 rgba(0,0,0,.4)); will-change: transform; }
 #wpMark b { font: 700 14px system-ui, sans-serif; color: #fff6e6; background: rgba(40,22,8,.75); border-radius: 8px; padding: 0 7px; margin-top: 1px; unicode-bidi: plaintext; }
 #wpMark.edge svg { animation: wpPulse .9s ease-in-out infinite; } @keyframes wpPulse { 50% { transform: scale(1.18); } }`;
-    document.head.appendChild(css);
+    document.head.appendChild(css); this.css = css;
   }
+  private css: HTMLStyleElement;
+  dispose() { this.el.remove(); this.css.remove(); }
 
   set(x: number, z: number) {
     this.at = new THREE.Vector3(x, this.height(x, z), z);

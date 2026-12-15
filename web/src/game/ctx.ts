@@ -170,6 +170,20 @@ export const G = {
   },
 };
 
+/**
+ * Another farm in the same page (s40): everything the old farm put into the shared context goes. The engine-level
+ * parts stay (fx, audio, camera, the online role, the time).
+ */
+export function resetG() {
+  const g = G as Record<string, unknown>;
+  for (const k of ['holdables', 'props', 'noises', 'clouds', 'flames', 'pigs', 'wolves', 'loos', 'uses', 'hittables', 'jobs', 'clues', 'events']) g[k] = [];
+  for (const k of ['localPig', 'farmer', 'cage', 'traps', 'sleds', 'gates', 'phones', 'chain', 'jail', 'hammock', 'house', 'porch', 'lunch', 'shower', 'mines', 'gulag', 'lounge', 'litAt', 'iceAt', 'places', 'rec']) g[k] = null;
+  G.cover = new CoverMap(); G.camSkip = new Set();
+  G.missionOpen = () => false;
+  G.snowy = false; G.secsPerHour = SECS_PER_HOUR; G.grills = 0; G.mod = 'none'; G.mute = false; G.lobby = false;
+  G.hour = 7; G.day = 1; G.night = 0;
+}
+
 export const SECS_PER_HOUR = 25;   // 24 h = 10 min
 /** Night between these hours (dusk / dawn ramps around them). */
 export const DUSK = 20, DAWN = 5.5;

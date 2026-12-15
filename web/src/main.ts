@@ -25,12 +25,8 @@ import { GLB_MODELS } from './world/animalGlb';
 import { LOOT_MODELS } from './world/props';
 import { COVER_MODELS } from './world/hideouts';
 import { LANDMARK_MODELS } from './world/landmarks';
-import { FARM2_MODELS } from './world/farm2';
-import { FARM3_MODELS } from './world/farm3';
-import { FARM4_MODELS } from './world/farm4';
-import { FARM5_MODELS } from './world/farm5';
 import { INTERIOR_MODELS } from './world/interiors';
-import { farmId, FARM_IDS, reloadOnFarm, type FarmId } from './world/farms';
+import { farmId, farmModels, onFarmSwitch, FARM_IDS, reloadOnFarm, type FarmId } from './world/farms';
 import { FLAGS } from './game/flags';
 import { gate } from './game/gate';
 
@@ -49,12 +45,6 @@ const MODELS = [
   ...['Carrot_4', 'Lettuce_4', 'Tomato_4', 'Beet_4', 'BushBerries_4', 'Watermelon_4'].map((n) => 'crops/' + n),
   ...COVER_MODELS, ...LANDMARK_MODELS, ...INTERIOR_MODELS,
 ];
-/** + the models only the farm this page plays needs. */
-/** The chain modes' shed kitchen + brewing bits (KayKit Restaurant, Quaternius; CC0). */
-const CHAIN_MODELS = ['kaykit/fridge_A', 'kaykit/stove_single', 'kaykit/oven', 'kaykit/kitchencounter_straight_A', 'kaykit/shelf_papertowel_decorated', 'kaykit/pot_A',
-  'kaykit/bowl', 'kaykit/kitchentable_A', 'kaykit/chair_stool', 'brew/Scythe', 'brew/Bag', 'brew/Bag_Open', 'brew/Barrel', 'brew/Bucket', 'village/Cauldron', 'kenney/campfire_logs'];
-const farmModels = () => (farmId() === 'farm2' ? FARM2_MODELS : farmId() === 'farm3' ? FARM3_MODELS : farmId() === 'farm4' ? FARM4_MODELS : farmId() === 'farm5' ? FARM5_MODELS
-  : farmId() === 'farm6' || farmId() === 'farm7' ? CHAIN_MODELS : []);
 
 loadSettings();
 initShop();
@@ -89,7 +79,7 @@ async function boot() {
   const prog = () => (bar.style.width = `${(pModels * 0.8 + pSounds * 0.2) * 100}%`);
   await Promise.all([
     initPhysics(),
-    preload([...MODELS, ...farmModels()], (f) => { pModels = f; prog(); }),
+    preload([...MODELS, ...farmModels(farmId())], (f) => { pModels = f; prog(); }),
     audio.loadAll('./assets/sfx/', (f) => { pSounds = f; prog(); }),
     audio.load('music_level', './assets/music/level_music.ogg'),
     audio.load('music_theme', './assets/music/theme_song.ogg'),
@@ -143,16 +133,23 @@ async function boot() {
     outfit: () => outfitMsg(wardrobe.outfit),
     onRoom: () => ui.render(),
     friends: () => friends.open(),
-    // back from a round onto the stage without a reload (s39): the start() above in reverse
-    toStage: () => {
-      started = false;
-      try { wardrobe.close(); } catch { /* */ }
-      game.toLobby();
-      title.style.display = ''; requestAnimationFrame(() => (title.style.opacity = '1'));
-      ui.show(); ui.render();
-      audio.playMusic('music_theme');
-    },
+    toStage: () => toStage(),
     switched: () => { try { wardrobe.close(); } catch { /* */ } try { if (game.menu.menuOpen) game.menu.close(false); } catch { /* */ } ui.render(); },
+  });
+  // back from a round onto the stage without a reload (s39): the start() above in reverse
+  const toStage = () => {
+    started = false;
+    try { wardrobe.close(); } catch { /* */ }
+    game.toLobby();
+    title.style.display = ''; requestAnimationFrame(() => (title.style.opacity = '1'));
+    ui.show(); ui.render();
+    audio.playMusic('music_theme');
+  };
+  game.onToStage = toStage;
+  // another farm without a reload (s40): back on the stage first (from a round), then the farm is rebuilt in place
+  onFarmSwitch((id) => {
+    if (game.mode === 'play' || started) toStage();
+    void game.switchFarm(id).then(() => ui.render());
   });
   // friends (s35): the top bar's 👥 button, the party's free seats; popups for invites / join requests anywhere
   const friends = new FriendsUI(game, { connect: () => lobby.always ? undefined : lobby.open(), join: (c) => lobby.joinIn(c) });
@@ -222,7 +219,7 @@ async function boot() {
   document.addEventListener('pointerlockchange', () => {
     const locked = !!document.pointerLockElement;
     if (locked) { hint.classList.remove('show'); return; }
-    if (!game.running || game.menu.blocking || lobby.isOpen || game.map.isOpen) return;
+    if (!game.running || game.mode === 'lobby' || game.menu.blocking || lobby.isOpen || game.map.isOpen) return;   // (back on the stage from a round: the lock let go on purpose)
     // the same Esc press may also reach the page as a keydown (before or after this): one press = one action
     if (game.lockpick.isOpen || performance.now() - escClosed < 400) { game.lockpick.close(); hint.classList.add('show'); escUntil = performance.now() + 400; return; }
     escUntil = performance.now() + 400;

@@ -6,6 +6,7 @@ import { emptyInput, type PigInput, type RemotePose } from '../pig/pig';
 import type { Game } from '../game/game';
 import type { Online } from './online';
 import { Writer, Reader } from './codec';
+import { FARM_IDS, farmId } from '../world/farms';
 
 /**
  * Online play, host-authoritative (the model of Human: Fall Flat / Gang Beasts style physics co-op):
@@ -29,6 +30,9 @@ export interface NetEnt {
 }
 
 const T = { SNAP: 1, INPUT: 2, KEYREQ: 3, PING: 5, PONG: 6 } as const;
+/** Which farm's world a snapshot / input belongs to (s40: the farm switches in place — for a moment the host and a
+ *  player can be on different worlds; whatever comes from the other one is dropped). */
+const worldTag = () => FARM_IDS.indexOf(farmId()) + 1;
 export const SNAP_EVERY = 2;          // fixed steps per snapshot (60 Hz sim → 30 Hz snapshots)
 /** Bytes waiting to go out to a player past which its snapshots are skipped (it's sent a full one once that drains). */
 const BACKLOG = 96 * 1024;
@@ -111,6 +115,7 @@ export class NetHost {
     if (type === T.KEYREQ) { this.needKey.add(from); return; }
     if (type === T.PING) { const w = new Writer(); w.u8w(T.PONG).f64(r.f64()); this.on.sendData(from, w.bytes()); return; }
     if (type !== T.INPUT) return;
+    if (r.u8r() !== worldTag()) return;   // (sent from the farm before a switch)
     const seq = r.u32();
     let rm = this.remote.get(from);
     if (!rm) { rm = { inp: emptyInput(), presses: 0, presses2: 0, seq: -1, pose: null, at: 0 }; this.remote.set(from, rm); }
@@ -192,7 +197,7 @@ export class NetHost {
   }
   /** One snapshot: `base` = the one this player has (null = a keyframe), + the events of every snapshot since then. */
   private write(w: Writer, cur: Snap, base: Snap | null, wolves: Uint8Array) {
-    w.u8w(T.SNAP).u32(cur.seq).u32(base ? base.seq : 0).f64(G.time).f32(G.hour).u16(G.day).u8w(Math.min(255, G.grills)).u8w(ADMIN.bob ? 1 : 0);
+    w.u8w(T.SNAP).u8w(worldTag()).u32(cur.seq).u32(base ? base.seq : 0).f64(G.time).f32(G.hour).u16(G.day).u8w(Math.min(255, G.grills)).u8w(ADMIN.bob ? 1 : 0);
     const all = maskWords(0);
     for (let i = 0; i < this.ents.length; i++) {
       const n = cur.n[i], st = cur.s[i];
@@ -276,6 +281,8 @@ interface Frame {
 /** Each body's type before the first NetClient on this page made it kinematic: a page that goes back to hosting its own
  *  room (s38, no reload) puts them back. */
 const ORIG = new Map<RAPIER.RigidBody, RAPIER.RigidBodyType>();
+/** Another farm in this page (s40): the old world's bodies are gone (nothing to restore). */
+export function forgetBodies() { ORIG.clear(); }
 export function restoreBodies() {
   for (const [b, t] of ORIG) { try { if (b.bodyType() !== t) b.setBodyType(t, true); } catch { /* */ } }
   ORIG.clear();
@@ -335,6 +342,7 @@ export class NetClient {
     const type = r.u8r();
     if (type === T.PONG) { this.rtt = performance.now() - r.f64(); return; }
     if (type !== T.SNAP) return;
+    if (r.u8r() !== worldTag()) return;   // (the host's other farm: before / after a farm switch)
     this.lastRecv = performance.now();
     const seq = r.u32(), baseSeq = r.u32(), key = baseSeq === 0;
     if (!key && ADMIN.netLoss > 0 && Math.random() < ADMIN.netLoss) { this.lost++; return; }   // (tests: packet loss)
@@ -424,7 +432,7 @@ export class NetClient {
     if (!this.pending && !this.pending2 && now - this.lastSend < (pose ? 33 : 30)) return;
     this.lastSend = now; this.lastSig = sig;
     const w = new Writer();
-    w.u8w(T.INPUT).u32(++this.inputSeq).i8(mx).i8(mz).f32(inp.yaw).f32(inp.pitch).u8w(held).u16(this.pending).i8(ax).i8(ay).i8(az).u8w(rc).u8w(this.pending2).u32(this.ack);
+    w.u8w(T.INPUT).u8w(worldTag()).u32(++this.inputSeq).i8(mx).i8(mz).f32(inp.yaw).f32(inp.pitch).u8w(held).u16(this.pending).i8(ax).i8(ay).i8(az).u8w(rc).u8w(this.pending2).u32(this.ack);
     this.ackSent = this.ack;
     if (pose) for (const x of pose) w.f32(x);
     this.pending = 0; this.pending2 = 0;

@@ -11,7 +11,7 @@ import { SETTINGS, saveSettings } from './settings';
 import { gadget, consumeGadget, loadout, level, levelProgress, HORSESHOE_BONUS, type GadgetId } from './shop';
 import { POOL_IDS, type PoolId } from '../world/gadgets';
 import type { Game } from './game';
-import { farmId, stageOf, STAGE, STORY, reloadOnFarm } from '../world/farms';
+import { farmId, stageOf, STAGE, STORY, gotoFarm } from '../world/farms';
 import { recordStage, saveLabel } from './saves';
 import { online } from '../net/online';
 import { profile } from '../net/auth';
@@ -236,7 +236,7 @@ export class Round {
     const sign = fitted('kenney/sign', { height: 1.1 }); sign.position.set(ROUND.stashR + 0.3, 0, -0.6); sign.rotation.y = -0.5; g.add(sign);
     this.coin = fitted('loot/Coin', { height: 0.7 }); this.coin.position.set(0, 2.2, 0); g.add(this.coin);
     // ---- HUD
-    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); this.css = st;
     const hud = document.getElementById('hud')!;
     this.panel = el('div', 'missions', 'txt'); hud.appendChild(this.panel);
     // the timer, the minimap under it (game/farmMap.ts puts its canvas in the slot), then the list (s35)
@@ -247,6 +247,10 @@ export class Round {
     this.mark2 = el('div', 'stashmark2', 'txt wpt'); hud.appendChild(this.mark2);
     this.res = el('div', 'results'); document.body.appendChild(this.res);
   }
+
+  private css: HTMLStyleElement;
+  /** Another farm in this page (s40): this round's HUD goes (the new farm's round makes its own). */
+  dispose() { for (const e of [this.css, this.panel, this.guide, this.mark, this.mark2, this.res]) e.remove(); }
 
   get timeLeft() { return Math.max(0, this.secs - this.elapsed); }
   inStash(p: { x: number; z: number }, margin = 0) { return Math.hypot(p.x - this.stash.x, p.z - this.stash.z) < ROUND.stashR + margin; }
@@ -260,6 +264,7 @@ export class Round {
   idle() {
     this.phase = 'play'; this.elapsed = 0; this.banked = 0; this.won = false; this.reason = ''; this.lastMin = false; this.finishT = 0; this.finishN = 0;
     this.missions = []; this.given = [];
+    if (G.mod !== 'none') this.setMod('none');   // (back on the stage: last round's rain / fog / grumpy Bob go)
   }
   start() {
     this.couchT = 0; this.napT = 0; this.danceT = 0; this.highT = 0; this.lvl.clear();
@@ -1013,12 +1018,13 @@ export class Round {
     this.res.querySelector('[data-r=next]')?.addEventListener('click', () => {
       if (!next) return;
       if (G.net === 'host') online.setRoom({ farm: next, save: saveLabel() });
-      else { SETTINGS.farm = next; saveSettings(); reloadOnFarm(next); }
+      else { SETTINGS.farm = next; saveSettings(); gotoFarm(next); }   // (s40: in place — back on the stage of the next farm)
     });
     // 🏠: solo = the lobby; the host = everyone back to the room's lobby together (s26); a player = leaves the room
     this.res.querySelector('[data-r=menu]')?.addEventListener('click', () => {
       if (G.net === 'host' && online.room) { online.regroup(true); return; }
       if (G.net === 'client' && this.game.menu.onLeave) { this.game.menu.onLeave(); return; }   // (a player: out of the room, in place when it can)
+      if (G.net === 'solo' && this.game.onToStage) { this.game.onToStage(); return; }   // (s40: solo = back on the stage in place)
       location.href = G.net === 'solo' ? location.pathname : location.pathname + '?lobby=1';
     });
   }

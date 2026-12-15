@@ -117,14 +117,19 @@ export class Audio {
     src.start(0, Math.random() * v[0].duration);
     const ctx = this.ctx;
     g.gain.setTargetAtTime(opts.vol ?? 1, ctx.currentTime, 0.5);
-    return {
+    const lp: Loop = {
       name,
       setVolume: (vol, fade = 0.5) => g.gain.setTargetAtTime(vol, ctx.currentTime, fade),
       setPos: (pos) => { if (p) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } far?.at.copy(pos); },
       setRate: (r) => src.playbackRate.setTargetAtTime(r, ctx.currentTime, 0.2),
-      stop: (fade = 0.4) => { g.gain.setTargetAtTime(0, ctx.currentTime, fade / 3); src.stop(ctx.currentTime + fade * 2); if (far) this.farLoops.delete(far); },
+      stop: (fade = 0.4) => { if (!this.live.delete(lp)) return; g.gain.setTargetAtTime(0, ctx.currentTime, fade / 3); src.stop(ctx.currentTime + fade * 2); if (far) this.farLoops.delete(far); },
     };
+    this.live.add(lp);
+    return lp;
   }
+  /** Loops still playing (ambience, rivers, machines…): all stopped when the farm is swapped for another (s40). */
+  private live = new Set<Loop>();
+  stopLoops() { for (const l of [...this.live]) { try { l.stop(0.2); } catch { /* */ } } this.live.clear(); }
 
   private lf = new THREE.Vector3(); private lu = new THREE.Vector3();
   private lpos = new THREE.Vector3();
