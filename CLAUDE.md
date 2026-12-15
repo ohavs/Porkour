@@ -530,8 +530,8 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    (`lastMarks`), not only after a step changed. Checked headless: every mission id gives icons on farms 1 / 6 (only
    the other mode's chain missions empty), bubble on next to arrows on farms 1 / 3 / 6, no errors.
    Session 44 ("continue" → the shop): ✅ **the shop is open** (lobby 🛒 = the wardrobe overlay in `shop` mode:
-   tabs ⭐ Today (6 picks per local day, `todaysOffers()` seeded by `dayNo()`, the first = a big showpiece ≥ 500, 2 of the
-   6 at −30 % (`dealOf` / `costOf`, ribbons + struck price), countdown to midnight) · Gadgets · All (every item I don't
+   s46 replaced the daily picks: tabs All · each slot · Gadgets = EVERY item, cheapest first, owned ones ticked + faded,
+   counter ✓ owned / total · Gadgets · All (every item I don't
    own, by level then price); the wardrobe = my clothes per slot as before), ✅ **progress on the Google account**
    (`net/progSync.ts` + server `friends.js` `setProg` / `progHello`, op `prog`): coins, XP, bought items, gadgets,
    loadout follow the account (browser + PC app + another PC); every saved change is sent 0.8 s later (`setSaveHook`
@@ -547,6 +547,9 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    Bob only wades into), the big windmill on a knoll, a lone oak on a knoll in the west meadow, rolling hills outside;
    hedges / outside trees skip water (all farms). Checked: nothing spawns in water (farms 1 / 6), Bob's full day on
    farm 1 (no stuck spot, no wading), wardrobe / shop as a player and as admin (Hebrew).
+   Session 46 (user: "the shop: everything, not by the day, different prices so you keep buying as you progress"):
+   ✅ no daily picks / deals: one price ladder `P` in shop.ts (100 → 8,000, levels up to 12: a win ≈ 500 coins, the crown
+   ≈ 100 rounds), +5 colour skins (sky, cherry, lime, snow, midnight), skin thumbnails framed on the body.
    **Next (in order)**: village house interiors, online leftovers, Render cleanup (needs the user: delete the services).
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
@@ -850,8 +853,9 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
   (party hat, cap, straw hat, beanie, 2–3 hair, 2 beards, 2 glasses, bow tie / scarf, backpack, 4 skins) — enough?
   Your account (and admins you grant) = everything open? · **farm 1**: a brook along the east side into the duck pond,
   a footbridge to a hidden corner, the windmill on a hill — nice? want more (a bigger hill, a creek through the middle)?
-- **Session 44 (new)**: **the shop is open** (🛒 in the lobby): ⭐ Today = 6 items that change every midnight (2 at
-  −30 %), Gadgets, All. Fun to check every day? Prices fair? · **coins + items on your Google account**: sign in on the
+- **Session 46 (new)**: **the shop** = everything, cheapest first (100 → the crown 8,000 at level 12), per category
+  tabs, ✓ on what you have, 5 new colours. Prices / pace right (a win ≈ 500 coins)?
+- **Session 44**: **coins + items on your Google account**: sign in on the
   PC app and in the browser — the same coins / clothes in both?
 - **Session 43 (new)**: **next-step bubble** (above the buttons at the bottom): walk up to a mission's coloured arrow
   or aim at its thing → the bubble shows what to do (e.g. RMB grab → water). Every mission has one now. Clear? Too much?

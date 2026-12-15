@@ -21,6 +21,9 @@ export const SKINS: Record<string, { body: number; snout: number; extra?: 'spots
   tan: { body: 0xdcab76, snout: 0xc98a5b }, brown: { body: 0x9a6440, snout: 0x7e4f33 }, black: { body: 0x4b3c41, snout: 0x5e474e },
   spotted: { body: 0xffb3c7, snout: 0xff96b4, extra: 'spots' }, boar: { body: 0x80583a, snout: 0x5e3f2a, extra: 'boar' },
   gold: { body: 0xffd166, snout: 0xf2b84b }, mint: { body: 0xa8e6cf, snout: 0x86d6b6 }, lilac: { body: 0xd6bcff, snout: 0xc2a1ff },
+  // s46: more colours for the shop's ladder
+  sky: { body: 0xa9d8ff, snout: 0x86c2f5 }, cherry: { body: 0xff7b7b, snout: 0xf25c62 }, lime: { body: 0xcdee86, snout: 0xb2db62 },
+  snow: { body: 0xf6f1ea, snout: 0xffc9d6 }, midnight: { body: 0x45508a, snout: 0x5c66a6 },
 };
 
 // ---------------------------------------------------------------- helpers
