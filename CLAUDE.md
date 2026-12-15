@@ -430,8 +430,8 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    ✅ (d) **Hebrew pass**: instructions in spoken future-tense imperative (תזרוק / תלחץ / תגנוב, not the formal זרוק / לחץ
    mixed with them), buttons + menu tiles as nouns (יציאה, הצטרפות, סגירה, טעינה), prompt pills as infinitives (לזרוק,
    לתפוס; "בהחזקה: לזרוק"), a few literal phrasings fixed. Keep new Hebrew strings in that style.
-   **Left**: (c) **lobby without reloads** — done s38 for room switches on the same farm in the lobby; left: regroup /
-   farm switch / mid-round (s35 look: every farm system assumes one farm
+   **Left**: (c) **lobby without reloads** — done s38 (room switches in the lobby) + s39 (end game / leaving mid-round);
+   left: farm switch / "Next stage" (another farm = a new world) and the host's F5 (s35 look: every farm system assumes one farm
    per page load, and switching host → player in place touches ~80 `G.net` checks); cheapest first step = joining a
    friend's room on the same farm without a reload. (e) PR + merge, then the desktop app.
    Session 36 (user: "start with what you think"): ✅ **desktop app** (`desktop/`, see the Desktop paragraph in Tech),
@@ -469,6 +469,16 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    host), player → player, that host starts, player in the round; leave / kicked / room closed → host of a new room
    (kinematic bodies back to 1 = as built), then a round there (moves like a fresh page, same 2.3 m), a lobby page into
    a running round in place; no reload, no errors.
+   Session 39 ("continue"): ✅ **back to the room without a reload**: the host's end game / results 🏠 =
+   `online.regroup(true)` (server `stay`: no host wait, no `switchUntil`) → every page `Lobby.backToStage()` →
+   `opts.toStage` (main.ts: `start()` in reverse: title + lobby bar back, theme music) → `Game.toLobby()` (closes the
+   overlays; host: `restartRound(false)` = farm reset + no round; then `enterLobby`); a player leaving mid-round (pause
+   menu leave / results 🏠, `Lobby.leaveGame`) or kicked / the room closed mid-round = back on the stage + a room of my
+   own (host in place, s38's `switchToHost`); a friend's room mid-round (`joinIn`) = stage first, then in place. Still a
+   reload: another farm (farm switch, Next stage), the host's F5 / tab closed (`bye()` = the old regroup), not always
+   online (localhost tests without `?online=1`), 'replaced' / the link lost. Checked: `npm test` (+ `stay` case, Node +
+   worker), 2 headless browsers: round → host ends it → both in the room's lobby (no reload, missions 0) → round 2
+   (player moves 2.36 m on the host) → the player leaves mid-round → host of its own room → its own round (2.31 m); no errors.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
@@ -767,6 +777,9 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
+- **Session 39 (new)**: end a game as the host (Esc → 🏠 end game, or 🏠 on the results) — everyone is back in the
+  room's lobby right away, no loading screen? Then PLAY again — all fine? · a friend leaving in the middle of a round
+  (Esc → leave) lands in their own room's lobby at once?
 - **Session 38 (new)**: joining a friend (friend code in the party / Friends → Join / accepting an invite) and leaving
   back to your own room (or being kicked / the friend closing the room) now happen without the page reloading, when
   you're on the same farm and in the lobby — quick? Anything odd right after (your pig, your friend's, outfits, the farm

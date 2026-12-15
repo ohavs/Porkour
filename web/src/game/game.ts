@@ -670,6 +670,23 @@ export class Game {
     });
     this.stage.placeCamera(this.gfx.camera);
   }
+  /**
+   * From a round back onto the lobby stage without a reload (s39: the host's "end game" / results 🏠 — the whole room
+   * comes back together; a player leaving mid-round). Host / solo: the farm reset like a fresh page (no round); a
+   * player: its world follows the host's snapshots, only its own screen goes back.
+   */
+  toLobby() {
+    const safe = (f: () => void) => { try { f(); } catch (e) { console.error('toLobby', e); } };
+    safe(() => this.lockpick.close());
+    safe(() => this.wheel.close());
+    safe(() => { if (this.map.isOpen) this.map.close(false); this.map.wp.clear(); });
+    safe(() => { if (this.menu.menuOpen) this.menu.close(false); });
+    safe(() => { if (ADMIN.open) this.menu.toggleAdmin(); });
+    safe(() => { if (this.hud.showHelp) this.hud.toggleHelp(); });
+    if (G.net !== 'client') this.restartRound(false);
+    this.enterLobby();
+    document.exitPointerLock?.();
+  }
   /** PLAY (host / solo; players follow the host): a fresh round on the farm. */
   startPlay() {
     this.mode = 'play'; G.lobby = false; this.input.lobby = false;

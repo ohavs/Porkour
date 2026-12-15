@@ -304,7 +304,7 @@ export class Menu {
         else { window.close(); setTimeout(() => location.replace('bye.html'), 200); }   // (a tab the game didn't open can't close itself: a goodbye page)
       }
       if (k === 'exitYes') {
-        if (online.room && online.isHost && this.game.mode === 'play') { online.regroup(); this.close(false); }   // end the game: the room stays together
+        if (online.room && online.isHost && this.game.mode === 'play') { online.regroup(true); this.close(false); }   // end the game: the room stays together
         else if (online.room) this.onLeave?.();
         else location.href = location.pathname;   // solo: back to the lobby (the world is rebuilt fresh)
       }

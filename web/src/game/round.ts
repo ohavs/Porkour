@@ -1017,7 +1017,8 @@ export class Round {
     });
     // 🏠: solo = the lobby; the host = everyone back to the room's lobby together (s26); a player = leaves the room
     this.res.querySelector('[data-r=menu]')?.addEventListener('click', () => {
-      if (G.net === 'host' && online.room) { online.regroup(); return; }
+      if (G.net === 'host' && online.room) { online.regroup(true); return; }
+      if (G.net === 'client' && this.game.menu.onLeave) { this.game.menu.onLeave(); return; }   // (a player: out of the room, in place when it can)
       location.href = G.net === 'solo' ? location.pathname : location.pathname + '?lobby=1';
     });
   }
