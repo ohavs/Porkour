@@ -188,9 +188,10 @@ export class Interiors {
     world.updateSceneQueries();   // (the buildings' colliders were just made: rays find them only after this)
     for (const b of buildings) {
       if (/ChickenCoop|Well|WaterTower|Silo$|Windmill|TowerWindmill/.test(b.model)) continue;
-      if (b.model === 'farmhouse') { if (house) this.furnishHouse(house); continue; }
-      if (b.cottage) { this.furnishHouse(b.cottage); continue; }   // (s46) the village cottages: fixed spots too
+      if (b.model === 'farmhouse') { if (house) { this.furnishHouse(house); this.stampHeavy(nav); } continue; }
+      if (b.cottage) { this.furnishHouse(b.cottage); this.stampHeavy(nav); continue; }   // (s46) the village cottages: fixed spots too
       this.furnish(nav, reach, b);
+      this.stamped = this.pieces.length;   // (barns: no stamps — their door gaps are tight already)
     }
     G.hittables.push({ hit: (x, y, z, r) => this.hitLamp(x, y, z, r) || this.hitRadio(x, y, z, r) });
     G.heldUse = (p: Pig) => this.heldUse(p);
@@ -388,6 +389,32 @@ export class Interiors {
       } else put(it.id, it.x, it.z, it.yaw, it.wall, it.tag);
     }
     this.rooms.push({ x: h.x, z: h.z, model: 'kind' in h && h.kind !== 'farmhouse' ? 'cottage:' + h.kind : 'farmhouse', pieces: n });
+  }
+  /**
+   * (Known issue s27 → fixed s50) Bob walking through his house nudged the couch / dresser / bed aside: the house's big
+   * pieces are blocks on his walk grid where they were placed (he paths round them; a piece dragged elsewhere he may
+   * still bump).
+   */
+  private stamped = 0;
+  private stampHeavy(nav: Nav) {
+    // …but never one that cuts a room off (a dresser by a doorway sealed his bedroom: he never got to bed): flood the
+    // house's square from a free cell outside it before / after each piece, undo the piece if a cell went unreachable
+    const c = this.cur, R = c.r + 1;
+    let from: THREE.Vector3 | null = null;
+    for (let a = 0; a < 16 && !from; a++) { const x = c.x + Math.cos(a * 0.39) * (R - 0.4), z = c.z + Math.sin(a * 0.39) * (R - 0.4); if (nav.free(x, z)) from = v1.set(x, 0, z); }
+    if (!from) { this.stamped = this.pieces.length; return; }
+    let reach = nav.reachIn(from.x, from.z, c.x, c.z, R);
+    for (; this.stamped < this.pieces.length; this.stamped++) {
+      const pr = this.pieces[this.stamped].pr;
+      if ((pr.def.mass ?? 0) < 25) continue;
+      const t = pr.body.translation(), r = pr.body.rotation();
+      const set = nav.blockBox(t.x, t.z, pr.size.x / 2 + 0.05, pr.size.z / 2 + 0.05, 2 * Math.atan2(r.y, r.w));
+      if (!set.length) continue;
+      const now = nav.reachIn(from.x, from.z, c.x, c.z, R), mine = new Set(set);
+      let lost = false;
+      for (const k of reach) if (!mine.has(k) && !now.has(k)) { lost = true; break; }
+      if (lost) for (const k of set) nav.blocked[k] = 0; else reach = now;
+    }
   }
   /** A table with chairs round it (house) / stools (barn), in the free middle. */
   private group(id: string, free: (x: number, z: number) => boolean, fits: (x: number, z: number, w: number, d: number, yaw: number) => boolean,

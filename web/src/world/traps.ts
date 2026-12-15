@@ -7,7 +7,7 @@ import { lever, type Handle } from './hands';
 
 /** Where a trap holds a pig: low on its back end (a hind leg), pig body space. */
 const LEG = new THREE.Vector3(0.1, -0.18, -0.32);
-export const TRAP = { slots: 4, r: 0.5, escape: 10, escapeMuddy: 6, sprungFor: 20, pry: 1.1 };
+export const TRAP = { slots: 4, r: 0.5, escape: 6, escapeMuddy: 4, sprungFor: 20, pry: 1.1 };
 const v1 = new THREE.Vector3();
 
 /**

@@ -115,11 +115,11 @@ const friends = createFriends({ conns, send, clean, store });
 const peerInfo = (ws) => ({ id: ws.pid, uid: ws.user.uid, name: ws.user.name, picture: ws.user.picture, google: ws.user.google, slot: ws.slot, outfit: ws.outfit, away: !!ws.gone });
 function roomInfo(r) {
   const host = r.peers.get(r.hostId);
-  return { code: r.code, name: r.name, public: r.public, state: r.state, players: r.peers.size, max: r.max, host: host?.user.name ?? '?', farm: r.farm, save: r.save ?? '' };
+  return { code: r.code, name: r.name, public: r.public, state: r.state, players: r.peers.size, max: r.max, host: host?.user.name ?? '?', farm: r.farm, save: r.save ?? '', locked: !!r.locked };
 }
 function broadcast(r, obj, except) { for (const p of r.peers.values()) if (p !== except) send(p, obj); }
 function publicRooms() {
-  return [...rooms.values()].filter((r) => r.public && r.peers.size < r.max).map(roomInfo)
+  return [...rooms.values()].filter((r) => r.public && !r.locked && r.peers.size < r.max).map(roomInfo)
     .sort((a, b) => (a.state === 'lobby' ? 0 : 1) - (b.state === 'lobby' ? 0 : 1) || b.players - a.players).slice(0, 50);
 }
 
@@ -184,7 +184,7 @@ function join(ws, r, want = {}, fresh = true) {
     setTimeout(() => { try { old.kill(); } catch { /* gone */ } }, 2000);
     ws.pid = old.pid; ws.slot = old.slot; ws.room = r;
     r.peers.set(ws.pid, ws);
-    send(ws, { op: 'joined', room: roomInfo(r), you: ws.pid, host: r.hostId, peers: [...r.peers.values()].map(peerInfo), back: true });
+    send(ws, { op: 'joined', room: roomInfo(r), key: r.key, you: ws.pid, host: r.hostId, peers: [...r.peers.values()].map(peerInfo), back: true });
     broadcast(r, { op: 'peer_back', peer: peerInfo(ws), fresh }, ws);
     if (fresh && ws.pid === r.hostId) broadcast(r, { op: 'host', id: ws.pid }, ws);   // a new page: new direct connections
     broadcast(r, { op: 'room', room: roomInfo(r) }, ws);
@@ -202,8 +202,9 @@ function join(ws, r, want = {}, fresh = true) {
   if (Number.isInteger(wPid) && wPid > 0 && wPid < 250 && !r.peers.has(wPid)) pid = wPid;
   ws.pid = pid; ws.slot = slot; ws.room = r;
   r.peers.set(pid, ws);
+  r.passes?.add(ws.user.uid);   // (once in, always welcome back: a reload / regroup into a locked room)
   if (returning || (!r.hostId && !r.hostTab)) { r.hostId = pid; r.hostTab = ws.tab; r.switchUntil = 0; }
-  send(ws, { op: 'joined', room: roomInfo(r), you: pid, host: r.hostId, peers: [...r.peers.values()].map(peerInfo) });
+  send(ws, { op: 'joined', room: roomInfo(r), key: r.key, you: pid, host: r.hostId, peers: [...r.peers.values()].map(peerInfo) });
   broadcast(r, { op: 'peer_join', peer: peerInfo(ws) }, ws);
   if (returning) broadcast(r, { op: 'host', id: pid }, ws);
   broadcast(r, { op: 'room', room: roomInfo(r) }, ws);
@@ -251,6 +252,9 @@ function createRoom(ws, m, code = newCode(), want = {}) {
     code, name: clean(m.name, 28) || `${ws.user.name}'s farm`, public: m.public !== false,
     max: Math.min(MAX_PLAYERS, Math.max(1, Number(m.max) || MAX_PLAYERS)), state: m.state === 'playing' ? 'playing' : 'lobby', farm: clean(m.farm, 16) || 'farm1',
     peers: new Map(), hostId: 0, created: Date.now(), save: typeof m.save === 'string' ? clean(m.save, 40) : '',
+    // (user s50) locked = only with an invitation: a friend's invite / an accepted join request (`passes`), or the host's
+    // invite link (it carries `key`); the room code alone is refused
+    locked: m.locked === true, key: typeof m.key === 'string' && /^[a-z0-9]{8}$/.test(m.key) ? m.key : crypto.randomBytes(6).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, 'x').slice(0, 8), passes: new Set(),
   };
   rooms.set(r.code, r);
   join(ws, r, want, false);
@@ -293,12 +297,13 @@ async function control(ws, m) {
       if (room === r) return;
       const mine = ws.tab && [...room.peers.values()].some((p) => p.tab === ws.tab);   // (its own seat, held for it)
       if (!mine && room.peers.size >= room.max) return send(ws, { op: 'error', code: 'full' });
+      if (!mine && room.locked && m.key !== room.key && !room.passes.has(ws.user.uid) && !(ws.tab && ws.tab === room.hostTab)) return send(ws, { op: 'error', code: 'locked' });
       if (r) leave(ws);
       return join(ws, room);
     }
     case 'quick': {
       if (r) leave(ws);
-      const open = [...rooms.values()].filter((x) => x.public && x.peers.size < x.max)
+      const open = [...rooms.values()].filter((x) => x.public && !x.locked && x.peers.size < x.max)
         .sort((a, b) => (a.state === 'lobby' ? 0 : 1) - (b.state === 'lobby' ? 0 : 1) || b.peers.size - a.peers.size)[0];
       return open ? join(ws, open) : createRoom(ws, { public: true, farm: m.farm });
     }
@@ -324,6 +329,7 @@ async function control(ws, m) {
       // (stay = the pages go back to the room's lobby without reloading: nobody leaves, no wait for the host)
       if (m.regroup === true) { r.state = 'lobby'; if (m.stay !== true) { r.hostTab = ws.tab; r.switchUntil = Date.now() + SWITCH_GRACE; } }
       if (typeof m.public === 'boolean') r.public = m.public;
+      if (typeof m.locked === 'boolean') r.locked = m.locked;
       if (m.name) r.name = clean(m.name, 28) || r.name;
       if (typeof m.save === 'string') r.save = clean(m.save, 40);   // the host's story save ("💾 2 · ★★☆☆☆"), shown to the players
       friends.touchRoom(r);

@@ -186,6 +186,7 @@ async function boot() {
   const unlock = () => { audio.unlock(); if (!started) audio.playMusic('music_theme'); removeEventListener('pointerdown', unlock); removeEventListener('keydown', unlock); };
   addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
   const room = params.get('room');
+  online.linkKey = (params.get('k') ?? '').replace(/[^a-z0-9]/g, '').slice(0, 8);   // (a locked room's invite link)
   // after the first frames are drawn (the first frame compiles every shader and can block for a while)
   // always online (user s35): on the real site the lobby signs in with Google, connects and opens my own room by itself
   // (localhost test builds: only with ?online=1, else the old Online panel / invite links as before)

@@ -12,7 +12,7 @@ export type Button = 'jump' | 'sprint' | 'fart' | 'stand' | 'wallow' | 'grab' | 
 
 const KEYS: Record<string, Button> = {
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyQ: 'fart', KeyE: 'stand',
-  KeyC: 'wallow', ControlLeft: 'wallow', KeyF: 'use', KeyT: 'oink', KeyR: 'tilt', KeyV: 'view',
+  KeyC: 'wallow', ControlLeft: 'wallow', KeyF: 'use', KeyT: 'oink', KeyR: 'tilt', KeyU: 'view',
   KeyB: 'emote', KeyG: 'pass', KeyX: 'pocket', Tab: 'map',
 };
 /** Gamepad: RB = tip (pour), R3 = oink, D-pad up / down = reach further / back, View (Back) = first ↔ third person. */

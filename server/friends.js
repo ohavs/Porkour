@@ -10,7 +10,7 @@
 import crypto from 'node:crypto';
 
 /** Same target again after this long; any request at most every GAP (ms). Accepting / declining is free. */
-const PER_TARGET = 30_000, GAP = 2_000, ANSWER_FOR = 60_000;
+const PER_TARGET = 10_000, GAP = 2_000, ANSWER_FOR = 60_000;
 const MAX_FRIENDS = 200, MAX_OUT = 50;
 
 /** In-memory store (tests, a server without disk). The Cloudflare one keeps them in the Durable Object. */
@@ -209,6 +209,7 @@ export function createFriends({ conns, send, clean, store }) {
         // the room now: an invite = the inviter's room (they may have moved); an ask = my room
         const room = kind === 'invite' ? best(other.uid)?.room : ws.room;
         if (!room || room.peers.size >= room.max) return note(ws, room ? 'full' : 'noroom', who);
+        room.passes?.add(kind === 'invite' ? me.uid : other.uid);   // (an invitation: in even when the room is locked)
         if (kind === 'invite') send(ws, { op: 'fgo', code: room.code, farm: room.farm });
         else { const c = best(other.uid); if (c) send(c, { op: 'fgo', code: room.code, farm: room.farm }); }
         for (const c of back) note(c, 'accepted', mine);

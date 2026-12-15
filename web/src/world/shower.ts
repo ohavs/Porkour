@@ -37,6 +37,8 @@ PROPS.towel = { make: makeTowel, mass: 0.6, sound: 'thud', label: 'item.towel', 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 
 export class Shower {
+  /** The glass side (world centre + yaw): game.ts stamps it into Bob's nav grid (he used to walk into it). */
+  glassAt = new THREE.Vector3(); glassYaw = 0;
   /** Water running / the curtain (0 open .. 1 closed) / Bob inside / the heater's wheel (0 hot .. 1 cold). */
   on = false; curtain = 0; bobIn = false; cold = 0;
   /** Where Bob (or a pig) stands to step in: in front of the curtain; the middle of the tray (world, on the floor). */
@@ -79,6 +81,7 @@ export class Shower {
     this.water = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.28, 1.95, 14, 1, true), this.waterMat);
     this.water.position.set(x0 + 0.42, 1.0, cz); this.water.visible = false; R.add(this.water);
     staticBox(house.toWorld(cx, z0, v1).setY(house.y0 + 1.0), v2.set(0.5, 1.0, 0.03), house.yaw);   // (the glass is solid)
+    this.glassAt = house.toWorld(cx, z0, new THREE.Vector3()); this.glassYaw = house.yaw;
     house.toWorld(x1 + 0.6, cz, this.standAt).setY(house.y0);
     house.toWorld(cx + 0.1, cz, this.inside).setY(house.y0);
     // the water heater outside the back wall (behind the bathroom), its red wheel facing out

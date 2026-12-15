@@ -83,6 +83,8 @@ export class Prop implements Holdable {
   pooled = false;
   /** Last time it was punched / headbutted / rammed (a cherry bomb lights). */
   lastKnock = -10;
+  /** Seconds it has crept slowly on its own (game.ts stops it). */
+  creep = 0;
   /** Snacks: bites / cigarettes left (an eaten can loses its lid). */
   left = 0;
   private lid: THREE.Object3D | null = null;
@@ -308,9 +310,9 @@ export const PROPS: Record<string, PropDef> = {
   ham: { model: 'kaykit/food_ingredient_ham', height: 0.3, mass: 3, shape: 'ball', sound: 'squish', label: 'item.ham', value: 40 },
   barrel: { model: 'kenney/barrel', height: 0.95, mass: 20, shape: 'cyl', sound: 'wood', label: 'item.barrel', value: 20 },
   pot: { model: 'kenney/pot_large', height: 0.7, mass: 14, shape: 'cyl', sound: 'metal', label: 'item.pot', value: 30 },
-  pumpkin: { model: 'kenney/crop_pumpkin', height: 0.42, mass: 5, shape: 'ball', sound: 'squish|thud', label: 'item.pumpkin', bounce: 0.3, value: 15 },
-  bigPumpkin: { model: 'kaykit/pumpkin_orange', height: 0.62, mass: 12, shape: 'ball', sound: 'squish|thud', label: 'item.pumpkin', bounce: 0.25, value: 35 },
-  melon: { model: 'kenney/crop_melon', height: 0.35, mass: 4, shape: 'ball', sound: 'squish|thud', label: 'item.melon', bounce: 0.3, value: 20, fragile: 7, bits: 0xe8443a },
+  pumpkin: { model: 'kenney/crop_pumpkin', height: 0.42, mass: 5, shape: 'ball', sound: 'squish|thud', label: 'item.pumpkin', bounce: 0.3, value: 15, damp: 1.2 },
+  bigPumpkin: { model: 'kaykit/pumpkin_orange', height: 0.62, mass: 12, shape: 'ball', sound: 'squish|thud', label: 'item.pumpkin', bounce: 0.25, value: 35, damp: 1.2 },
+  melon: { model: 'kenney/crop_melon', height: 0.35, mass: 4, shape: 'ball', sound: 'squish|thud', label: 'item.melon', bounce: 0.3, value: 20, fragile: 7, bits: 0xe8443a, damp: 1.2 },
   // pranks (procedural, funProps.ts)
   egg: { make: makeEgg, mass: 0.3, shape: 'box', sound: 'thud', label: 'item.egg', fragile: 3.2, bits: 0xffe27a },
   flowerPot: { make: () => makeFlowerPot([0xff6fa8, 0xffd166, 0xb57bff, 0xff7a4a][Math.floor(Math.random() * 4)]), mass: 3, shape: 'cyl', sound: 'wood', label: 'item.flowerPot', fragile: 5.5, value: 5 },

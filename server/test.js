@@ -128,6 +128,18 @@ try {
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(h3.ws.readyState, 1);
   h3.ws.close(); p3.ws.close(); p1.ws.close();
+  // ---- a locked room (user s50): the code alone is refused, the invite link's key lets in
+  {
+    const H = await hello('Host', 'lH'), A = await hello('A', 'lA'), B = await hello('B', 'lB');
+    H.send({ op: 'create', name: 'Locked', public: true, locked: true, farm: 'farm1' });
+    const jh = await H.next('joined'); assert.equal(jh.room.locked, true); assert.ok(/^[a-z0-9]{8}$/.test(jh.key));
+    A.send({ op: 'join', code: jh.room.code }); assert.equal((await A.next('error')).code, 'locked');
+    A.send({ op: 'list' }); assert.ok(!(await A.next('rooms')).rooms.some((x) => x.code === jh.room.code), 'not in the public list');
+    B.send({ op: 'join', code: jh.room.code, key: jh.key }); assert.equal((await B.next('joined')).room.code, jh.room.code);
+    H.send({ op: 'room', locked: false }); await H.next('room');
+    A.send({ op: 'join', code: jh.room.code }); assert.equal((await A.next('joined')).room.locked, false);
+    for (const c of [H, A, B]) { c.send({ op: 'leave' }); c.ws.close(); }
+  }
   // ---- two regroups / farm switches in a row (within the wait): the first one's timer must not close the room
   {
     const H = await hello('Host', 'sH'), A = await hello('A', 'sA');
@@ -276,7 +288,7 @@ try {
     A.send({ op: 'fr', a: 'invite', num: B.me.num }); assert.equal((await A.next('fnote')).k, 'invited');
     const inv = await B.next('fpop'); assert.equal(inv.kind, 'invite'); assert.equal(inv.room.max, 4);
     await wait(2100);
-    A.send({ op: 'fr', a: 'invite', num: B.me.num }); const w2 = await A.next('fnote'); assert.equal(w2.k, 'wait', 'same invite again = wait'); assert.ok(w2.s > 20);
+    A.send({ op: 'fr', a: 'invite', num: B.me.num }); const w2 = await A.next('fnote'); assert.equal(w2.k, 'wait', 'same invite again = wait'); assert.ok(w2.s > 5);
     B.send({ op: 'fr', a: 'answer', kind: 'invite', num: A.me.num, yes: true });
     const go = await B.next('fgo'); assert.equal(go.code, code); assert.equal(go.farm, 'farm2');
     assert.equal((await A.next('fnote')).k, 'accepted');

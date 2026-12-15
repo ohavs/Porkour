@@ -204,3 +204,14 @@ export function resetG() {
 export const SECS_PER_HOUR = 25;   // 24 h = 10 min
 /** Night between these hours (dusk / dawn ramps around them). */
 export const DUSK = 20, DAWN = 5.5;
+
+/**
+ * A weapon on Bob's head (user s50): the normal metal clang, and now and then the long meme clang (`metalpipe`, the
+ * user's file) — 60 % when it hasn't played in the last 14 s, so mashing a pan doesn't loop it.
+ */
+let memeAt = -99;
+export function clang(at: THREE.Vector3) {
+  const now = performance.now() / 1000;
+  if (G.audio.has('metalpipe') && now - memeAt > 14 && Math.random() < 0.6) { memeAt = now; G.audio.play('metalpipe', { pos: at, vol: 1 }); return; }
+  G.audio.play('metal', { pos: at, vol: now - memeAt < 2.2 ? 0.5 : 1, pitch: 0.75, minGap: 0.12 });
+}

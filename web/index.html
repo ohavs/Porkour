@@ -63,6 +63,7 @@
   #lParty { position:absolute; left:14px; top:74px; width: 230px; display:flex; flex-direction:column; gap: 7px; }
   #lParty .ptitle { font-family: Title; font-size: 18px; color: var(--gold); letter-spacing: 1px; text-transform: uppercase; display:flex; align-items:center; gap: 8px; }
   #lParty .ptitle b { color:#fff; letter-spacing: 3px; font-size: 28px; line-height: 1.15; padding: 3px 8px 3px; background: rgba(0,0,0,.35); border-radius: 10px; text-shadow: 0 2px 0 #3b2412; white-space: nowrap; }
+  #lParty .plock svg, .lchk svg { width: 20px; height: 20px; vertical-align: middle; } #lParty .plock:not(.on) { opacity: .45; } #lParty span.plock { display:flex; }
   .pslot { display:flex; align-items:center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: linear-gradient(180deg, #5a3820, #3e2614); border: 3px solid #2a170b; box-shadow: 0 3px 0 #2a170b;
     font-size: 16px; text-align:start; color: var(--cream); min-height: 22px; }
   .pslot.me { border-color: rgba(255,209,102,.6); }
@@ -279,7 +280,7 @@
   * { scrollbar-width: thin; scrollbar-color: rgba(255,209,102,.55) rgba(20,10,3,.25); }
   /* pause menu: a rail of icon tiles + the page (the rail scrolls with the wheel / pad, no bar) */
   .prail { scrollbar-width: none; } .prail::-webkit-scrollbar { display: none; }
-  #menuPanel.pause { display:flex; padding:0; width: min(920px, 95vw); height: min(640px, 90vh); max-height: 90vh; overflow:hidden; }
+  #menuPanel.pause { display:flex; padding:0; width: min(920px, 95vw); height: min(780px, 94vh); max-height: 94vh; overflow:hidden; }
   .prail { flex:none; width: 112px; display:flex; flex-direction:column; gap: 9px; padding: 16px 12px; overflow-y:auto; background: rgba(20,10,3,.28); border-right: 3px solid #2a170b; border-radius: 20px 0 0 20px; }
   .ptile { display:flex; flex-direction:column; align-items:center; gap: 2px; padding: 8px 4px 6px; border: 3px solid #2a170b; border-radius: 16px; cursor:pointer;
     background: linear-gradient(180deg, #fffaf0, #f2dcae); color: var(--ink); font-weight: bold; font-size: 14px; line-height: 1.1; box-shadow: 0 4px 0 #2a170b; transition: transform .08s; }
@@ -528,7 +529,7 @@
   <div id="topbtns">
     <button class="ibtn" id="bSound" data-i18n-title="btn.sound"><span class="k">M</span></button>
     <button class="ibtn" id="bHelp" data-i18n-title="btn.help"><span class="k">H</span></button>
-    <button class="ibtn" id="bView" data-i18n-title="btn.view"><span class="k">V</span></button>
+    <button class="ibtn" id="bView" data-i18n-title="btn.view"><span class="k">U</span></button>
     <button class="ibtn" id="bFull" data-i18n-title="btn.full"></button>
     <button class="ibtn" id="bMenu" data-i18n-title="btn.settings"><span class="k">Esc</span></button>
   </div>

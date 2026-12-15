@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TimerSign } from './timerSign';
 import { staticBox, staticCylinder } from '../core/physics';
 import { G } from '../game/ctx';
 import { toonMat } from '../render/toon';
@@ -21,9 +22,10 @@ import { HANDS, slider, type Handle } from './hands';
  */
 export const PHONE = {
   /** Real calls: the first one this many s into the round, then every … s; Bob busy = it tries again in … s. */
-  first: [60, 90] as [number, number], every: [110, 150] as [number, number], retry: 15,   // (s35: often enough that "unplug it mid-call" is always doable)
+  first: [55, 75] as [number, number], every: [90, 120] as [number, number], retry: 15,   // (user s50: a call every 1.5–2 min, with a timer)
+    // (s35: often enough that "unplug it mid-call" is always doable)
   /** The caller gives up after … s of ringing; a real call lasts … s; a noise this close (m) cuts it short. */
-  ringMax: 30, talk: [16, 24] as [number, number], hear: 9,
+  ringMax: 30, talk: [10, 12] as [number, number], hear: 9,   // (user s50: ~10 s on the line)
   /** Ring cadence: a burst at 0 and at `gap` s, every `period` s. */
   period: 3, gap: 0.8,
   /** Prank calls: the coin drops, the line connects after … s; the payphone works again after … s. */
@@ -360,20 +362,38 @@ export class Phones {
 
   // ================================================================== network
   netState(n: number[]) {
-    n.push(this.ring, (this.off ? 1 : 0) | (this.plugged ? 0 : 2) | (this.dead ? 4 : 0) | (this.listening ? 8 : 0) | (this.payReady ? 16 : 0), this.caller, this.rings, Math.round((this.plugH?.v ?? 0) * 100) / 100);
+    const tm = this.timer();
+    n.push(this.ring, (this.off ? 1 : 0) | (this.plugged ? 0 : 2) | (this.dead ? 4 : 0) | (this.listening ? 8 : 0) | (this.payReady ? 16 : 0), this.caller, this.rings, Math.round((this.plugH?.v ?? 0) * 100) / 100,
+      Math.round(tm[0] * 10) / 10, tm[1]);
   }
+  /**
+   * The sign over the phone (user s50: "a call every 1.5–2 min — same rule as the others, with a timer"): [when, 0] =
+   * the next call, [when, 1] = when he hangs up; only while "disturb his call" is open. [0, 0] = hidden.
+   */
+  private timer(): [number, number] {
+    if (!this.wall || !G.missionOpen('hangUp')) return [0, 0];
+    const bob = G.farmer as { state?: string; phoneUntil?: number; now?: number } | null;
+    if (this.off && this.ring === 1 && bob?.state === 'onPhone' && bob.phoneUntil) return [G.time + Math.max(0, bob.phoneUntil - (bob.now ?? G.time)), 1];
+    if (this.ring || this.off || this.nextCall <= G.time) return [0, 0];
+    return [this.nextCall, 0];
+  }
+  private timerAt = 0; private timerKind = 0; private sign: TimerSign | null = null;
   netApply(n: number[]) {
     if (n.length < 4) return;
     this.ring = n[0];
     this.off = (n[1] & 1) !== 0; this.plugged = (n[1] & 2) === 0; this.dead = (n[1] & 4) !== 0; this.listening = (n[1] & 8) !== 0; this.payReady = (n[1] & 16) !== 0;
     this.caller = n[2]; this.rings = n[3];
     if (n[4] !== undefined && this.plugH) this.plugH.v = n[4];
+    if (n[6] !== undefined) { this.timerAt = n[5]; this.timerKind = n[6]; }
   }
 
   // ================================================================== render (every browser)
   render(dt: number) {
     const w = this.wall;
     if (w) {
+      if (!this.sign) this.sign = new TimerSign(w.set.root.parent ?? w.set.root, new THREE.Vector3(w.base.x, w.base.y + 3.1, w.base.z), ['☎️', '💬']);
+      if (G.net !== 'client') { const tm = this.timer(); this.sign.set(tm[0], tm[1]); } else this.sign.set(this.timerAt, this.timerKind);
+      this.sign.render();
       // bells rattle on every burst
       if (this.rings !== this.shownRings) { this.shownRings = this.rings; if (this.ringing) this.shakeT = 0; }
       this.shakeT += dt;

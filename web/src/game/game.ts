@@ -34,7 +34,7 @@ import type { Porch } from '../world/porch';
 import { Lunch } from '../world/lunch';
 import { Mines } from '../world/mines';
 import { Gulag } from '../world/gulag';
-import { EmoteWheel } from './emotes';
+import { EmoteWheel, DANCES } from './emotes';
 import { Lounge } from '../world/lounge';
 import { SEATS } from '../world/seats';
 import { Sleds } from '../world/sleds';
@@ -116,6 +116,8 @@ export class Game {
   mines!: Mines;
   /** The pigs' gulag (dead pigs work their way out), when the farm has room for it. */
   gulag: Gulag | null = null;
+  /** When B went down (a tap = a random dance; held = the wheel). */
+  private emoteDown = 0;
   /** The emote wheel (hold B) and the dance it picked (sent with the next controls). */
   wheel = new EmoteWheel(); private pendingEmote = 0;
   /** Cannabis mode: the smoking lounge (the couch); my seat last frame (the camera swings round when I sit). */
@@ -289,7 +291,7 @@ export class Game {
       }
       G.lunch = this.lunch;
       // his shower in the bathroom (+ the water heater out back, his towel, the mirror)
-      if (h) this.shower = new Shower(h, f.props);
+      if (h) { this.shower = new Shower(h, f.props); this.nav.blockBox(this.shower.glassAt.x, this.shower.glassAt.z, 0.55, 0.14, this.shower.glassYaw); }
       G.shower = this.shower;
       // the yard's everyday things (s41): the bell by his door, the mailbox, laundry, scarecrows, a bucket by the well
       this.yard = new Yard(scene, f.yard, f.props, f.chain ? null : h ?? null, f.places.well, f.places.stash, f.inWater);
@@ -354,7 +356,8 @@ export class Game {
       if (b === 'map') { if (this.map.isOpen) this.map.close(); else if (this.running && !this.menu.blocking && !this.lockpick.isOpen && !this.wheel.isOpen) this.map.open(); return; }
       if (!this.running || this.menu.blocking) return;
       if (b === 'view') { if (this.mode === 'play' && !this.lockpick.isOpen) this.toggleView(); return; }
-      if (b === 'emote') { if (!this.lockpick.isOpen && !this.local.out) { this.wheel.icons(this.local.visual.color, this.local.visual.outfit); this.wheel.open(); } return; }
+      // B (user s50): a tap = a random dance (not while one is on), held = the wheel opens
+      if (b === 'emote') { if (!this.lockpick.isOpen && !this.local.out) this.emoteDown = performance.now(); return; }
       if (this.wheel.isOpen && b === 'attack') { this.pendingEmote = this.wheel.close(); this.input.clearPresses(); return; }   // click = pick
       if (this.lockpick.isOpen) {
         if (b === 'fart') this.lockpick.close();   // (holding RMB / LMB / Space opens it: update(); pad B = back)
@@ -562,6 +565,16 @@ export class Game {
       pr.synced.capture();
       const y = pr.synced.currP.y;
       if (y < -20) { const g = this.farm.places.roadGate; pr.body.setTranslation({ x: g.x, y: g.y + 3, z: g.z - 8 }, true); pr.body.setLinvel({ x: 0, y: 0, z: 0 }, true); }
+      // (s50 soak: the garden's pumpkins / melons crept down farm 1's gentle slopes from the first second, ~15 m a round,
+      // and Bob spent the night carrying them back instead of going to bed) a round thing barely moving on its own for
+      // a second stops (a kick, a throw or a pig pushing it moves it as before)
+      if (G.net !== 'client' && (pr.def.shape === 'ball' || pr.def.shape === 'cyl') && !pr.def.item && !pr.heldBy && !pr.banked && pr.mass < 60 && G.time - pr.lastKnock > 2 && pr.body.bodyType() === 0) {
+        const lv = pr.body.linvel();
+        if (Math.hypot(lv.x, lv.z) < 1 && Math.abs(lv.y) < 0.6 && !G.pigs.some((q) => q.pos.distanceToSquared(pr.obj.position) < 4)) {
+          pr.creep += FIXED;
+          if (pr.creep > 1) { pr.body.setLinvel({ x: 0, y: Math.min(0, lv.y), z: 0 }, false); pr.body.setAngvel({ x: 0, y: 0, z: 0 }, false); }
+        } else pr.creep = 0;
+      }
     }
     this.gates.capture();
     this.farm.winter?.stepAll();
@@ -1507,6 +1520,14 @@ export class Game {
     this.last = nowMs;
     this.input.poll();
     // the emote wheel: steer with the mouse / stick (lobby: the pointer), let go of B = dance
+    if (this.emoteDown) {
+      const held = this.input.held.has('emote') && !this.menu.blocking, ms = nowMs - this.emoteDown;
+      if (held && ms > 260) { this.emoteDown = 0; this.wheel.icons(this.local.visual.color, this.local.visual.outfit); this.wheel.open(); }
+      else if (!held) {
+        this.emoteDown = 0;
+        if (!this.menu.blocking && !this.local.danceId) this.pendingEmote = DANCES[Math.floor(Math.random() * DANCES.length)].id;
+      }
+    }
     if (this.wheel.isOpen) {
       if (this.input.free && !PADDEV.on) this.wheel.feed(0, 0), this.wheel.stick(this.input.mouseX * innerWidth / innerHeight * 3, -this.input.mouseY * 3);
       else { this.wheel.feed(this.input.lookX / this.input.sensitivity / 260, this.input.lookY / this.input.sensitivity / 260 * (this.input.invertY ? -1 : 1)); this.wheel.stick(this.input.padRX, this.input.padRY); }
@@ -1590,7 +1611,7 @@ export class Game {
     const L0 = this.local, work = this.mode === 'play' && ((!!L0.held && L0.held.mass <= L0.liftMax) || !!L0.handle) ? 1 : 0;
     // sitting down on the couch: the camera swings round in front of me (I see my pig's face); up again: back behind
     if (L0.seat !== this.seatWas) {
-      if (L0.riding) { this.cam.yaw = SEATS.yaw(L0.seat); this.cam.pitch = 0.28; this.cam.dist = 5.6; }   // a sled: behind, like a racing game
+      if (L0.riding) { this.cam.yaw = SEATS.yaw(L0.seat); this.cam.pitch = 0.28; this.cam.dist = G.heist?.aboard(L0) ? 7.8 : 5.6; }   // a sled: behind, like a racing game
       else if (L0.seat >= 0) { this.cam.yaw = SEATS.yaw(L0.seat) + Math.PI; this.cam.pitch = 0.1; this.cam.dist = 3.4; }
       else if (this.seatWas >= 0) { this.cam.yaw = L0.yaw; this.cam.dist = 4.8; }
       this.seatWas = L0.seat;

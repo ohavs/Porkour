@@ -24,7 +24,8 @@ import type { Farmhouse } from './farmhouse';
  * as two bodies + numbers. Riders sit in seats (world/seats.ts `car`: no collisions while aboard).
  */
 export const HEIST = {
-  hp: 100, shot: 10, shotEvery: [2.4, 3.8] as [number, number], shotRange: 30, shotHit: 0.75, ramK: 2.6, ramMin: 3,
+  hp: 100, shot: 7, shotEvery: [3.5, 5.5] as [number, number], shotRange: 26, shotHit: 0.6,   // (s50 test: wrecked in ~1 min = too harsh)
+  ramK: 2.6, ramMin: 3,
   fixAfter: 35, rings: 8, ringR: 2.7, ringPass: 3.4,
   /** Top speeds (m/s): his jeep, Bob's pickup (fast, not too fast — user), engine force per driven wheel, turbo kick. */
   maxV: 17, bobV: 15, engine: 1500, brake: 30, boost: 7,
@@ -153,6 +154,8 @@ export class Car {
     else if (throttle < -0.05) { if (sp > 0.5) br = Math.max(br, HEIST.brake); else if (sp > -maxV * 0.4) eng = throttle * HEIST.engine * 0.7; }
     else br = Math.max(br, 1.5);   // rolls to a stop
     if (this.dmg >= 1) { eng = 0; br = Math.max(br, 6); }
+    // parked (handbrake on, nearly still): hold it there (the wheels' brake alone lets it creep down a slope)
+    if (brake >= 1 && Math.abs(sp) < 0.6) { const lv = this.body.linvel(); this.body.setLinvel({ x: lv.x * 0.8, y: lv.y, z: lv.z * 0.8 }, true); }
     for (let i = 0; i < 4; i++) {
       vc.setWheelSteering(i, i < 2 ? this.steer : 0);
       vc.setWheelEngineForce(i, i >= 2 ? eng : eng * 0.6);   // (all-wheel drive, more at the back)
@@ -368,8 +371,15 @@ export class Heist {
     // driving
     const drv = this.phase === 2 ? this.driver() : null;
     if (drv) {
-      const inp = drv.input, f = this.jeep.forward(v1).setY(0).normalize(), rgt = v2.set(-f.z, 0, f.x);   // (right = forward turned clockwise)
-      const thr = clamp(inp.mx * f.x + inp.mz * f.z, -1, 1), st = clamp(inp.mx * rgt.x + inp.mz * rgt.z, -1, 1);
+      // arcade steering: the car heads where the stick / WASD points (camera-relative, like walking); pointing back =
+      // reverse (S with the camera behind it = back up)
+      const inp = drv.input, f = this.jeep.forward(v1).setY(0).normalize(), mag = Math.min(1, Math.hypot(inp.mx, inp.mz));
+      let thr = 0, st = 0;
+      if (mag > 0.15) {
+        const err = wrapAngle(Math.atan2(inp.mx, inp.mz) - Math.atan2(f.x, f.z));
+        if (Math.abs(err) < 2.1) { thr = mag; st = clamp(-err * 1.6, -1, 1); }
+        else { thr = -mag; st = clamp(wrapAngle(err + Math.PI) * 1.6, -1, 1); }
+      }
       this.jeep.drive(thr, st, inp.jump ? 1 : 0, HEIST.maxV);
     } else this.jeep.drive(0, 0, this.phase === 2 ? 0.3 : 1, HEIST.maxV);
     this.jeep.update(dt);

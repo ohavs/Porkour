@@ -6,7 +6,7 @@ import { toonMat } from '../render/toon';
 import { rigidSkin } from '../render/batch';
 import { fruitTreeGeo } from './nature';
 import { Prop, PROPS } from './props';
-import { crank, type Handle } from './hands';
+import { crank, HANDS, type Handle } from './hands';
 import type { Pig } from '../pig/pig';
 
 /**
@@ -126,6 +126,13 @@ export class Orchard {
         if (this.pressProg < 1) return;
         this.pressProg = 0; this.loaded--; this.squeeze();
       } });
+    // (user s50: "the apples go in somehow and the number doesn't go up; it should be a simple click") the tub is a bin:
+    // an apple held over it / dropped / thrown in snaps in, F next to the press with an apple drops it in; every apple
+    // in counts for "fill the press"
+    HANDS.socket({ icon: 'apple', p: new THREE.Vector3(x, y + 1.15, z), q: new THREE.Quaternion(), on: null, r: 1.1, dock: false, bin: true, ghost: false,
+      accepts: (it) => it.def === PROPS.apple && this.loaded < ORCHARD.press,
+      onSnap: (it) => this.load(it as Prop) });
+    G.uses.push({ near: (p: Pig) => this.canLoad(p), icon: () => 'apple', at: (_p: Pig, o: THREE.Vector3) => o.set(x, y + 1.15, z) });
     // the jug of cider it makes
     this.cider = new Prop(this.scene, PROPS.cider, V3(0, -40, -5), 0);
     this.cider.pooled = true; this.cider.bank(); props.push(this.cider);
@@ -184,17 +191,30 @@ export class Orchard {
     this.dropped = this.dropped.filter((x) => x !== p); this.dropped.push(p);
   }
 
+  /** An apple in the hooves next to the press (F drops it in). */
+  canLoad(p: Pig) {
+    const pr = this.press, h = p.held as Prop | null;
+    if (!pr || !h || h.def !== PROPS.apple || this.loaded >= ORCHARD.press) return false;
+    return Math.hypot(p.pos.x - pr.x, p.pos.z - pr.z) < 2;
+  }
+  /** One apple into the tub (counts for "fill the press"). */
+  private load(a: Prop) {
+    if (a.heldBy) a.heldBy.letGo();
+    a.bank();
+    this.loaded++;
+    G.audio.play('thud', { pos: v1.set(this.press!.x, this.press!.y + 1, this.press!.z), vol: 0.6, pitch: 1.3 });
+    G.events.push({ type: 'pressLoaded', why: String(this.loaded) });
+  }
   /** Host, every fixed step: apples dropped in the press hopper get squeezed. */
   step() {
     const pr = this.press;
     if (!pr) return;
+    for (const p of G.pigs as Pig[]) if (p.input.useP && this.canLoad(p)) { p.touch(v1.set(pr.x, pr.y + 1.15, pr.z)); this.load(p.held as Prop); }
     for (const a of this.apples) {
       if (a.banked || a.heldBy || this.loaded >= ORCHARD.press) continue;
       const p = a.synced.currP;
       if (Math.hypot(p.x - pr.x, p.z - pr.z) > ORCHARD.hopperR || p.y > pr.y + 1.05 || p.y < pr.y + 0.3) continue;
-      a.bank();
-      this.loaded++;
-      G.audio.play('thud', { pos: p, vol: 0.6, pitch: 1.3 });
+      this.load(a);
     }
   }
   /** One apple squeezed (the bar went half round). */

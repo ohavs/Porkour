@@ -8,7 +8,7 @@ export interface Peer { id: number; uid: string; name: string; picture: string; 
 /** A friend as the server shows it: live presence + the room they're in (never its code). */
 export interface Friend { num: string; name: string; picture: string; online: boolean; room: { players: number; max: number; state: 'lobby' | 'playing'; farm: string; mine: boolean } | null }
 export interface FriendsState { guest?: boolean; me?: { num: string; name: string }; list: Friend[]; inq: { num: string; name: string; picture: string }[]; outq: { num: string; name: string }[] }
-export interface RoomInfo { code: string; name: string; public: boolean; state: 'lobby' | 'playing'; players: number; max: number; host: string; farm: string; save?: string }
+export interface RoomInfo { code: string; name: string; public: boolean; state: 'lobby' | 'playing'; players: number; max: number; host: string; farm: string; save?: string; locked?: boolean }
 
 type Handler = (m: any) => void;
 /** A direct link to a peer: the reliable 'game' channel + the unreliable 'snap' channel. */
@@ -55,6 +55,8 @@ export class Online {
   friends: FriendsState | null = null;
   googleOnServer = false;
   room: RoomInfo | null = null;
+  /** My room's invitation key (a locked room lets in a link that carries it); `linkKey` = the one my invite link had. */
+  roomKey = ''; linkKey = '';
   myId = 0; hostId = 0;
   peers = new Map<number, Peer>();
   rooms: RoomInfo[] = [];
@@ -180,7 +182,7 @@ export class Online {
   }
   private rejoin() {
     const r = this.room; if (!r) return;
-    this.send({ op: 'rejoin', code: r.code, pid: this.myId, slot: this.mySlot(), host: this.isHost, farm: r.farm, state: r.state, name: r.name, public: r.public, save: r.save });
+    this.send({ op: 'rejoin', code: r.code, pid: this.myId, slot: this.mySlot(), host: this.isHost, farm: r.farm, state: r.state, name: r.name, public: r.public, save: r.save, locked: r.locked, key: this.roomKey || undefined });
   }
 
   send(m: object) { if (this.connected) this.ws!.send(JSON.stringify(m)); }
@@ -192,7 +194,7 @@ export class Online {
       case 'joined': {
         const back = this.reconnecting && this.room?.code === m.room.code;
         const had = [...this.peers.values()].map((p) => p.slot);
-        this.room = m.room; this.myId = m.you; this.hostId = m.host;
+        this.room = m.room; this.myId = m.you; this.hostId = m.host; if (m.key) this.roomKey = m.key;
         this.peers.clear(); for (const p of m.peers) this.peers.set(p.id, p);
         if (back) {
           // the same room again after a drop: direct connections that still work stay (the game never stopped on them)
@@ -234,10 +236,10 @@ export class Online {
   // ---------------------------------------------------------------- rooms
   list() { this.send({ op: 'list' }); }
   create(name: string, isPublic: boolean) { this.send({ op: 'create', name, public: isPublic, farm: farmId() }); }
-  join(code: string) { this.send({ op: 'join', code }); }
+  join(code: string, key = this.linkKey) { this.send({ op: 'join', code, key: key || undefined }); }
   quick() { this.send({ op: 'quick', farm: farmId() }); }
   leave() { this.send({ op: 'leave' }); this.room = null; this.peers.clear(); this.closeAllRtc(); this.reconnecting = false; clearTimeout(this.retryTimer); }
-  setRoom(m: { state?: 'lobby' | 'playing'; public?: boolean; name?: string; farm?: string; save?: string }) { if (m.farm && m.farm !== this.room?.farm) this.switching = true; this.send({ op: 'room', ...m }); }
+  setRoom(m: { state?: 'lobby' | 'playing'; public?: boolean; locked?: boolean; name?: string; farm?: string; save?: string }) { if (m.farm && m.farm !== this.room?.farm) this.switching = true; this.send({ op: 'room', ...m }); }
   /** Host: the game's over — the whole room back to its lobby together (s26, user: "keep us together"). */
   /** Host: everyone back to the room's lobby. `stay` (s39) = no reload (end game / results 🏠): the pages go back to
    *  the stage in place; without it (the host's own reload, F5) every page reloads into the room. */

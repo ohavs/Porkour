@@ -81,7 +81,7 @@ Dead by Daylight, Party Animals.
   **Tabs (s17, user: "simplify it")**: Me (powers: fly, ghost = Bob / dog / animals / wolves / traps ignore me (`ignored(p)` in
   ctx.ts), teleports) · Players (per pig: jail = sky cell `world/jail.ts`, freeze, launch, knock, bring, go to, ghost) · Bob ·
   World · Farm (this farm's / mode's buttons) · Items. New test switches go into the matching tab. Host / solo only.
-  **First person (s19: default in the chain modes, user)**: V / the 👁 HUD button / gamepad View switch freely
+  **First person (s19: default in the chain modes, user)**: U (s50; was V) / the 👁 HUD button / gamepad View switch freely
   (`Game.toggleView`, `ADMIN.fp`; `?fp=1` / `?fp=0` force it); `fpNow()` = off while ragdolled / carried / out. Camera
   in the pig's head (`CamRig.updateFP`), my pig hidden, `PigInput.face` (top bit of the reach byte) = the body turns
   with the camera. `game/fpHands.ts` = FPS-style pink arms + hooves (camera children, drawn on top): trot on four legs,
@@ -261,6 +261,7 @@ Dead by Daylight, Party Animals.
 | `world/fireball.ts` | **Fart + fire = FIREBALL (s25)**: `G.flames` (`Flame { at(out) → pos | null, r }`): the BBQ grill (always), lit fireplaces, ovens baking, jack-o'-lanterns, chain-mode lighters / lit joints / bong bowl / brew fire pit, + any smoking pig's cigarette (own too). A fresh fart cloud (`Cloud.by/born`, ≤ 2.2 s) within r × 0.5 + flame r of one → `boom`: HDR flash + flame ball + smoke + sparks (bloom glow), noise 30 m, a `bang` cloud (animals run), pigs ≤ 4.2 m knocked + soot (`burntUntil`, smoke wisps), props fly, Bob ≤ 4.2 m = `Farmer.fireballed` (down, drops a carried pig, black face `sootUntil` 45 s synced + smoking hair, then hunts), ≤ 7 m startled; a burst lights other fresh farts next to it (chain). Missions `fireball` (bonus), `fireballBob`. Admin → World "Fire": fireball on me / on Bob, teleport to the grill. |
 | `game/padNav.ts`, `game/padGlyph.ts` | **Full controller support (s23)**. `padGlyph`: `PADDEV.on` = the last input was a gamepad (`Input` flips it: pad buttons / sticks → on, a key / mouse move → off; body class `padOn`), `ps` = a Sony pad (from its id) → `pg(id)` draws Xbox (A/B/X/Y, LB/RB, LT/RT) or PlayStation (✕○□△, L1/R1, L2/R2) glyphs, sticks, D-pad, View / Menu; `kc(key)` + `IC.lmb / rmb / mouse` turn into pad glyphs by themselves (`KEY_PAD`), so every prompt / mission how-to / help card / ability ring / lock-pick hint shows the pad. `PadNav` (main.ts, own rAF): the topmost open overlay (`root()`: gfx-lost, wardrobe, admin, menu, saves, online lobby, results) gets a gold focus ring — D-pad / left stick = nearest button that way (spatial), A = click, B = Esc, Start = menu / resume (play) or PLAY (lobby), LB / RB = tabs (`.atabs`, `#wTabs`), right stick = scroll, sliders / selects: left / right; text fields: A = a pad keyboard (`#padKeys`). The ring survives re-renders (`sigOf` = tag + id + data-* attrs). Lobby = "soft": the pig keeps the sticks, the D-pad shows the ring (A / B go to the menu while it shows), View = dance wheel there (`Input.lobby`), right stick = aim on the stage (`Game.padAim`). While a menu owns the pad, `Input.padBlock` releases the pig's pad buttons. Right stick look: curve + per second + sensitivity + invert. Rumble with my camera shakes (`fx.shake` → `vibrationActuator`, settings "Controller vibration"). Pause menu → 🎮 Controls. |
 | `game/pockets.ts`, `world/sleds.ts`, `world/shower.ts` | **s32**: **Pockets** — X (pad: D-pad → when no pig to pass to) puts a small thing you hold (≤ 3 kg, ≤ 0.62 m; `pocketable`) in a pocket (3; `Pig.pockets`, hidden like banked = Bob can't see it, synced as prop indices), X with empty hooves takes the last out; loot in pockets banks itself in the stash; Bob grabbing you / the grill / the gulag / a mine spills them; HUD badge = real little pictures (`pocketThumb`: the main renderer into a 64 px target). **Sleds** (farm 5): RMB = sit (`Seat.ride`: belly down on all fours, the stick steers camera-relative, ahead = paddle, back = brake, Space / E / RMB = off), real sliding (Min friction rule while ridden), keel, upright nudge, Q = fart boost, crash = thrown off, chase camera; a fast sled into Bob = knock-down (mission `sledBob`). **Bob's shower**: a stall in the farmhouse bathroom (the washer moved by the sink, his towel on it), water heater + red valve wheel outside the back wall, a real `Reflector` mirror over the sink only while the camera is within 5 m inside (else a flat one). Bob showers when the round starts + an evening wash (`SHOWER.eveHour` 18.5–19.2): state `shower` → `inShower` (hidden, blind, hears ≤ 6 m), the wheel turned (any way, a crank) = ice-cold → bursts out (`coldShower`), towel gone = searches (`towelSteal`), fixes the wheel when he sees it (job). Pigs: RMB = water on / off, mud washes off under it. Admin → Farm "Shower". |
+| `world/heist.ts` | **The car heist (s50)**: Bob's jeep (`Car`: Rapier ray-cast vehicle controller, host-driven, synced) + his pickup, the key prop (`carKey`) on his bedroom dresser, 8 rings over the farm (`HEIST`). Phases 0 parked / 1 unlocked (F with the key) / 2 driving (every pig aboard: seats `car` in `SEATS`, chase camera; driver WASD = the heading, arcade; Space brake; Q turbo) / 3 wrecked. Bob (`toCar` → `drive`): to his pickup, chases, shoots (`HEIST.shot`), rams; the jeep at speed into Bob = flat (`carHit`). Mission `carHeist` (all rings). Admin → Farm "Car heist" (`jeep:key`, `jeep:ring`, `jeep:wreck`…). |
 | `world/yard.ts` | **Yard toys (s41, user list item 1: "interaction with many more things")**, one synced entity after the shower (spots from `decor.ts`: `FarmBuild.yard`). **Doorbell** on the farmhouse stoop (RMB = ring; Bob comes to the door (`G.jobs`, 3 s), nobody in sight ≤ 10 m = `dingDong`, a 2nd ring within 45 s = he searches; chain modes: none). **Mailbox** just inside the road gate (RMB at its door = a letter (loot 15, 2 per round) into the hooves, the flag goes up; a ram / hit / thrown thing raises it too; Bob walks over to check the mail, empty = `mailGone` → searches there = mission `mailLure`). **Laundry line**: 7 clothes on dock sockets swaying in the wind; the bed **sheet** thrown at Bob = over his head (ghost: `Farmer.sheeted`, 4.5 s blind stagger, hat hidden, drops at his feet) = `sheetBob`; Bob rehangs when he sees ≥ 2 missing; a piece in the pond = bonus `laundryPond`. **Scarecrow** (ram / hit / throw = topples, the crow flies; Bob stands it up when he sees it) = bonus `scarecrowDown`. **Water bucket** by the well (refills there / in water): tip it over Bob (R) or throw it full at him = `Farmer.doused` (wet 30 s, drips, stagger) = `bucketBob`; a stream on a muddy pig washes it. **Picnic benches**: 4 seats each. Admin → Farm "Yard". |
 | `game/emotes.ts` | **Emote wheel (s20)**: hold B (pad D-pad left), steer with mouse / stick (lobby: pointer), let go = dance (`PigInput.emote`, 3 bits in the press word; `Pig.startDance`, synced `danceId/danceAt`; any move / action stops it). 6 dances in pigVisual.ts `danceFrame` (Hula Hog, Robo Pork, Pork Fever, Bacon Spin = on its back, Cluck Strut, Wiggle) with beat sounds; tiles = offscreen snapshots of my own pig in each pose (`icons`, drawn at idle). Seated dances stay seated. |
 | `world/snacks.ts` | **Snacks (s13)**: 3 cigarette packs (5 each) + 8 food cans scattered per farm (seeded, walkable, not water / stash). Grab + LMB click = eat / light up (`Pig.useSnack`; the grip brings the can to the mouth, `MOUTH`). Boosts (`Pig.boostUntil`, synced): beans = fart cd ×0.3 + launch ×1.3 + bigger cloud, spinach = punches / whacks / rams / throws / lift stronger + Popeye arms, energy = speed ×1.3 + sprint cd ×0.35, dog food = guard dog ignores you. Cigarette 14 s: a puff every 3.2 s (hoof to mouth, ember glows, smoke out of the snout), wobble ×0.5, bees ignore you, Bob finds a smoking pig suspicious (0.5), 35 % coughing fit (noise) at the end. HUD: LMB + eat / cig prompt, badges with seconds. |
@@ -307,9 +308,9 @@ Dead by Daylight, Party Animals.
 ## Controls
 WASD move · mouse look · Space jump · **RMB grab / drop** (user 2026-11-13) · **LMB click = hit** (punch standing, headbutt on four legs,
 weapon whack, bash with what you hold) · **LMB hold = wind up + throw** what you hold · Shift sprint · Q fart · C wallow (hold = play dead) ·
-E stand · F oink · **V first / third person** · H controls · M sound · P next graphics preset · Esc menu / **closes any open overlay** · `` ` `` admin.
+E stand · **F use** (radio, TV, phone, bell, press…) · T oink · **U first / third person** · **B tap = a random dance** · H controls · M sound · P next graphics preset · Esc menu / **closes any open overlay** · `` ` `` admin.
 **s29: LMB click with something held = throw it (hold = further); hold LMB on a crank = it turns; padlocks = hold RMB / LMB / Space.** **LMB click with a snack = eat it / light a cigarette** (a click up to 0.45 s; highlighted prompt). **B hold = dance wheel**, **G = pass what you hold**, **X = pocket it / take it out** (s32), **Q while very drunk = throw up** (blasts you backward). **R hold = tip what you hold (pour)**, **mouse wheel = reach further / back** (s18). The crosshair aims your hooves (what you hold goes there; RMB takes what it's on: things, machine parts — cranks, levers, the bolt, the plug —, dispensers). RMB at a latch = open it (no grab there). Lobby: WASD on the screen, the pointer aims (grab / hit / throw toward it).
-Gamepad: A jump, B fart, X wallow, Y stand, LT grab, RT hit / throw, LB/L3 sprint, RB tip (pour), R3 oink, D-pad up / down reach, D-pad ← dances (hold), D-pad → pass (nobody close = pockets), View = first / third person, Start = menu. Menus: D-pad / left stick + A / B, LB / RB tabs (`padNav.ts`); lobby: D-pad = menu ring, Start = PLAY, View = dances. Input `Button`s
+Gamepad: A jump, B fart, X wallow, Y stand, LT grab, RT hit / throw, LB sprint, L3 oink, R3 use (F), RB tip (pour), D-pad up / down reach, D-pad ← dances (hold), D-pad → pass (nobody close = pockets), View = first / third person, Start = menu. Menus: D-pad / left stick + A / B, LB / RB tabs (`padNav.ts`); lobby: D-pad = menu ring, Start = PLAY, View = dances. Input `Button`s
 `grab` (RMB) + `attack` (LMB) + `tilt` (R); `PigInput` has `attack*` + `pickP` / `pickFailP` (12 press bits on the wire) + the aim / reach bytes.
 
 ## Legacy
@@ -324,10 +325,10 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    Google Client ID is set (config.ts + server.js). OAuth consent: publish with name + email + home page + privacy link,
    never a logo (a logo triggers Google verification). Server live on Render: `wss://porkour-server.onrender.com` (auto-deploys from main; the sandbox proxy blocks
    onrender.com, so it can't be reached from here).
-5. 🟡 **M4.5 Real physics (2026-11-13)**: ✅ pigs (parts, joint grab, swing throw, pig grabs pig by the scruff), ✅ Bob
+5. ✅ **M4.5 Real physics (2026-11-13)**: ✅ pigs (parts, joint grab, swing throw, pig grabs pig by the scruff), ✅ Bob
    (ragdoll knock-down, carries pigs dangling from his hands, real shakes), ✅ animals (limp head + legs when tumbling / held),
-   ✅ wolves drag pigs by a jaw joint, ✅ client-side prediction of your own pig online. Left (later): wolves' own ragdoll,
-   Bob stagger as physics, grabs predicted on the player's side (held things still answer at host speed).
+   ✅ wolves drag pigs by a jaw joint, ✅ client-side prediction of your own pig online, ✅ (s47–s49) grabs / holds
+   predicted on the player's side, wolves' own ragdoll, Bob's stagger as physics.
 6. 🟡 **M5 (2026-11-13)**: ✅ loot + stash + missions + round loop + results (coins saved). Left: weapons, Bob tidies loot back,
    more pranks; then alert levels, dog helper, traps, modifiers, more farms, shop (coins are already saved).
    2026-11-13 (session 3): ✅ hiding spots + Bob hunt/search, ✅ Bob tidies loot back, ✅ weapons (pan / shovel / sword / axe:
@@ -613,15 +614,34 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    Bob's stagger = his head + arms go limp for real (parts tone `carried`, `FarmerVisual` `flop`); Bob's marker over
    his belly while he lies; farm 5's hill-top snowballs crept off their pile and smashed every ~4 s all round (`parked`).
    Checked: soaks of Bob's day on farms 1 / 4 / 5 (no stuck spot, nap on 4 + 5), nav build 340–420 ms, path ≈ 2 ms.
-   **NEXT (user 2026-12-15: "obviously continue!" — one task: do ALL of it in one run after the /clear)**: (D) the small open
-   bugs, in order: 1. the bull + bee swarms path round obstacles (`G.nav`, like the dog's `navGoal`); 2. a collider on
-   the catapult arm (farm 4) and the weed intake belt; 3. farm 2's fence segments floating / sinking at terrace steps;
-   4. Bob bumping the shower glass (into his nav grid) + nudging furniture in the house; 5. a 2-browser online run of
-   every cannabis / beer station; 6. delete unused i18n keys (old wordy HUD: p.*, s.*, hint subtitles); 7. clean stale
-   lines in Known issues (s25 closed farmhouses, farm 1 geography, M4.5 "left" items — all done). Then go through the
-   rest of Known issues and fix whatever can be fixed without the user. (C) only at the very end, with the user:
-   Render cleanup, a real controller, the font, the PC app on real Windows, Tripo key, missing sounds, GPL sounds /
-   signing before a commercial release.
+   Session 50 (user's lists while testing, 2026-12-15): ✅ (D) small bugs: the bull (not while charging) + bee swarms
+   path round obstacles (`NavFollow` in nav.ts, shared with the dog), catapult arm + counterweight colliders, a collider
+   under the weed belt, fences follow terrace steps (panels split + stretched, a collider per ~3 m piece), the shower
+   glass + the house's heavy furniture are blocks on Bob's nav grid (`Interiors.stampHeavy`; a piece whose block would cut off part of the room = left out, `Nav.reachIn` flood), round loose things (pumpkins / melons / a tipped chalice) stop creeping down slopes (`Prop.creep` in game.ts + `damp` 1.2: they rolled ~15 m a round and Bob tidied all night instead of sleeping), 2-browser run of every
+   cannabis / beer admin station, unused i18n keys gone. ✅ **cage** (the pick UI was invisible: `#pick` id clash) +
+   loader on the FPS switch, ✅ escapes = LMB clicks (wolf / trap 6, muddy 4; getting up −0.3 s per click), ✅ "needs 2"
+   = pig face ×2, ✅ throw power gauge, ✅ guide bubble hides when the thing's gone, ✅ boost items glow, ✅ 2 rock-salt
+   hits = bacon, ✅ **Bob news banner** (top: "Bob is in the loo / on the phone…" + the mission arrow colour, a few s),
+   ✅ Bob steps on his own mines, ✅ loo: min stay 15 s + only while its mission is open, the hut timer (no more 0:01),
+   ✅ **F = use** (radio, record player, TV, phone, payphone, bell, press… — RMB stays grab; pad R3, oink → T / L3),
+   ✅ **pick glow** (the thing under the crosshair flashes softly), ✅ **car heist** (`world/heist.ts`: the key on Bob's
+   dresser → F at the jeep (unlock) → everyone aboard → F = drive (WASD = where it heads, arcade; Space = brake; Q =
+   turbo) through 8 rings floating over the farm; Bob takes his pickup and chases: shoots (7 dmg, every 3.5–5.5 s,
+   ≤ 26 m), rams; 0 HP = wrecked, riders thrown out, back home 35 s later; Bob in front of the jeep at speed = flat;
+   mission `carHeist`), ✅ hammock timer, at most ONE timed mission per round (`TIMED`), hourglass "wait" icon,
+   ✅ **metalpipe** (user's meme sound: 60 % on a weapon whack, never twice within 14 s, else a plain metal clang:
+   `clang()` in ctx.ts), ✅ **friends**: icon buttons only, 10 s cooldown, **locked rooms** (🔒 in the party / room
+   panel: not in the public list / quick play, joining needs an invite, an accepted ask, or the invite link with `&k=`;
+   server `room.locked` / `key` / `passes`), ✅ wolves + bees (apiary + live swarms) on the minimap + Tab map,
+   ✅ **phone**: a call every 90–120 s (first 55–75 s), talks 10–12 s, a ☎ timer over the phone while "disturb his call"
+   is open; the mission (`hangUp`) = ram / punch / fart on / throw at him mid-call (unplugging still works),
+   ✅ coffee: spiked = he sips within 1.5 s and doesn't leave before it, a spiked cup off-break = his next coffee in
+   20 s; after the spike the arrow moves to Bob + "wait" icons (lunch the same), ✅ **cider press**: apples count as
+   they go in (`pressLoaded`), the tub is a bin (hold / drop / throw an apple over it) + F next to it with an apple,
+   ✅ **Audio tab** in the pause menu (all sliders + mute), taller panel, gear icon in the lobby + HUD, ✅ first person
+   = **U**, **B tap = a random dance** (hold = the wheel).
+   **NEXT**: (C) only with the user: Render cleanup, a real controller, the font, the PC app on real Windows, Tripo key,
+   missing sounds, GPL sounds / signing before a commercial release. Otherwise: wait for the user's next list.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
@@ -920,7 +940,15 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
-- **Session 49 (new)**: **online, as a player**: a crank / lever / the outhouse bolt / the phone plug, a fridge can or
+- **Session 50 (new)**: **car heist** — grab the key from Bob's bedroom dresser, F at his jeep, everyone in, drive
+  through the 8 floating rings while Bob chases you in his pickup and shoots — fun? too hard / easy? · **phone**: a call
+  every ~1.5–2 min with a ☎ timer; ram / fart / throw at Bob while he talks = mission done — clear? · **cider press**:
+  apples count as they go in (hold one over the tub, or F next to it) · **coffee**: after the hot sauce the arrow
+  jumps to Bob and he sips right away · **locked room** (🔒 in the party) · friends buttons = icons only, 10 s wait ·
+  **U** = first person, **B tap** = a random dance (hold = wheel) · **Audio** tab in Esc · the metal-pipe sound
+  (not every hit) · wolves / bees on the map · F = use (radio, TV, phone…), the soft glow on what you aim at ·
+  escaping a wolf / trap = ~6 clicks now · Bob's news line at the top · the cage lock works again?
+- **Session 49**: **online, as a player**: a crank / lever / the outhouse bolt / the phone plug, a fridge can or
   a letter from the mailbox, dragging the safe, eating / smoking, a weapon whack, the sprint ram, G pass, a gate latch,
   the doorbell — all react the moment you press now? · **world**: hide deep in a big bush → you see your pig as a pink
   ghost through the leaves (clear? too strong?) · the camera no longer goes into the hedge by the fence · the guard dog
@@ -1107,6 +1135,9 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
   as the default OK, or should the title remember one farm?
 
 ## Known issues / TODO
+- s50 heist: the ring course is a straight-line layout over the farm: buildings / fences can stand between two rings
+  (drive round them); Bob's pickup AI drives straight at the jeep (it can get wedged, it backs up after a while);
+  the jeep is host-driven (the player at the wheel sees it a round trip late — not predicted).
 - s36 desktop: release v1.0.0 has no `latest.yml` (its publish step failed half-way; the workflow now makes the release with
   `gh release create`) — v1.0.0 installs find no update file until v1.0.1 is released (harmless: the game is the website).
   The installer is unsigned (SmartScreen). Not yet run on a real Windows PC.
@@ -1115,31 +1146,28 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
   are on Render; a seat is held 40 s (longer drop = rejoin as a new seat); if the host is away > 40 s the room closes
   for the players (the host's page re-creates it, they must rejoin with the link).
 - s32: the mirror is a second (small, 256 px) render of the scene while you stand near it; the sled hides under a pig
-  (it's 1.4 m, the pig 1.6); Bob walking out of the shower stall can bump the glass side (not in his nav grid);
+  (it's 1.4 m, the pig 1.6);
   pocketed things are hidden like banked ones (a pocketed weapon / snack keeps its state).
-- s27: Bob's lunch: walking in the house he still nudges other furniture (only his own chair / table / plate pass
-  through him); he arrives "close enough" when wedged (≤ 1.2 m after 6 s) and slides onto the seat; the pan is a tool
+- s27: Bob's lunch: a heavy piece dragged elsewhere in the house can still be bumped (only the build spots are nav
+  blocks); he arrives "close enough" when wedged (≤ 1.2 m after 6 s) and slides onto the seat; the pan is a tool
   in his hand (no pan on the stove when he's not cooking); farm 4's dinner keeps the word "lunch"; lunch waits for the
   chore before it to end (a toilet break / phone call first can push it into the afternoon).
-- s25: farmhouses (village houses, farm 1's Silo_House) are closed → no house interiors (bathroom sink, king bed, toilet
-  only appear where a barn has room); flood puddles are flat discs (may poke through furniture); a fireball's soot on Bob
+- s25: flood puddles are flat discs (may poke through furniture); a fireball's soot on Bob
   only tints his face / hands; Bob's step-up is a small lift (a 0.38 m max ledge), not an animation.
-- s22: Bob wades through rivers when no bridge is near (by design, slower for pigs only); the farm fence segments
-  float / sink a little where they cross a terrace step; the bog's wisps are per-browser decoration (not synced);
-  stepping stones / boardwalk planks are walkable for Bob's nav but he mostly uses bridges; farm 1 has no new
-  geography yet (it's also the base of the chain modes).
+- s22: Bob wades through rivers when no bridge is near (by design, slower for pigs only); the bog's wisps are per-browser decoration (not synced);
+  stepping stones / boardwalk planks are walkable for Bob's nav but he mostly uses bridges.
 - s20: the gulag and the lounge find their spot automatically (open flat ground): on some farm the spot may look odd —
   tell Claude where. Dances are procedural (no music: real recordings only). Lounge seats hold the pig with a velocity
   spring (it can be shoved a little). A pig's HP / bacon / dance / seat are synced, but no 2-browser test this session.
 - Hands: four-legged pigs can't reach counter tops / the kettle without the wheel (by design: stand up or stretch); a
   carried thing can catch on furniture (lift it); the pot / bowl / mug fills are simple discs. The beer chain's last steps weren't
   run end to end in one test. Wheelbarrow: on four legs it can't tip far enough to dump (stand up); a dumped load
-  spreads ±0.8 m, some buds miss the grate; the belt has no collider (things pass through it).
+  spreads ±0.8 m, some buds miss the grate.
 - Online hands: everything the player does starts on their side (s47–s49); what a machine DOES (a bag filling, the oven
   baking, Bob answering the bell) still comes from the host a round trip later. A predicted throw that the host sees
   bounce off Bob slides over to the host's path (eased, ~0.1–0.3 s).
   Not tested on Bob directly (the punch probe is the host's rule with Bob where my screen shows him).
-- Chain modes: no online 2-browser test of every station yet (the act code was checked); stations don't show their contents except the pot / bowl / bong water / oven ring.
+- Chain modes (s50: every station's admin step checked with 2 browsers: state + props match); stations don't show their contents except the pot / bowl / bong water / oven ring.
 - Siesta: Bob's straw hat covers his face while he naps (the mud
   marks show once he's up); Bob's mumbled phone chatter is a different (recorded) voice than his hillbilly lines.
 - Phone: a pig can stand at the jack while Bob is on the phone without him noticing if it's out of his narrow cone (by
@@ -1150,15 +1178,13 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
   they pull at an angle, slower — stand on different sides of the safe. In one online test run the helper pig let go
   once with low strain (cause not found: maybe a follow bump → ragdoll); later runs held fine.
 - Farm 5: Bob's nav grid ignores the ice (he walks onto it, slides, can slip mid-chase — intended); prints are flat decals
-  (float a little on slopes); the sled is a plain prop (no riding); snowball piles restock even if a pig is standing on them.
-- Unused i18n keys from the old wordy HUD (p.*, s.*, hint subtitles) are still in `i18n.ts` (harmless; clean up later).
+  (float a little on slopes); snowball piles restock even if a pig is standing on them.
 - Headless SwiftShader sometimes captures a blank-sky frame right after a teleport (capture timing, not a game bug).
-- Farm 4: lanterns can't be picked up (static); the catapult's
-  arm has no collider (things in the basket sit on the ground); Bob doesn't miss his giant pumpkin once it's gone.
-- Farm 3: the bull doesn't path around obstacles (straight charges, by design) and grazes outside once loose until the
+- Farm 4: lanterns can't be picked up (static); Bob doesn't miss his giant pumpkin once it's gone.
+- Farm 3: the bull's charge is a straight line (by design; walking he paths round things) and he grazes outside once loose until the
   round ends; Bob doesn't lead him back. Milk puddles are flat decals (they float a bit on slopes).
 - Farm 2: Bob only hears a shaken tree (noise), he doesn't notice empty trees / pressed apples; fruit on a tree shows
-  all-or-nothing (hidden only when it's empty); the honey table is the picnic-table piece. Bees don't fly around obstacles.
+  all-or-nothing (hidden only when it's empty); the honey table is the picnic-table piece.
 - Lock-pick / round progress online still only covered by the session-5 smoke test (lobby → start → snapshots fine).
 - Gates: Bob walking right along a fence next to a gap may open / shut that gate as he passes (harmless). Hens flee a pig
   standing in the doorway (they won't walk out past you — herd them from behind).

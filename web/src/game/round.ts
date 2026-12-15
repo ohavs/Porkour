@@ -398,7 +398,7 @@ export class Round {
     if (type === 'lunchSpit') this.done('lunchSpike');
     if (type === 'bath') this.done('bubbleBath');
     if (type === 'treeShaken') this.count('shakeTrees');
-    if (type === 'pressed') this.count('ciderPress');
+    if (type === 'pressLoaded') this.count('ciderPress');
     if (type === 'bobStung') this.done('beeBob');
     if (type === 'knockdown' && why !== 'self') { this.done('knockBob'); this.done('staggerBob'); }
     if (type === 'stagger' && why !== 'self') this.done('staggerBob');
@@ -730,11 +730,13 @@ export class Round {
     if (x.id === 'lunchSteal') return IC.rmb + IC.plate + IC.stash;
     if (x.id === 'lunchSpike') {
       const lu = this.game.lunch;
+      if (lu?.spiked) return IC.wait + IC.plate;
       if (lu && L.held === lu.sauce) return kc('R') + IC.pour + IC.plate;
       return L.muddy > 0 ? kc('F') + IC.mud + IC.plate : IC.rmb + IC.chili + IC.plate;
     }
     if (x.id === 'coffeeSpike') {
       const pc = this.game.porch;
+      if (pc?.full && pc.spiked) return IC.wait + IC.mug;   // spiked: wait for his sip
       if (pc?.sauce && L.held === pc.sauce) return kc('R') + IC.pour + IC.mug;
       if (L.muddy > 0) return kc('F') + IC.mud + IC.mug;
       return IC.rmb + IC.chili + IC.mug;
@@ -801,7 +803,7 @@ export class Round {
       case 'iceHole': return held?.kind === 'prop' ? I('walk', 'water') : I('rmb', 'grab', 'water');
       case 'looLock': return st === 'inLoo' ? I('rmb', 'lock', 'loo') : I('wait', 'loo');
       case 'looTip': return st === 'inLoo' ? I('sprint', 'loo') : I('wait', 'loo');
-      case 'hangUp': return st === 'onPhone' || st === 'phone' ? I('rmb', 'plug') : I('wait', 'phone');
+      case 'hangUp': return st === 'onPhone' || st === 'phone' ? I('sprint', 'bob') + I('Q', 'cloud') : I('wait', 'phone');
       case 'prankCall': return g.phones?.ringing ? I('rmb', 'phone', 'F', 'pig') : I('rmb', 'coin', 'phone');
       case 'hammockFlip': return st === 'hammock' ? I('sprint', 'zzz') : I('wait', 'zzz');
       case 'mudFace': return L.muddy > 0 ? I('F', 'mud', 'bob', 'zzz') : I('C', 'mud');
@@ -872,7 +874,7 @@ export class Round {
         case 'bobIce': atBob(i); return;
         case 'carHeist': { const hs = g.heist; if (hs) mark(i, hs.markPos(new THREE.Vector3()), 0.3); return; }
         case 'looLock': case 'looTip': { const o = near(G.loos as Outhouse[], (x) => x.base); mark(i, o?.markPos); return; }
-        case 'hangUp': { const ph = g.phones; mark(i, ph?.off && ph.ring === 1 ? ph.jackMark : ph?.phoneMark); return; }
+        case 'hangUp': { const ph = g.phones; if (ph?.off && ph.ring === 1) atBob(i); else mark(i, ph?.phoneMark); return; }
         case 'prankCall': mark(i, g.phones?.payMark); return;
         case 'bedTumble': mark(i, g.farm.house?.markPos); return;
         case 'hammockFlip': case 'mudFace': mark(i, m.id === 'mudFace' && (g.farmer?.inBed || !g.hammock) ? g.farm.house?.markPos : g.hammock?.markPos); return;
@@ -916,6 +918,7 @@ export class Round {
         case 'towelSteal': { const tw = g.shower?.towel; if (tw && !tw.banked && !tw.heldBy) mark(i, tw.obj.position, 0.3); return; }
         case 'lunchSpike': {   // hot sauce in hand (or a muddy pig): his plate; else the bottle on his table
           const lu = g.lunch; if (!lu) return;
+          if (lu.spiked) { atBob(i); return; }   // done my part: now he has to take a bite
           const sauce = !lu.sauce.banked && lu.sauce.left > 0.01 ? lu.sauce : null;
           if (L.held === sauce || L.muddy > 0 || !sauce) { if (!lu.plate.banked) mark(i, lu.plate.obj.position, 0.4); return; }
           mark(i, sauce.obj.position, sauce.half);
@@ -924,6 +927,7 @@ export class Round {
         case 'coffeeSpike': {   // hot sauce in hand (or a muddy pig): his mug; else the bottle by the grill
           const pc = g.porch; if (!pc) return;
           const sauce = pc.sauce && !pc.sauce.banked && pc.sauce.left > 0.01 ? pc.sauce : null;
+          if (pc.full && pc.spiked) { atBob(i); return; }   // done my part: now he has to drink it
           if (L.held === sauce || L.muddy > 0 || g.pigs.some((p) => p.held === sauce) || !sauce) { if (pc.full && !pc.spiked) mark(i, pc.mugPos, 0.5); return; }
           mark(i, sauce.obj.position, sauce.half);
           return;

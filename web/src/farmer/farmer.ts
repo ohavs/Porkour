@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RAPIER, world, groups, L, owners, raycast, ignorePair, SEE_THROUGH } from '../core/physics';
 import { Synced } from '../core/synced';
 import { clamp, dampAngle, wrapAngle } from '../core/util';
-import { G, ADMIN, ignored, type Holdable, type Cloud } from '../game/ctx';
+import { G, ADMIN, ignored, clang, type Holdable, type Cloud } from '../game/ctx';
 import type { Pig } from '../pig/pig';
 import type { Cage } from '../world/cage';
 import type { Rect } from '../world/terrain';
@@ -273,7 +273,7 @@ export class Farmer {
   private bedRest = false; private bedAt = new THREE.Vector3(); private bedWake = 0; private bedHeard: THREE.Vector3 | null = null;
   /** Lying in his bed right now (host and players). */
   get inBed() { return this.state === 'sleep' && this.bedRest; }
-  private phoneCall = -1; private phoneUntil = 0; private phoneDeadT = 0; private phoneChat = 0; private phoneGlance = 0; private glanceT = -10; private glanceDir = 1;
+  private phoneCall = -1; phoneUntil = 0; private phoneDeadT = 0; private phoneChat = 0; private phoneGlance = 0; private glanceT = -10; private glanceDir = 1;
   /**
    * The coffee break (world/porch.ts): his next sip, whether this sip reached his lips yet; after a spiked cup: what
    * was in it (1 hot sauce / 2 mud) and the spot by the pond where he dunks his head.
@@ -707,6 +707,8 @@ export class Farmer {
       const pr = o as unknown as { bobT?: number };
       const own = G.time - (pr.bobT ?? -10) > 1.2 ? ov.length() : 0;
       if (pr.bobT !== undefined && own <= 2.4) pr.bobT = G.time;
+      // (user s50) anything thrown at him while he's on the phone spoils the call
+      if (this.state === 'onPhone' && own > 2.4 && rel > 2.4) this.disturbCall();
       if (br.def?.fragile && rel > 2.5 && own > 2.5 && !br.banked) { br.smash?.('bob'); this.splatted(ov, br.def.id); return; }
       // a cheese wheel rolled into him (farm 3): bowled over like a skittle
       if ((br.def?.id === 'cheeseWheel' || br.def?.id === 'prizeCheese') && rel > 3.2 && own > 2.4) { this.cheesed(ov, br.def.id === 'prizeCheese'); return; }
@@ -716,7 +718,11 @@ export class Farmer {
       if (br.def?.id === 'sheet' && rel > 2.6 && own > 2.6) { if (this.sheeted(o as unknown as Prop)) return; }
       if (br.def?.id === 'waterBucket' && rel > 3 && own > 3 && (o as unknown as Prop).left > 0.3) { const bk = o as unknown as Prop; bk.setLeft(0); this.doused(null); }
       // s50: the jeep (pigs at the wheel) into him at speed
-      if ((o as unknown as { kind?: string }).kind === 'car' && rel > 4.5) { this.carHit(v2.copy(ov)); return; }
+      // (the car itself must be moving: he used to run into his own parked pickup and fall flat; his own pickup never)
+      if ((o as unknown as { kind?: string }).kind === 'car') {
+        if (o === (G.heist as { jeep?: unknown } | null)?.jeep && rel > 4.5 && ov.length() > 3.5) this.carHit(v2.copy(ov));
+        return;
+      }
       // farm 5: a pig sledding into him at speed: bowled over
       if (br.def?.id === 'sled' && rel > 4.5 && (G.pigs as { seat: number }[]).some((p) => p.seat >= 0 && G.sleds?.list.some((x) => x.seat === p.seat && x.pr === (o as unknown)))) { this.sledded(ov); return; }
       if (rel < 6.5 || o.mass < 2) return;
@@ -1273,7 +1279,8 @@ export class Farmer {
     if (c.anim === 'look') this.lookYaw = Math.sin((this.now - this.choreUntil + c.dur) * 1.6) * 0.75;
     if (c.anim === 'nap' && Math.random() < dt * 0.25) this.voice('snore', 0.5);
     if (c.id === 'paper' && G.porch) { this.coffeeStep(); if (this.state !== 'routine' || !this.doing) return 0; }
-    if (this.now > this.choreUntil && !this.sipping) this.nextChore();
+    const pcS = c.id === 'paper' ? G.porch as Porch | null : null;
+    if (this.now > this.choreUntil && !this.sipping && !(pcS?.spiked && pcS.full && pcS.mugHome())) this.nextChore();
     return 0;
   }
 
@@ -1285,6 +1292,9 @@ export class Farmer {
     const pc = G.porch as Porch;
     if (!pc.phase) { pc.begin(); this.sipNext = this.now + 1.5 + Math.random() * 2; G.events.push({ type: 'bobCoffee' }); }
     if (this.sipSoon && pc.phase === 1) { this.sipNext = this.now; this.sipSoon = false; }
+    // (user s50: "the hot sauce went in but the mission didn't finish" — the break ended before his next sip) spiked =
+    // his next sip comes within 1.5 s, and he doesn't get up before it
+    if (pc.spiked && pc.full && pc.phase === 1 && this.sipNext > this.now + 1.5) this.sipNext = this.now + 1.5;
     if (pc.phase === 1 && this.now > this.sipNext) {
       if (!pc.mugHome()) { this.mugGone(pc); return; }
       pc.startSip(); this.tasted = false;
@@ -1812,6 +1822,11 @@ export class Farmer {
     if (sip) this.sipSoon = true;
   }
   private sipSoon = false;
+  /** His coffee was just spiked (porch.ts): on a break = he sips in a moment; not = his next break comes soon. */
+  coffeeSpiked() {
+    if (this.state === 'routine' && this.doing && this.chores[this.choreIdx]?.id === 'paper') return;   // (coffeeStep sees it)
+    this.coffeeAgainAt = Math.min(this.coffeeAgainAt, this.now + 20);
+  }
 
   // ================================================================== his shower (world/shower.ts)
   private showered1 = false; private showered2 = false; private showerBy = 45; private eveHour = SHOWER.eveHour;
@@ -2141,6 +2156,18 @@ export class Farmer {
     this.lookYaw = g < 2.2 ? this.glanceDir * 1.8 * Math.sin((Math.PI * g) / 2.2) : Math.sin(this.now * 0.5) * 0.2;
     if (this.now > this.phoneUntil) { ph.hangUp(); this.voice(Math.random() < 0.4 ? 'ha' : 'mutter', 0.7); this.backToWork(); }
     return 0;
+  }
+  /**
+   * Hit / rammed / farted on / something thrown at him mid-call (user s50: "disturb his call" — the old "unplug the jack"
+   * wasn't clear): he slams the receiver down ("hangUp"), furious, and looks round for whoever did that.
+   */
+  private disturbCall() {
+    const ph = G.phones as Phones | null;
+    if (this.state !== 'onPhone' || !ph?.off || ph.ring !== 1 || ph.dead) return;
+    ph.hangUp(true); this.yell = 1; this.voice('grr'); this.raise('prank');
+    G.events.push({ type: 'hangUp' });
+    this.backToWork();
+    this.startSearch(this.pos.clone(), null, 2);
   }
   /** The receiver at his ear (render): his right hand, the earpiece toward his head. */
   onPhoneHand(out: THREE.Vector3, q: THREE.Quaternion) {
@@ -2505,8 +2532,7 @@ export class Farmer {
     this.hitBy.set('weapon', this.now);
     G.events.push({ type: 'whacked' });
     // the funny metal clang (user s35: a meme sound — `metalpipe` once the user drops it in sfx_user; till then the clank)
-    if (G.audio.has('metalpipe')) G.audio.play('metalpipe', { pos: v1.copy(this.pos).setY(this.pos.y + 1.7), vol: 1, minGap: 0.4 });
-    else G.audio.play('metal', { pos: v1.copy(this.pos).setY(this.pos.y + 1.7), vol: 1, pitch: 0.75 });
+    clang(v1.copy(this.pos).setY(this.pos.y + 1.7));
     this.hit(dmg, dir, true, 1.8);
   }
 
@@ -2619,6 +2645,7 @@ export class Farmer {
   /** `longK`: how much longer he stays down / staggered (user s35: a weapon's whack and a fireball knock him out longer). */
   private hit(dmg: number, dir: THREE.Vector3, blame = true, longK = 1) {
     if (this.state === 'down') return;
+    this.disturbCall();
     this.stopRiding();
     const winded = this.state === 'pant' || this.state === 'cough' || this.state === 'dance' ? 1.5 : 1;
     this.poise += dmg * winded; this.poiseT = this.now;
@@ -2924,6 +2951,7 @@ export class Farmer {
 
   private cough() {
     if (this.state === 'down' || this.state === 'stagger') return;
+    this.disturbCall();
     this.stun('cough', BOB.cough);
     G.events.push({ type: 'bobCough' });
     this.raise('cough');

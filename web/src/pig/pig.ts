@@ -3,7 +3,7 @@ import { RAPIER, world, groups, L, owners, raycast, ignorePair, HOOKS } from '..
 import { Synced } from '../core/synced';
 import { clamp, dampAngle, wrapAngle } from '../core/util';
 import { MOD } from '../game/modifiers';
-import { G, ADMIN, type Holdable, type Carrier } from '../game/ctx';
+import { G, ADMIN, clang, type Holdable, type Carrier } from '../game/ctx';
 import type { Cage } from '../world/cage';
 import { PigVisual } from './pigVisual';
 import type { Outfit } from './cosmetics';
@@ -484,7 +484,7 @@ export class Pig implements Holdable {
   /** Picked up by another pig and let go: no pig can pick me up again before this (a breather). */
   pigFreeAt = 0;
   qteArrow() { const h = Math.imul((this.qte + 1) * 2654435761 + (G.pigs.indexOf(this) + 3) * 97, 1597334677) >>> 0; return 1 + ((h >>> 13) % 4); }
-  escapeNeed() { return G.net === 'client' ? this.netNeed : this.heldBy?.escapeNeed?.(this) ?? 5; }
+  escapeNeed() { return G.net === 'client' ? this.netNeed : this.heldBy?.escapeNeed?.(this) ?? 4; }
   get sprinting() { return this.now < this.sprintUntil; }
   get muddy() { return clamp((this.muddyUntil - this.now) / 10, 0, 1); }
   /** How much of the mud coat is left (1 = fresh, wet → 0 = all flaked off): the mud splotches on the pig dry and fall off. */
@@ -575,7 +575,7 @@ export class Pig implements Holdable {
       // user s35: no Space mashing. Bob holds me = the arrows game (an arrow pops up, press that one of W A S D: right =
       // a step out, wrong = a step back; it hops to a new arrow if I'm slow); wolves / traps = hold the left mouse button
       const bob = this.heldBy.kind === 'farmer';
-      this.escape = Math.max(0, this.escape - dt * (bob ? 0.1 : 0.5));
+      this.escape = Math.max(0, this.escape - dt * (bob ? 0.1 : 0.25));
       if (inp.fartP) this.tryFart();
       if (bob) {
         if (inp.dirP) {
@@ -1181,7 +1181,7 @@ export class Pig implements Holdable {
       this.getUp();
       return;
     }
-    if (this.input.jumpP || this.input.attackP) this.ragSince -= 0.18; // click (or Space) to get up faster
+    if (this.input.jumpP || this.input.attackP) this.ragSince -= 0.3; // (user s50) short LMB clicks get you up faster (Space too)
     const sp = this.vel.length();
     this.still = sp < 1.2 ? this.still + dt : 0;
     if ((t > PIG.ragMin && this.still > 0.35) || t > PIG.ragMax) this.getUp();
@@ -1878,7 +1878,7 @@ export class Pig implements Holdable {
       G.shakeFor(this, 0.2);
       if (onBob && farmer) {
         const at = v1.copy(farmer.pos).setY(farmer.pos.y + 1.7);
-        if (wpn) { if (G.audio.has('metalpipe')) G.audio.play('metalpipe', { pos: at, vol: 1, minGap: 0.4 }); else G.audio.play('metal', { pos: at, vol: 1, pitch: 0.75 }); }
+        if (wpn) clang(at);
         G.audio.play('punch|body', { pos: farmer.pos, vol: 1 });
         G.audio.play('bob_oof', { pos: at, vol: 0.9, minGap: 0.35, rand: 0.04 });
         G.fx.bits(v1.copy(farmer.pos).setY(farmer.pos.y + 1.2), { count: 10, color: 0xfff1a8, speed: 3.5, up: 1.5, life: 0.4, size: 0.14, grow: 0, drag: 3, alpha: 1 });
