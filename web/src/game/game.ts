@@ -38,13 +38,14 @@ import { EmoteWheel } from './emotes';
 import { Lounge } from '../world/lounge';
 import { SEATS } from '../world/seats';
 import { Sleds } from '../world/sleds';
+import { Heist } from '../world/heist';
 import { Shower } from '../world/shower';
 import { Yard } from '../world/yard';
 import { Interiors } from '../world/interiors';
 import { Fireballs } from '../world/fireball';
 import { Gadgets, type PoolId } from '../world/gadgets';
 import { placeGrills, type GrillSpot } from '../world/grills';
-import { scatterSnacks, SNACK_IDS } from '../world/snacks';
+import { scatterSnacks, SNACK_IDS, SnackGlow } from '../world/snacks';
 import { LobbyStage, STAGE } from './lobbyStage';
 import { FARM_IDS } from '../world/farms';
 import { gadgetOfMsg } from './shop';
@@ -110,6 +111,7 @@ export class Game {
   shower: Shower | null = null;
   /** The yard's everyday things: door bell, mailbox, laundry line, scarecrows, the well's bucket, picnic benches (world/yard.ts). */
   yard: Yard | null = null;
+  heist: Heist | null = null;
   /** Land mines (a few each round). */
   mines!: Mines;
   /** The pigs' gulag (dead pigs work their way out), when the farm has room for it. */
@@ -170,6 +172,7 @@ export class Game {
   lockpick!: Lockpick; private pickAgainAt = 0;
   /** Admin first-person test: the pig's arms on screen. */
   fpHands!: FpHands;
+  private snackGlow: SnackGlow | null = null;
   markers!: Markers;
   private wardrobeEl = document.getElementById('wardrobe')!;
   /** Test hook: overrides keyboard input when set. */
@@ -294,7 +297,15 @@ export class Game {
         if (y.mail) tp.push(['mailbox', y.mail.base.x + y.mail.front.x * 1.6, y.mail.base.z + y.mail.front.z * 1.6]);
         if (y.line) tp.push(['laundry', y.line.mid.x, y.line.mid.z + 2]);
         if (y.crows.length) tp.push(['scarecrow', y.crows[0].x + 1.6, y.crows[0].z + 1.6]); }
+      // s50: Bob's jeep by the house (the key on his dresser) + his old pickup, and the ring course over the farm
+      if (h && !f.chain && f.props.some((pr) => pr.def === PROPS.carKey)) {
+        try {
+          this.heist = new Heist(scene, this.nav, bounds, h, f.props, f.inWater, [...avoid, ...(gs ? [gs.at] : []), ...grillSpots.map((g) => g.at)]);
+          f.places.tp.push(['jeep', this.heist.jeep.home.p.x + 3, this.heist.jeep.home.p.z]);
+        } catch (e) { console.error('heist', e); this.heist = null; }
+      }
     }
+    G.heist = this.heist;
     G.chain = this.farm.chain ?? null;
     ADMIN.chill = !!G.chain;   // (a farm switch out of a mode: full Bob again)
     if (G.chain) this.gfx.useBuzz();   // chain modes: Bob is laid-back by default (admin → Bob can switch it)
@@ -305,6 +316,7 @@ export class Game {
     { const cg = this.farm.cage; G.flames.push({ r: 1.0, at: (o) => o.copy(cg.grillPos).setY(cg.grillPos.y + 0.95) }); }
     // snacks: food cans (boosts) and cigarette packs scattered around (same spots on every machine)
     scatterSnacks(scene, this.farm.props, this.nav, FARM_IDS.indexOf(farmId()) + 1, this.farm.inWater, this.farm.places.stash);
+    this.snackGlow = new SnackGlow(scene, this.farm.props);
     this.stage = new LobbyStage(scene, this.farm.props);
     this.farmSpawns = this.pigs.map((p) => p.spawn.clone());
     G.props = this.farm.props;
@@ -420,6 +432,7 @@ export class Game {
       inp.attackP = pressed.has('attack'); inp.attackR = released.has('attack');
       inp.passP = pressed.has('pass');
       inp.pocketP = pressed.has('pocket');
+      inp.useP = pressed.has('use');
       // the pad has one button for both: D-pad → passes when a pig is close, else it's the pockets
       if (inp.passP && PADDEV.on && !this.local.passTarget()) { inp.passP = false; inp.pocketP = true; }
       if (this.pendingEmote) { inp.emote = this.pendingEmote; this.pendingEmote = 0; }
@@ -465,6 +478,20 @@ export class Game {
   }
   /** V / the eye button / the gamepad's View: first ↔ third person. */
   toggleView() {
+    // (user s50: "I switched to first person and it froze a moment"): the first switch compiles what the camera in the
+    // pig's head shows (the hooves, things right in front of the eyes) behind the loader; then it's instant
+    if (!this.fpWarm && !ADMIN.fp) { this.fpWarm = true; void busy(async () => { this.flipView(); await this.warmView(); }, 250); return; }
+    this.flipView();
+  }
+  private fpWarm = false;
+  /** Compile the hooves (camera children, not in the scene graph) and anything the new view shows. */
+  async warmView() {
+    const r = this.gfx.renderer, h = this.fpHands.root, was = h.visible;
+    h.visible = true;
+    try { await Promise.race([Promise.all([r.compileAsync(h, this.gfx.camera, this.gfx.scene), r.compileAsync(this.gfx.scene, this.gfx.camera)]), new Promise((ok) => setTimeout(ok, 4000))]); } catch { /* the next frame compiles it */ }
+    h.visible = was;
+  }
+  private flipView() {
     ADMIN.fp = !ADMIN.fp;
     this.viewIcon();
     this.hud.emote(this.local, ADMIN.fp ? 'eye' : 'pig', 0.9, 1.9);
@@ -530,6 +557,7 @@ export class Game {
     for (const c of this.farm.critters) c.postStep();
     for (const w of this.wolves.wolves) w.postStep();
     this.wolves.update();
+    this.heist?.capture();
     for (const pr of this.farm.props) {
       pr.synced.capture();
       const y = pr.synced.currP.y;
@@ -563,6 +591,7 @@ export class Game {
       this.farm.pumpkins?.stepHost();
       this.farm.winter?.stepHost(FIXED);
       G.sleds?.step(FIXED);
+      this.heist?.step(FIXED);
       if (this.mode === 'play') this.farm.chain?.stepHost(FIXED);
       for (const o of this.loos) o.step(FIXED);
       if (this.mode === 'play') { this.phones?.stepHost(); this.heavy.stepHost(); this.hammock?.step(FIXED); this.farm.house?.step(); this.porch?.step(); this.lunch?.step(); this.shower?.step(FIXED); this.yard?.step(FIXED); this.mines.step(); this.gulag?.step(); this.lounge?.step(); this.interiors.step(); }
@@ -573,7 +602,7 @@ export class Game {
     host?.endStep();
     if (G.net !== 'client') HANDS.stepHost(FIXED);
     if (G.net !== 'client' && (++this.nanT & 15) === 0) this.nanWatch();
-    if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; this.scripted.dirP = 0; }
+    if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; this.scripted.useP = false; this.scripted.dirP = 0; }
   }
 
   private handleEvents() {
@@ -598,6 +627,11 @@ export class Game {
         // mines, HP, the gulag
         case 'mined': H.emote(e.who, 'bang', 1.6, 1.6); break;
         case 'mineBob': H.emote(bob, 'bang', 1.6, 2.4); break;
+        // s50: the jeep heist
+        case 'carUnlock': H.emote(e.who, 'key', 1.4, 1.4); break;
+        case 'carStolen': H.emote(bob, 'car', 1.6, 2.4); break;
+        case 'carBob': H.emote(bob, 'stars', 1.4, 2.4); break;
+        case 'carWreck': H.toast(t('e.carWreck'), 1.6, '', 'flame'); break;
         case 'fireball': if (e.who) H.emote(e.who, 'flame', 1.6, 1.6); break;
         case 'bobFireball': H.emote(bob, 'flame', 1.8, 2.4); break;
         case 'bacon': H.emote(e.who, 'flame', 1.6, 1.0); if (me) H.toast(t('e.baconMe'), 1.6, '', 'flame'); break;
@@ -761,6 +795,7 @@ export class Game {
     safe(() => { for (const o of this.loos) o.reset(); });
     safe(() => { this.shower?.reset(); });
     safe(() => { this.yard?.reset(); });
+    safe(() => { this.heist?.reset(); });
     safe(() => { this.phones?.reset(); });
     safe(() => { this.heavy.reset(); });
     safe(() => { this.hammock?.reset(); });
@@ -850,6 +885,7 @@ export class Game {
     googly()?.clear(); clearDetail(); forgetBodies(); resetFarmGlobals();
     // this game's own links into the old farm
     this.pigs = []; this.farmer = null; this.loos = []; this.phones = null; this.hammock = null; this.porch = null; this.lunch = null;
+    safe(() => this.heist?.dispose()); this.heist = null;
     this.shower = null; this.yard = null; this.gulag = null; this.lounge = null; this.fireballs = new Fireballs();
     this.pickOn = null; this.seatWas = -1; this.intRoom = -1; this.acc = 0; this.pacc = 0; this.pendP = null; this.rushFov = 0;
     this.farmSpawns = []; this.pendingEmote = 0;
@@ -930,6 +966,11 @@ export class Game {
       case 'lunch:go': f?.forceMeal(); this.menu.toggleAdmin(); break;
       case 'shower:go': f?.showerNow(false); this.menu.toggleAdmin(); break;
       // s41: the yard
+      // s50: the jeep heist
+      case 'jeep:key': this.heist?.adminKey(L); this.menu.toggleAdmin(); break;
+      case 'jeep:go': this.heist?.adminGo(); this.menu.toggleAdmin(); break;
+      case 'jeep:ring': this.heist?.adminRing(); break;
+      case 'jeep:wreck': this.heist?.adminWreck(); break;
       case 'yard:bell': this.yard?.adminBell(L); this.menu.toggleAdmin(); break;
       case 'yard:flag': this.yard?.raiseFlag(L, true); break;
       case 'yard:sheet': { const sh = this.yard?.cloths.find((c) => c.pr.def.id === 'sheet')?.pr; if (sh && f) { if (sh.heldBy?.release) sh.heldBy.release(false); f.sheeted(sh); } break; }
@@ -1252,12 +1293,12 @@ export class Game {
     const pin = { ...inp };
     if (this.pendP) {
       for (const k of PRESSES) pin[k] = pin[k] || this.pendP[k];
-      const q = this.pendP; pin.passP ||= q.passP; pin.pocketP ||= q.pocketP; pin.emote ||= q.emote; pin.dirP ||= q.dirP;
+      const q = this.pendP; pin.passP ||= q.passP; pin.pocketP ||= q.pocketP; pin.useP ||= q.useP; pin.emote ||= q.emote; pin.dirP ||= q.dirP;
     }
     this.pacc += dt;
     let n = 0;
     while (this.pacc >= FIXED && n < 8) {
-      L.input = n === 0 ? pin : { ...pin, ...NO_PRESSES, emote: 0, passP: false, pocketP: false, dirP: 0 };
+      L.input = n === 0 ? pin : { ...pin, ...NO_PRESSES, emote: 0, passP: false, pocketP: false, useP: false, dirP: 0 };
       G.mute = true;
       try { L.predictStep(FIXED); } finally { G.mute = false; }
       step();
@@ -1490,7 +1531,7 @@ export class Game {
         this.predict(dt, inp);
         this.net.sendInput(inp, this.local.predicting ? this.local.pose() : null);
         if (!this.local.predicting) this.local.input = inp;   // (the HUD's crosshair pick reads it)
-        if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; this.scripted.dirP = 0; }   // test hook: a press is one frame
+        if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; this.scripted.useP = false; this.scripted.dirP = 0; }   // test hook: a press is one frame
       }
       alpha = Math.max(0, this.net.frame(dt));
       // nothing from the host for a while (its link is down / reconnecting): say so instead of a silent freeze
@@ -1511,6 +1552,7 @@ export class Game {
     for (const w of this.wolves.wolves) w.render(alpha, dt);
     this.farmer?.render(alpha, dt);
     googly()?.update(dt);
+    this.snackGlow?.update(dt);
     this.round.render(dt, this.gfx.camera);
     this.markers.update(this.gfx.camera, this.gfx.renderer.getPixelRatio());
     this.map.update();
@@ -1522,6 +1564,7 @@ export class Game {
     this.phones?.render(dt);
     this.heavy.render();
     this.hammock?.render();
+    this.heist?.render(alpha, dt);
     this.farm.house?.render(dt, this.mode === 'play' ? this.local : null, this.fpNow(), !!this.farmer && !this.farmer.asleep && this.farmer.state !== 'off');
     if (this.farm.cottages) for (const c of this.farm.cottages) c.render(this.mode === 'play' ? this.local : null, this.fpNow());
     this.porch?.render(dt);

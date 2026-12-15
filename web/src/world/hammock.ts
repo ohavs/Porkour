@@ -5,6 +5,7 @@ import { toonMat } from '../render/toon';
 import { rigidSkin } from '../render/batch';
 import type { Pig } from '../pig/pig';
 import type { Prop } from './props';
+import { TimerSign } from './timerSign';
 
 /**
  * Bob's siesta = breathing window #3: once a round, after lunch, he naps in a striped hammock strung between two posts
@@ -38,7 +39,7 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 /** The bed's sag below the rope line at x (−L/2 … L/2 along the hammock). */
 const sag = (x: number) => -0.15 - 0.36 * (1 - (x / 1.35) ** 2);
 
-interface BobLike { state: string; hammockFlipped(h: Hammock, dir: THREE.Vector3): void }
+interface BobLike { state: string; hammockFlipped(h: Hammock, dir: THREE.Vector3): void; napTimer?(): [number, number] }
 
 export class Hammock {
   kind = 'hammock' as const;
@@ -174,16 +175,29 @@ export class Hammock {
     }
     // pigs: a muddy hoof on his face
     for (const p of G.pigs as Pig[]) {
-      if (p.input.grabP && this.faceNear(p)) { p.touch(this.headPos(v1)); (G.farmer as { mudFace?(p: Pig): void } | null)?.mudFace?.(p); break; }   // the hoof reaches to his face
+      if (p.input.useP && this.faceNear(p)) { p.touch(this.headPos(v1)); (G.farmer as { mudFace?(p: Pig): void } | null)?.mudFace?.(p); break; }   // the hoof reaches to his face
     }
   }
   /** New round: still, empty. */
   reset() { this.swing = 0; this.omega = 0; this.occupied = false; this.rouseT = 0; }
 
   // ================================================================== network
-  netState(n: number[]) { n.push(Math.round(this.swing * 1000) / 1000, this.occupied ? 1 : 0); }
-  netApply(n: number[]) { if (n.length < 2) return; this.swing = n[0]; this.occupied = n[1] === 1; }
+  netState(n: number[]) {
+    const tm = (G.farmer as BobLike | null)?.napTimer?.() ?? [0, 0];
+    n.push(Math.round(this.swing * 1000) / 1000, this.occupied ? 1 : 0, Math.round(tm[0] * 10) / 10, tm[1]);
+  }
+  netApply(n: number[]) {
+    if (n.length < 2) return; this.swing = n[0]; this.occupied = n[1] === 1;
+    if (n[3] !== undefined && this.sign) this.sign.set(n[2], n[3]);
+  }
 
   // ================================================================== render
-  render() { this.swingG.rotation.x = this.swing; }
+  /** The countdown over the hammock (user s50, like the outhouse's): to his nap, then until he wakes. */
+  private sign: TimerSign | null = null;
+  render() {
+    this.swingG.rotation.x = this.swing;
+    if (!this.sign) this.sign = new TimerSign(this.root.parent ?? this.root, this.base.clone().setY(this.base.y + NAP.H + 1.1), ['💤', '😴']);
+    if (G.net !== 'client') { const tm = (G.farmer as BobLike | null)?.napTimer?.(); if (tm) this.sign.set(tm[0], tm[1]); }
+    this.sign.render();
+  }
 }

@@ -256,3 +256,23 @@ export class Nav {
     return out;
   }
 }
+
+/**
+ * Steering round obstacles for anything that walks / flies straight at a goal (the dog, the bull, bee swarms): the
+ * goal itself while there's a clear line to it, else the next waypoint of a path on the nav grid (re-planned every
+ * 0.7 s or when the goal moves > 1.5 m).
+ */
+export class NavFollow {
+  private path: THREE.Vector3[] | null = null; private i = 0; private t = 0; private to = new THREE.Vector3();
+  goal(nav: Pick<Nav, 'los' | 'path'> | null | undefined, now: number, p: { x: number; y: number; z: number }, T: THREE.Vector3, iters = 8000): THREE.Vector3 {
+    if (!nav || Math.hypot(T.x - p.x, T.z - p.z) < 1.5 || nav.los(p.x, p.z, T.x, T.z)) { this.path = null; return T; }
+    if (!this.path || now > this.t || Math.hypot(this.to.x - T.x, this.to.z - T.z) > 1.5) {
+      this.path = nav.path(new THREE.Vector3(p.x, p.y, p.z), T, iters); this.i = 0; this.t = now + 0.7; this.to.copy(T);
+    }
+    const P = this.path;
+    if (!P?.length) return T;
+    while (this.i < P.length - 1 && Math.hypot(P[this.i].x - p.x, P[this.i].z - p.z) < 0.9) this.i++;
+    return P[this.i];
+  }
+  clear() { this.path = null; }
+}

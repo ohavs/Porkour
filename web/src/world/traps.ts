@@ -13,7 +13,7 @@ const v1 = new THREE.Vector3();
 /**
  * One bear trap (Quaternius Survival, CC0). Armed: the first pig that steps on it is snapped by a hind leg — a joint
  * holds the leg at the trap, the rest of the pig flails (ragdoll). It is a Carrier like Bob's hand or a wolf's jaw:
- * mash Space to wriggle out, or a teammate pries the jaws open (grab the top jaw, pull it up: world/hands.ts). The SNAP
+ * click (LMB) to wriggle out, or a teammate pries the jaws open (grab the top jaw, pull it up: world/hands.ts). The SNAP
  * is loud and Bob knows where.
  * A sprung trap lies there for a while, then Bob has collected it (gone). Throwing things on a trap sets it off.
  */

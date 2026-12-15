@@ -144,7 +144,7 @@ export class Shower {
 
   /** Host, every fixed step: pigs under the running water lose their mud. */
   step(dt: number) {
-    for (const p of G.pigs as Pig[]) if (p.input.grabP && !p.held) this.use(p);   // RMB at the shower
+    for (const p of G.pigs as Pig[]) if (p.input.useP && !p.held) this.use(p);   // RMB at the shower
     if (!this.on) { this.soak.clear(); return; }
     for (const p of G.pigs as Pig[]) {
       if (p.out || Math.hypot(p.pos.x - this.inside.x, p.pos.z - this.inside.z) > 0.55 || Math.abs(p.pos.y - this.inside.y) > 1.4) { this.soak.delete(p); continue; }

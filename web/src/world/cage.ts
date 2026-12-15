@@ -152,7 +152,7 @@ export class Cage {
       if (p.input.pickP && (this.pigs.includes(p) || this.canPick(p, 0.8))) { this.setOpen(true, 'latch'); break; }
       // a friend outside: clicks (LMB) on the latch knock it open (user s35: "a few clicks, mouse not Space")
       // (user s37: "nothing happens, nothing visual") either mouse button counts; each click rattles the door + sparks
-      if ((p.input.attackP || p.input.grabP) && !p.held && !this.pigs.includes(p) && this.canPick(p, 0.4)) {
+      if ((p.input.attackP || p.input.grabP || p.input.useP) && !p.held && !this.pigs.includes(p) && this.canPick(p, 0.4)) {
         this.rescue++; p.touch(this.latch);
         G.audio.play('metal', { pos: this.latch, vol: 1, pitch: 1.3 + this.rescue * 0.05 });
         G.audio.play('unlock', { pos: this.latch, vol: 0.6, pitch: 0.9 + this.rescue * 0.1 });

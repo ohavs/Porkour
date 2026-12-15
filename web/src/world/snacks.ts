@@ -116,3 +116,49 @@ export function scatterSnacks(scene: THREE.Scene, props: Prop[], nav: Nav, seed:
     }
   }
 }
+
+/**
+ * (user s50: "things you eat / drink that give a power — make them stand out, glowing") a soft pulsing halo in the
+ * snack's colour behind every boost can / cigarette pack lying around, and now and then a little sparkle rising off it.
+ * Hidden while it's held, banked, pocketed or used up. Every browser draws its own (from the props' positions).
+ */
+const HALO: Record<string, number> = { ...LABEL, cig: 0xffd166 };
+let haloTex: THREE.Texture | null = null;
+function haloTexture() {
+  if (haloTex) return haloTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  haloTex = new THREE.CanvasTexture(c); return haloTex;
+}
+export class SnackGlow {
+  private list: { pr: Prop; s: THREE.Sprite; ph: number; col: number }[] = [];
+  private sparkT = 0;
+  constructor(scene: THREE.Scene, props: Prop[]) {
+    for (const pr of props) {
+      const d = pr.def as { snack?: string; smokes?: boolean };
+      if (!d.snack && !d.smokes) continue;
+      const col = HALO[d.snack ?? 'cig'] ?? 0xffd166;
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7 }));
+      s.renderOrder = 4; scene.add(s);
+      this.list.push({ pr, s, ph: Math.random() * 6.28, col });
+    }
+  }
+  update(dt: number) {
+    const t = performance.now() / 1000;
+    this.sparkT -= dt;
+    const spark = this.sparkT <= 0; if (spark) this.sparkT = 0.35;
+    for (const g of this.list) {
+      const pr = g.pr as Prop & { left?: number }, on = pr.obj.visible && !pr.banked && !pr.heldBy && (pr.left === undefined || pr.left > 0);
+      g.s.visible = on;
+      if (!on) continue;
+      const p = pr.synced.currP, k = 0.5 + 0.5 * Math.sin(t * 3.2 + g.ph);
+      g.s.position.set(p.x, p.y + 0.12, p.z);
+      g.s.scale.setScalar(0.75 + k * 0.3);
+      (g.s.material as THREE.SpriteMaterial).opacity = 0.45 + k * 0.4;
+      if (spark && Math.random() < 0.3) G.fx.bits(v0.set(p.x + (Math.random() - 0.5) * 0.2, p.y + 0.2, p.z + (Math.random() - 0.5) * 0.2), { count: 1, color: g.col, speed: 0.15, up: 0.9, grav: -0.4, life: 0.9, size: 0.06, grow: 0, alpha: 1 });
+    }
+  }
+}
+const v0 = new THREE.Vector3();

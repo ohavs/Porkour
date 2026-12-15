@@ -2,6 +2,7 @@ import { PADDEV, pg, onPadDev, type PadG } from './padGlyph';
 /** The ability rings' pad buttons. */
 const AB_PAD: Record<string, PadG> = { grab: 'LT', sprint: 'LB', fart: 'B', wallow: 'X', stand: 'Y' };
 import * as THREE from 'three';
+import { PickGlow } from './pickGlow';
 import { PIG, HP, type Pig } from '../pig/pig';
 import { clamp } from '../core/util';
 import { ALERT, type Farmer } from '../farmer/farmer';
@@ -76,7 +77,7 @@ const CSS = `
 .pp .pw { font-style:normal; font-size:15px; color:#fff6e6; margin-inline-start:4px; white-space:nowrap; text-shadow:0 1px 2px rgba(0,0,0,.6); }
 .pp.go .pw { color:#3b2412; text-shadow:none; }
 #ret { position:fixed; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:#fff6e6; box-shadow:0 0 0 1.5px #3b2412; opacity:0; pointer-events:none; z-index:5; transition:opacity .15s; }
-#pick { position:fixed; left:0; top:0; width:30px; height:30px; margin:-15px 0 0 -15px; border:3px solid #ffd166; border-radius:50%; box-shadow:0 0 0 1.5px #3b2412, inset 0 0 0 1.5px #3b2412; opacity:0; pointer-events:none; z-index:5; transition:opacity .1s; }
+#pickRing { position:fixed; left:0; top:0; width:30px; height:30px; margin:-15px 0 0 -15px; border:3px solid #ffd166; border-radius:50%; box-shadow:0 0 0 1.5px #3b2412, inset 0 0 0 1.5px #3b2412; opacity:0; pointer-events:none; z-index:5; transition:opacity .1s; }
 kbd.kc { font-family: system-ui, 'Segoe UI', sans-serif; font-weight:700; font-size:15px; color:#3b2412; background:#fff6e6; border-radius:6px; padding:1px 7px 2px; box-shadow: 0 2px 0 #c9b49a; line-height:1.25; }
 .mbar { width:120px; height:10px; border-radius:6px; background: rgba(0,0,0,.4); overflow:hidden; }
 .mbar i { display:block; height:100%; background: linear-gradient(90deg, var(--pink), var(--gold)); }
@@ -189,7 +190,7 @@ export class Hud {
     } else this.help.innerHTML = `<h3>${t('help.title')}</h3>` +
       row('WASD', 'help.move') + row(t('key.mouse'), 'help.look') + row(t('key.space'), 'help.jump') +
       row(t('key.rmb'), 'help.grab') + row(t('key.lmb'), 'help.punch') + row(t('key.shift'), 'help.sprint') + row('Q', 'help.fart') +
-      row('C', 'help.wallow') + row('E', 'help.stand') + row('F', 'help.oink') + row('R', 'help.tilt') + row('V', 'help.view') + row('B', 'key.emote' as Key) + row('G', 'key.pass' as Key) + row('X', 'key.pocket' as Key) + row('Tab', 'key.map' as Key) + `<div class="keys">${t('help.keys')}</div>`;
+      row('C', 'help.wallow') + row('E', 'help.stand') + row('F', 'key.use' as Key) + row('T', 'help.oink') + row('R', 'help.tilt') + row('V', 'help.view') + row('B', 'key.emote' as Key) + row('G', 'key.pass' as Key) + row('X', 'key.pocket' as Key) + row('Tab', 'key.map' as Key) + `<div class="keys">${t('help.keys')}</div>`;
     const labels: Record<string, Key> = { grab: 'ab.grab', sprint: 'ab.sprint', fart: 'ab.fart', wallow: 'ab.wallow', stand: 'ab.stand' };
     for (const k in this.ab) {
       this.ab[k].lbl.textContent = t(labels[k]);
@@ -440,7 +441,7 @@ export class Hud {
     });
   }
 
-  private retEl: HTMLElement | null = null; private pickEl: HTMLElement | null = null;
+  private retEl: HTMLElement | null = null; private pickEl: HTMLElement | null = null; private glow = new PickGlow();
   /**
    * The crosshair (world/hands.ts: what you hold goes there, RMB takes what it's on): a dot in the middle of the screen
    * and a ring on the thing / machine part it picks. mode 0 = hidden, 1 = third person, 2 = first person.
@@ -448,7 +449,7 @@ export class Hud {
   reticle(pig: Pig, cam: THREE.Camera, mode: number) {
     if (!this.retEl) {
       this.retEl = document.createElement('div'); this.retEl.id = 'ret'; document.body.appendChild(this.retEl);
-      this.pickEl = document.createElement('div'); this.pickEl.id = 'pick'; document.body.appendChild(this.pickEl);
+      this.pickEl = document.createElement('div'); this.pickEl.id = 'pickRing'; document.body.appendChild(this.pickEl);
     }
     const busy = !!pig.held || !!pig.handle;
     const tg = mode && !pig.out && !pig.cage ? HANDS.target(pig) : null;
@@ -462,6 +463,9 @@ export class Hud {
       }
     }
     this.pickEl!.style.opacity = on ? '1' : '0';
+    // the thing itself glows a little (s50): which one of many on a shelf RMB takes
+    this.glow.set(on && tg?.h ? ((tg.h as { obj?: THREE.Object3D }).obj ?? null) : null);
+    this.glow.update(performance.now() / 1000);
   }
 
   /** `goal`: the icon of where a prank wants the thing you hold (the pond, Bob, the well…). */
@@ -476,7 +480,7 @@ export class Hud {
     this.updateClock();
     // prompt: key + icon pairs, no sentences (what a thing is and where it goes: the arrows / coin value show that)
     const P = pill, row = (...xs: string[]) => `<div class="pr">${xs.join('')}</div>`;
-    const SPACE = kc(t('key.space')), mashBar = (n: number, need: number) => `<span class="mbar"><i style="width:${Math.round(clamp(n / Math.max(need, 1), 0, 1) * 100)}%"></i></span>`;
+    const mashBar = (n: number, need: number) => `<span class="mbar"><i style="width:${Math.round(clamp(n / Math.max(need, 1), 0, 1) * 100)}%"></i></span>`;
     let p = '';
     const gate = G.gates?.latchOf(pig) as { state: string; padHp: number; label: string } | null | undefined;
     const use = G.uses.find((u) => u.near(pig));
@@ -492,23 +496,24 @@ export class Hud {
     else if (pig.out) p = row(P(IC[pig.outReason === 'wolf' ? 'wolf' : 'flame'], `<span class="big">${Math.ceil(pig.outUntil - pig.now)}</span>`));
     else if (gl && !pig.held && !pig.handle) p = row(P(IC.lock), ...gl.jobs(pig).map((j) => P(IC.rmb, j.job === 'wheel' ? IC.circle : IC.grab, `<b>${j.n}/${j.of}</b>`)));
     else if (pig.mode === 'held' && pig.heldBy?.kind === 'farmer') p = row(P(kc('W'), kc('A'), kc('S'), kc('D')), P(kc('Q'), ICONS.fart));
-    else if (pig.mode === 'held' && (pig.heldBy?.kind === 'wolf' || pig.heldBy?.kind === 'trap')) p = row(P(IC.lmb, `<span class="hold">⏳</span>`, mashBar(pig.escape, pig.escapeNeed())));
+    else if (pig.mode === 'held') p = row(P(IC.lmb, IC.mash, mashBar(pig.escape, pig.escapeNeed())));   // a wolf / trap / pig: click LMB
     else if (pig.bacon) p = row(P(IC.flame, `<span class="big">${Math.ceil(pig.baconUntil - pig.now)}</span>`));
-    else if (pig.mode === 'ragdoll' || pig.mode === 'held') p = row(P(SPACE, IC.mash));
+    else if (pig.mode === 'ragdoll') p = row(P(IC.lmb, IC.mash));
     else if (pig.cage) p = row(P(kc('W'), kc('A'), kc('S'), kc('D'), IC.lock));
     else if (G.phones?.oinkNow(pig)) p = row(P(kc('F'), IC.pig, IC.phone));
     else if (pig.handle) p = row(P(IC.rmb, IC.drop), pig.handle.kind === 'crank' ? P(IC.lmb, IC.hold, IC.circle) : P(IC.mouse, IC[pig.handle.icon]));
     const passIc = pig.held && pig.held.kind !== 'pig' && !coop(pig.held) && (G.pigs as Pig[]).some((o) => o !== pig && !o.out && !o.absent && !o.held && !o.heldBy && o.mode === 'normal' && !o.gulag && o.pos.distanceTo(pig.pos) - (o.seat >= 0 ? 0.6 : 0) < 2.6) ? P(kc('G'), IC.pass) : '';   // (only when G really passes: the same test as Pig.passHeld)
-    if (pig.riding) p = row(P(kc('Q'), IC.cloud, IC.sled), P(kc(t('key.space')), IC.feet));   // on a sled: the stick steers, Q = a boost, Space = off
+    if (pig.riding && G.heist?.aboard(pig)) p = row(G.heist.driver() === pig ? P(kc('W'), kc('A'), kc('S'), kc('D'), IC.car) : '', P(kc('Q'), IC.cloud, IC.car), P(kc('F'), IC.feet));   // the jeep: drive, Q = a fart turbo, F = out
+    else if (pig.riding) p = row(P(kc('Q'), IC.cloud, IC.sled), P(kc(t('key.space')), IC.feet));   // on a sled: the stick steers, Q = a boost, Space = off
     else if (pig.held && useIc && !chainIc && snack?.left && !pig.out) p = row(`<span class="pp go">${IC.lmb}${useIc}</span>`, P(IC.rmb, IC.drop), passIc, P(IC.lmb, IC.hold, IC.throw));   // a snack: the click comes first
     // (user s35: holding something = the two mouse buttons and what each does; where it goes is the line on the side)
-    else if (pig.held) p = row(P(IC.rmb, IC.drop), weapon ? P(IC.lmb, IC.whack) : useIc ? P(IC.lmb, useIc) : P(IC.lmb, IC.throw), pours(pig.held) ? P(kc('R'), IC.pour) : '', passIc,
+    else if (pig.held) p = row(P(IC.rmb, IC.drop), weapon ? P(IC.lmb, IC.whack) : useIc ? P(IC.lmb, useIc) : P(IC.lmb, IC.throw), pours(pig.held) ? P(kc('R'), IC.pour) : '', G.heldUse?.(pig) ? P(kc('F'), IC[G.heldUse(pig) as IconId]) : '', passIc,
       coop(pig.held) && !(pig.held as { helper?: unknown }).helper ? P(IC.two) : '',
       pocketable(pig.held) && pig.pockets.length < POCKETS ? P(kc('X'), IC.pocket) : '',
       gate?.state === 'locked' && weapon ? P(IC.lmb, IC.whack, IC.lock, `<b>${gate.padHp}</b>`) : gate?.state === 'shut' ? P(IC.rmb, IC.gate) : '');
     else if (G.cage?.canPick(pig) && G.cage.pigs.length) p = row(P(IC.lmb, IC.lock, mashBar(G.cage.rescue, CAGE_CLICKS)));   // (user s37: two LMB icons read as "both buttons")
     else if (gate) p = gate.state === 'locked' ? row(P(IC.rmb, IC.lock), P(kc(t('key.shift')), ICONS.sprint)) : row(P(IC.rmb, IC.gate));
-    else if (use) p = row(P(IC.rmb, IC[use.icon(pig) as IconId] ?? ''));
+    else if (use) p = row(P(kc('F'), IC[use.icon(pig) as IconId] ?? ''));   // (user s50: uses have their own key, never the grab button)
     else {
       const pk = HANDS.target(pig), tg = pk?.h;
       if (pk?.handle) p = row(P(IC.rmb, IC[pk.handle.icon]));

@@ -6,6 +6,7 @@ import { rigidSkin } from '../render/batch';
 import type { Prop } from './props';
 import type { Pig } from '../pig/pig';
 import type { Loop } from '../core/audio';
+import { NavFollow } from '../farmer/nav';
 
 /**
  * Farm 2's beehives (host-authoritative, synced as one entity). Knock a hive — headbutt / punch / whack it, ram it,
@@ -24,7 +25,7 @@ const HIVE_S = 1.35;
 interface Hive { i: number; x: number; z: number; y: number; g: THREE.Group; wobT: number; lastAnger: number }
 interface Swarm {
   on: boolean; pos: THREE.Vector3; vel: THREE.Vector3; hive: number; until: number; nextSting: number; think: number;
-  target: Pig | { kind: 'farmer' } | null; home: boolean;
+  target: Pig | { kind: 'farmer' } | null; home: boolean; nav: NavFollow;
   /** Render: shown position (players smooth toward the host's), the bees' points + offsets, the buzz. */
   show: THREE.Vector3; pts: THREE.Points; off: Float32Array; loop: Loop | null;
 }
@@ -74,7 +75,7 @@ export class Bees {
       const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.visible = false; scene.add(pts);
       const off = new Float32Array(N_BEES * 4);
       for (let i = 0; i < N_BEES; i++) { off[i * 4] = Math.random() * 6.28; off[i * 4 + 1] = 0.25 + Math.random() * 0.75; off[i * 4 + 2] = 2 + Math.random() * 5; off[i * 4 + 3] = Math.random() * 6.28; }
-      this.swarms.push({ on: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), hive: 0, until: 0, nextSting: 0, think: 0, target: null, home: false, show: new THREE.Vector3(), pts, off, loop: null });
+      this.swarms.push({ on: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), hive: 0, until: 0, nextSting: 0, think: 0, target: null, home: false, nav: new NavFollow(), show: new THREE.Vector3(), pts, off, loop: null });
     }
   }
 
@@ -133,10 +134,13 @@ export class Bees {
         if (!s.target) s.home = true;
       }
       const goal = s.home || !s.target ? v1.set(hive.x, hive.y + 1, hive.z) : this.tpos(s.target, v1);
-      const d = goal.clone().sub(s.pos), dist = d.length();
+      const dist = goal.distanceTo(s.pos);
+      // round buildings, not through them: the next waypoint on the walk grid while the way there is blocked
+      const wp = s.nav.goal(G.nav, now, s.pos, goal, 4000), d = wp === goal ? goal.clone().sub(s.pos) : new THREE.Vector3(wp.x - s.pos.x, goal.y - s.pos.y, wp.z - s.pos.z);
+      const dl = d.length();
       if (s.home && dist < 0.8) { s.on = false; continue; }
       const sp = s.home ? BEES.speed * 0.8 : BEES.speed;
-      d.multiplyScalar(dist > 0.01 ? sp / dist : 0);
+      d.multiplyScalar(dl > 0.01 ? sp / dl : 0);
       s.vel.lerp(d, Math.min(1, dt * 3.5));
       s.pos.addScaledVector(s.vel, dt);
       s.pos.y = Math.max(s.pos.y, G.terrain.height(s.pos.x, s.pos.z) + 0.3);

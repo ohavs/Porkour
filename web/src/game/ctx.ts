@@ -68,7 +68,7 @@ export const ADMIN = {
  * Admin "ghost" (user: Bob, the dog, the animals ignore the admin): nobody notices or catches this pig — Bob, the guard
  * dog, alarm birds, the bull, bees, wolves, traps. The admin's own pig (ADMIN.god) or any pig given the power (`pw.ghost`).
  */
-export const ignored = (p: any) => !!p?.pw?.ghost || !!p?.gulag || (p === G.localPig && (ADMIN.god || !ADMIN.bobSees));
+export const ignored = (p: any) => !!p?.pw?.ghost || !!p?.gulag || !!G.heist?.aboard(p) || (p === G.localPig && (ADMIN.god || !ADMIN.bobSees));
 
 /** Shared game context (set up once in Game). */
 export const G = {
@@ -126,6 +126,8 @@ export const G = {
   porch: null as any,
   /** Bob's lunch in his farmhouse kitchen (world/lunch.ts), when the farm has the house. */
   lunch: null as any,
+  /** Bob's jeep + the ring course (world/heist.ts), or null. */
+  heist: null as import('../world/heist').Heist | null,
   /** Bob's shower (world/shower.ts), when the farm has the house. */
   shower: null as any,
   /** Land mines (world/mines.ts) and the pigs' gulag (world/gulag.ts: dead pigs work their way out). */
@@ -133,6 +135,8 @@ export const G = {
   /** Cannabis mode's smoking lounge (world/lounge.ts: the couch). */
   lounge: null as any,
   /** Spots where RMB does something instead of a grab (the phone jack, the payphone): `icon` = the HUD prompt's icon. */
+  /** The thing in a pig's hooves has its own F action (a radio: on / off) → its icon, else ''. */
+  heldUse: null as ((p: any) => string) | null,
   uses: [] as { near(p: any): boolean; icon(p: any): string; at?(p: any, out: THREE.Vector3): THREE.Vector3; fx?(p: any): void }[],
   /** An open (not yet done) mission of this round? (round.ts) — once-a-round routines come back while one needs them. */
   missionOpen: (_id: string) => false,
@@ -190,7 +194,7 @@ export const G = {
 export function resetG() {
   const g = G as Record<string, unknown>;
   for (const k of ['holdables', 'props', 'noises', 'clouds', 'flames', 'pigs', 'wolves', 'loos', 'uses', 'hittables', 'jobs', 'clues', 'events']) g[k] = [];
-  for (const k of ['localPig', 'farmer', 'nav', 'camRect', 'cage', 'traps', 'sleds', 'gates', 'phones', 'chain', 'jail', 'hammock', 'house', 'porch', 'lunch', 'shower', 'mines', 'gulag', 'lounge', 'litAt', 'iceAt', 'places', 'rec', 'by']) g[k] = null;
+  for (const k of ['localPig', 'farmer', 'nav', 'camRect', 'cage', 'traps', 'sleds', 'gates', 'phones', 'chain', 'jail', 'hammock', 'house', 'porch', 'lunch', 'heist', 'shower', 'mines', 'gulag', 'lounge', 'heldUse', 'litAt', 'iceAt', 'places', 'rec', 'by']) g[k] = null;
   G.cover = new CoverMap(); G.camSkip = new Set();
   G.missionOpen = () => false;
   G.snowy = false; G.secsPerHour = SECS_PER_HOUR; G.grills = 0; G.mod = 'none'; G.mute = false; G.lobby = false;

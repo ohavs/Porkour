@@ -17,6 +17,8 @@ const CSS = `
 #pick { position:absolute; left:50%; top:56%; transform: translate(-50%,-50%); display:none; flex-direction:column; align-items:center;
   gap: 8px; padding: 12px 18px; border-radius: 18px; background: var(--panel); z-index: 20; pointer-events:none; }
 #pick.show { display:flex; }
+#pick { background: linear-gradient(#8a5a32, #6b4224); box-shadow: 0 0 0 3px #3b2412, inset 0 0 0 2px #e8b84a, 0 6px 14px rgba(0,0,0,.45); }
+body.picking #prompt, body.picking #guide { visibility: hidden; }
 #pick .row { display:flex; align-items:center; gap: 10px; }
 #pick .ic { width: 40px; height: 40px; }
 #pick .bar { width: 220px; height: 16px; border-radius: 9px; background: rgba(0,0,0,.45); overflow:hidden; box-shadow: inset 0 0 0 2px #3b2412; }
@@ -59,6 +61,7 @@ export class Lockpick {
   private seq: number[] = []; private at = 0;
   open(o: PickOpts) {
     this.o = o; this.isOpen = true; this.prog = 0; this.tick = 0; this.solved = false;
+    document.body.classList.add('picking');
     if (o.arrows) {
       this.seq = Array.from({ length: o.pins }, () => 1 + Math.floor(Math.random() * 4)); this.at = 0;
       this.drawPins(); this.el.classList.add('show');
@@ -71,7 +74,7 @@ export class Lockpick {
     this.el.classList.add('show');
     G.audio.play('unlock', { vol: 0.35, pitch: 1.8 });
   }
-  close() { if (!this.isOpen) return; this.isOpen = false; this.el.classList.remove('show', 'go'); }
+  close() { if (!this.isOpen) return; this.isOpen = false; this.el.classList.remove('show', 'go'); document.body.classList.remove('picking'); }
 
   /** (a press: nothing extra — holding does the work) */
   attempt() { /* */ }

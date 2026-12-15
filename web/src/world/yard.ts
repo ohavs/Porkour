@@ -363,7 +363,7 @@ export class Yard {
   /** Host, every fixed step. */
   step(dt: number) {
     const now = G.time;
-    for (const p of G.pigs as Pig[]) if (p.input.grabP && !p.held) {
+    for (const p of G.pigs as Pig[]) if (p.input.useP && !p.held) {
       if (this.canRing(p)) this.ring(p);
       else if (this.canFlag(p)) { p.touch(this.mail!.door); this.raiseFlag(p, false); this.lidT = now + 1.5; }
     }

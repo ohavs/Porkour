@@ -360,6 +360,9 @@ export class Catapult {
       const a = (i / 10) * Math.PI * 2;
       bcol(RAPIER.ColliderDesc.cuboid(0.2, 0.2, 0.04).setTranslation(Math.cos(a) * 0.6, 0.15, -ARM + Math.sin(a) * 0.6).setRotation(q1.setFromAxisAngle(UP, -a + Math.PI / 2)));
     }
+    // the arm itself (beam up to the basket's rim + the counterweight): things bump into it instead of passing through
+    { const z0 = 0.9, z1 = -ARM + 0.66; bcol(RAPIER.ColliderDesc.cuboid(0.1, 0.11, (z0 - z1) / 2).setTranslation(0, 0, (z0 + z1) / 2)); }
+    bcol(RAPIER.ColliderDesc.cuboid(0.4, 0.36, 0.31).setTranslation(0, -0.42, 0.85));
     this.placeBasket(COCKED);
     this.spot = { kind: 'spot', markPos: new THREE.Vector3(x, this.y0 + 3, z), heldBy: null };
     // the landing zone (user s35: "step 1 lure Bob to a marked spot, step 2 another pig loads it and clicks"): a red
@@ -438,7 +441,7 @@ export class Catapult {
   /** Host: the release point of the swing: everything in the basket flies (aimed at Bob when he's about where it points). */
   step() {
     this.track();
-    for (const p of G.pigs as Pig[]) if (p.input.grabP && this.canFire(p)) { p.touch(this.basket(v1)); this.fire(p); }
+    for (const p of G.pigs as Pig[]) if (p.input.useP && this.canFire(p)) { p.touch(this.basket(v1)); this.fire(p); }
     if (!this.release.heldBy) this.release.v += (0.35 - this.release.v) * 0.1;   // springs back
     if (!this.launchAt || G.time < this.launchAt) return;
     this.launchAt = 0;

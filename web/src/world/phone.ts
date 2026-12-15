@@ -324,10 +324,10 @@ export class Phones {
     if (!this.payReady && now > this.payAt && !this.ring && !this.off) this.payReady = true;
     // pigs: F into the handset; the plug follows its state when nobody holds it (Bob plugs it back in);
     // the handset's cord: walk off and it's yanked back onto its hook
-    for (const p of G.pigs as Pig[]) if (p.input.grabP && this.canDial(p)) { p.touch(this.pay!.box); this.dialFrom(p); }
+    for (const p of G.pigs as Pig[]) if (p.input.useP && this.canDial(p)) { p.touch(this.pay!.box); this.dialFrom(p); }
     // Bob says "Hello?": the caller oinks down the line by itself a moment later (F still works sooner)
     if (!this.listening) this.listenAt = 0; else if (!this.listenAt) this.listenAt = now;
-    for (const p of G.pigs as Pig[]) if (p.input.oinkP && this.listening && G.pigs[this.caller] === p) this.oinkThrough(p);
+    for (const p of G.pigs as Pig[]) if ((p.input.oinkP || p.input.useP) && this.listening && G.pigs[this.caller] === p) this.oinkThrough(p);
     if (this.listening && this.listenAt && now - this.listenAt > 1.6 && this.caller >= 0 && G.pigs[this.caller]) this.oinkThrough(G.pigs[this.caller] as Pig);
     if (this.plugH && !this.plugH.heldBy) this.plugH.v = this.plugged ? 0 : 1;
     const hs = this.handset?.heldBy;

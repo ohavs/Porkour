@@ -222,7 +222,7 @@ export class Menu {
       ['', JUMP, 'cx.jump', t('key.space'), 'A', 'help.jump'], ['', ICONS.grab, 'ab.grab', t('key.rmb'), 'LT', 'help.grab'],
       ['fist', '', 'cx.hit', t('key.lmb'), 'RT', 'help.punch'], ['', ICONS.sprint, 'ab.sprint', t('key.shift'), 'LB', 'help.sprint'],
       ['', ICONS.fart, 'ab.fart', 'Q', 'B', 'help.fart'], ['', ICONS.wallow, 'ab.wallow', 'C', 'X', 'help.wallow'],
-      ['', ICONS.stand, 'ab.stand', 'E', 'Y', 'help.stand'], ['note', '', 'cx.oink', 'F', 'R3', 'help.oink'],
+      ['', ICONS.stand, 'ab.stand', 'E', 'Y', 'help.stand'], ['gear', '', 'cx.use' as Key, 'F', 'R3', 'help.use' as Key], ['note', '', 'cx.oink', 'T', 'L3', 'help.oink'],
       ['pour', '', 'cx.tilt', 'R', 'RB', 'help.tilt' as Key], ['reach', '', 'cx.reach', t('key.wheel' as Key), 'DUD', 'help.reach' as Key],
       ['', SVG.view, 'cx.view', 'V', 'VIEW', 'help.view' as Key], ['swirl', '', 'cx.dance', 'B', 'DL', 'key.emote' as Key],
       ['pass', '', 'cx.pass', 'G', 'DR', 'key.pass' as Key], ['pocket', '', 'cx.pocket' as Key, 'X', 'DR', 'key.pocket' as Key], ['', ui('map', 30), 'cx.map' as Key, 'Tab', 'VIEW', 'key.map' as Key],
@@ -424,6 +424,7 @@ export class Menu {
           (g.lunch ? sec('a.lunch') + grid(btn('lunch:chair', 'a.lunchChair'), btn('tp:kitchen', 'a.tpKitchen')) : '') +
           (g.shower ? sec('a.shower' as Key) + grid(btn('shower:in', 'a.showerIn' as Key), btn('shower:cold', 'a.showerCold' as Key)) : '') +
           (g.porch ? sec('a.coffee') + grid(btn('coffee:hot', 'a.coffeeHot'), btn('tp:porch', 'a.tpPorch')) : '') +
+          (g.heist ? sec('a.jeep' as Key) + grid(btn('jeep:key', 'a.jeepKey' as Key), btn('jeep:go', 'a.jeepGo' as Key), btn('jeep:ring', 'a.jeepRing' as Key), btn('jeep:wreck', 'a.jeepWreck' as Key), btn('tp:jeep', 'a.jeepTp' as Key)) : '') +
           (g.yard ? sec('a.yard' as Key) + grid(g.yard.bell ? btn('yard:bell', 'a.yardBell' as Key) : '', g.yard.mail ? btn('yard:flag', 'a.yardFlag' as Key) : '',
             g.yard.line ? btn('yard:sheet', 'a.yardSheet' as Key) : '', g.yard.bucket ? btn('yard:douse', 'a.yardDouse' as Key) : '', g.yard.crows.length ? btn('yard:crow', 'a.yardCrow' as Key) : '') : '') +
           (f.orchard ? sec('a.farm2') + grid(btn('tree:shake', 'a.treeShake'), btn('bees:me', 'a.beesMe'), btn('bringApples', 'a.bringApples')) : '') +

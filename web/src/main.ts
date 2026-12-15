@@ -94,6 +94,7 @@ async function boot() {
   const game = new Game(gfx, audio, input);
   game.build();
   await precompile(gfx);
+  if (params.get('draw') !== '0' && params.get('pre') !== '0') await game.warmView();   // (the first-person hooves: not in the scene graph)
   watchHealth(game, gfx);
   (window as any).__game = game;
   requestAnimationFrame(game.frame);

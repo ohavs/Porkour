@@ -193,7 +193,8 @@ export class Interiors {
       this.furnish(nav, reach, b);
     }
     G.hittables.push({ hit: (x, y, z, r) => this.hitLamp(x, y, z, r) || this.hitRadio(x, y, z, r) });
-    G.uses.push({ near: (p: Pig) => !p.held && !!this.useNear(p), icon: (p: Pig) => { const k = this.useNear(p)?.kind; return k === 'fridge' ? 'eat' : k === 'tv' ? 'tv' : k === 'oven' ? 'oven' : k === 'gramo' ? 'note' : k === 'sink' ? 'water' : k === 'hearth' ? 'flame' : 'gear'; } });
+    G.heldUse = (p: Pig) => this.heldUse(p);
+    G.uses.push({ near: (p: Pig) => !p.held && !!this.useNear(p), icon: (p: Pig) => { const k = this.useNear(p)?.kind; return k === 'fridge' ? 'eat' : k === 'tv' ? 'tv' : k === 'oven' ? 'oven' : k === 'gramo' ? 'note' : k === 'sink' ? 'water' : k === 'hearth' ? 'flame' : k === 'radio' ? 'note' : 'gear'; } });
     // flames a fart can catch: lit fireplaces, ovens baking
     for (const h of this.hearths) G.flames.push({ r: 0.9, at: (o) => (h.until > G.time && !h.pr.banked ? h.fire.getWorldPosition(o).setY(o.y + 0.25) : null) });
     for (const o of this.ovens) G.flames.push({ r: 0.7, at: (out) => (o.until > 0 && !o.pr.banked ? out.copy(this.front(o.pr, 0.05)) : null) });
@@ -567,7 +568,7 @@ export class Interiors {
     return false;
   }
   /** RMB things next to a pig: the washing machine (a fridge's can is a dispenser). */
-  useNear(p: Pig): { kind: 'wash'; w: Washer } | { kind: 'tv'; tv: Tv } | { kind: 'oven'; o: Oven } | { kind: 'gramo'; gr: Gramo } | { kind: 'sink'; s: Sink } | { kind: 'hearth'; h: Hearth } | { kind: 'fridge' } | null {
+  useNear(p: Pig): { kind: 'wash'; w: Washer } | { kind: 'tv'; tv: Tv } | { kind: 'oven'; o: Oven } | { kind: 'gramo'; gr: Gramo } | { kind: 'sink'; s: Sink } | { kind: 'hearth'; h: Hearth } | { kind: 'radio'; r: Radio } | { kind: 'fridge' } | null {
     if (p.seat >= 0 || p.out || p.heldBy) return null;
     const ok = (pr: Prop) => !pr.banked && !pr.heldBy && this.upright(pr);
     for (const w of this.washers) if (ok(w.pr) && w.until < G.time && this.frontOf(w.pr, 0.6, p.pos) < 1.0) return { kind: 'wash', w };
@@ -576,6 +577,7 @@ export class Interiors {
     for (const o of this.ovens) if (ok(o.pr) && o.until <= 0 && o.pies.some((k) => k.banked) && this.frontOf(o.pr, 0.6, p.pos) < 1.0) return { kind: 'oven', o };
     for (const s of this.sinks) if (ok(s.pr) && this.frontOf(s.pr, 0.5, p.pos) < 0.9) return { kind: 'sink', s };
     for (const h of this.hearths) if (ok(h.pr) && h.until <= G.time && this.frontOf(h.pr, 0.6, p.pos) < 1.1) return { kind: 'hearth', h };
+    for (const rd of this.radios) { if (rd.pr.banked || rd.pr.heldBy) continue; const t = rd.pr.body.translation(); if (Math.hypot(t.x - p.pos.x, t.z - p.pos.z) < 1.0 && Math.abs(t.y - p.pos.y) < 1.3) return { kind: 'radio', r: rd }; }
     return null;
   }
   private puddleMat: THREE.MeshBasicMaterial | null = null;
@@ -589,13 +591,26 @@ export class Interiors {
       const t = r.pr.body.translation();
       if (Math.hypot(t.x - x, t.z - z) > 0.55 + reach * 0.5 || Math.abs(t.y - y) > 1.2) continue;
       if (G.time - r.hitT < 0.4) return true;
-      r.hitT = G.time; r.on = !r.on; r.noiseT = G.time + 1;
-      G.audio.play('clunk', { pos: v1.set(t.x, t.y, t.z), vol: 0.5, pitch: 1.6 });
-      if (r.on) G.audio.play('static', { pos: v1, vol: 0.4, minGap: 0.2 });
+      this.flipRadio(r);
       return true;
     }
     return false;
   }
+  /** A radio on / off (a hit, F next to it, F with it in my hooves). */
+  private flipRadio(r: Radio) {
+    const t = r.pr.body.translation();
+    r.hitT = G.time; r.on = !r.on; r.noiseT = G.time + 1;
+    G.audio.play('clunk', { pos: v1.set(t.x, t.y, t.z), vol: 0.5, pitch: 1.6 });
+    if (r.on) G.audio.play('static', { pos: v1, vol: 0.4, minGap: 0.2 });
+  }
+  /** F with a radio in my hooves: on / off. */
+  private toggleHeldRadio(p: Pig) {
+    const r = this.radios.find((x) => x.pr === p.held);
+    if (!r) return false;
+    this.flipRadio(r); return true;
+  }
+  /** (HUD) the thing in my hooves has its own F action. */
+  heldUse(p: Pig) { return this.radios.some((x) => x.pr === p.held) ? 'note' : ''; }
   /** Admin: the nearest radio on / off, TV next channel, oven bakes (1 s), bath full. */
   admin(what: string, at: THREE.Vector3) {
     const near = <T extends { pr: Prop }>(l: T[]) => l.filter((x) => !x.pr.banked).sort((a, b) => a.pr.synced.currP.distanceTo(at) - b.pr.synced.currP.distanceTo(at))[0];
@@ -718,7 +733,9 @@ export class Interiors {
     this.cansOut = out;
     // RMB at a washing machine: a 6 s spin (it rattles about, loud) · at a TV: next channel (… → off) · at the oven: bake
     for (const p of G.pigs as Pig[]) {
-      if (!p.input.grabP || p.held) continue;
+      if (!p.input.useP) continue;
+      if (p.held && this.toggleHeldRadio(p)) continue;   // the radio in my hooves: F = on / off
+      if (p.held) continue;
       const u = this.useNear(p); if (!u || u.kind === 'fridge') continue;
       if (u.kind === 'wash') { u.w.until = G.time + 6; p.touch(v1.copy(u.w.pr.synced.currP).setY(u.w.pr.synced.currP.y + 0.3)); }
       if (u.kind === 'tv') {
@@ -733,6 +750,7 @@ export class Interiors {
       }
       if (u.kind === 'sink') { this.setTap(u.s, !u.s.on); p.touch(this.spout(u.s, v1)); if (u.s.on) G.events.push({ type: 'sinkOn', who: p }); }
       if (u.kind === 'hearth') { this.light(u.h); p.touch(u.h.fire.getWorldPosition(v1)); }
+      if (u.kind === 'radio') { this.flipRadio(u.r); p.touch(v1.copy(u.r.pr.synced.currP)); }
       if (u.kind === 'oven') {
         u.o.until = G.time + BAKE.secs;
         G.audio.play('flint', { pos: u.o.pr.synced.currP, vol: 0.7 }); G.audio.play('fire', { pos: u.o.pr.synced.currP, vol: 0.5 });

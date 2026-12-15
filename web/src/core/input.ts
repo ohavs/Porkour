@@ -8,16 +8,16 @@
  */
 import { setPadDev, isPS } from '../game/padGlyph';
 
-export type Button = 'jump' | 'sprint' | 'fart' | 'stand' | 'wallow' | 'grab' | 'attack' | 'oink' | 'tilt' | 'view' | 'emote' | 'pass' | 'pocket' | 'map';
+export type Button = 'jump' | 'sprint' | 'fart' | 'stand' | 'wallow' | 'grab' | 'attack' | 'oink' | 'tilt' | 'view' | 'emote' | 'pass' | 'pocket' | 'map' | 'use';
 
 const KEYS: Record<string, Button> = {
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyQ: 'fart', KeyE: 'stand',
-  KeyC: 'wallow', ControlLeft: 'wallow', KeyF: 'oink', KeyR: 'tilt', KeyV: 'view',
+  KeyC: 'wallow', ControlLeft: 'wallow', KeyF: 'use', KeyT: 'oink', KeyR: 'tilt', KeyV: 'view',
   KeyB: 'emote', KeyG: 'pass', KeyX: 'pocket', Tab: 'map',
 };
 /** Gamepad: RB = tip (pour), R3 = oink, D-pad up / down = reach further / back, View (Back) = first ↔ third person. */
 const DIRS: Record<string, number> = { KeyW: 1, ArrowUp: 1, KeyA: 2, ArrowLeft: 2, KeyS: 3, ArrowDown: 3, KeyD: 4, ArrowRight: 4 };
-const PAD: Partial<Record<number, Button>> = { 0: 'jump', 1: 'fart', 2: 'wallow', 3: 'stand', 6: 'grab', 7: 'attack', 4: 'sprint', 10: 'sprint', 5: 'tilt', 11: 'oink', 8: 'view', 14: 'emote', 15: 'pass' };
+const PAD: Partial<Record<number, Button>> = { 0: 'jump', 1: 'fart', 2: 'wallow', 3: 'stand', 6: 'grab', 7: 'attack', 4: 'sprint', 10: 'oink', 5: 'tilt', 11: 'use', 8: 'view', 14: 'emote', 15: 'pass' };
 /** Lobby: no first person there, so View holds the dance wheel (the D-pad moves the menu focus: `padSkip`). */
 const PAD_LOBBY: Partial<Record<number, Button>> = { ...PAD, 8: 'emote', 14: undefined, 15: undefined };
 

@@ -303,7 +303,7 @@ export class Lunch {
 
   // ================================================================== fixed step (host)
   step() {
-    for (const p of G.pigs as Pig[]) if (p.input.grabP && this.mudNear(p)) { this.mudIt(p); break; }
+    for (const p of G.pigs as Pig[]) if (p.input.useP && this.mudNear(p)) { this.mudIt(p); break; }
   }
   /** New round: an empty plate at his place (props reset first). */
   reset() { this.ph = PH.None; this.t0 = this.biteT0 = -10; this.hot = 0; this.spiked = this.spat = 0; this.showFood(); }

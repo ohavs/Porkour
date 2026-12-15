@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NavFollow } from '../farmer/nav';
 import { RAPIER, world, groups, L, owners, HOOKS, raycast, SEE_THROUGH } from '../core/physics';
 import { Synced } from '../core/synced';
 import { Ragdoll, type LimbDef, type Tone } from '../core/ragdoll';
@@ -286,7 +287,8 @@ export class Critter implements Holdable {
       }
     }
     // the dog runs a lot across the farm (guard dog, bones): round buildings / fences on Bob's walk grid, not into them
-    const goal = this.def.kind === 'dog' && !ov ? this.navGoal(p) : this.target;
+    // the dog + the bull (not while charging: straight, by design) walk round buildings / fences
+    const goal = (this.def.kind === 'dog' && !ov) || (this.def.kind === 'bull' && ov?.turn === undefined) ? this.navGoal(p) : this.target;
     const d = Math.hypot(this.target.x - p.x, this.target.z - p.z), gl = Math.hypot(goal.x - p.x, goal.z - p.z) || 1;
     const dx = (goal.x - p.x) / gl * d, dz = (goal.z - p.z) / gl * d;
     const speed = ov ? (d > 0.4 ? ov.speed : 0) : d > 0.4 && G.time > this.eatUntil ? (this.fleeing ? this.def.speed * 2 : this.chasePig ? BIRD.chase : this.def.speed * (this.excite > 0 ? 2 : 1)) : 0;
@@ -395,19 +397,8 @@ export class Critter implements Holdable {
     }
     if (now > this.tipAt) { this.tipAt = now + DOG.tipEvery; bob.tipOff(pig, pig.pos); }
   }
-  private path: THREE.Vector3[] | null = null; private pathI = 0; private pathT = 0; private pathTo = new THREE.Vector3();
-  /** Where to head now for `target`: straight when the way is clear, else the next corner of a path on the walk grid. */
-  private navGoal(p: { x: number; y: number; z: number }): THREE.Vector3 {
-    const T = this.target, nav = G.nav;
-    if (!nav || Math.hypot(T.x - p.x, T.z - p.z) < 1.5 || nav.los(p.x, p.z, T.x, T.z)) { this.path = null; return T; }
-    if (!this.path || G.time > this.pathT || Math.hypot(this.pathTo.x - T.x, this.pathTo.z - T.z) > 1.5) {
-      this.path = nav.path(v1.set(p.x, p.y, p.z), T, 8000); this.pathI = 0; this.pathT = G.time + 0.7; this.pathTo.copy(T);
-    }
-    const P = this.path;
-    if (!P?.length) return T;
-    while (this.pathI < P.length - 1 && Math.hypot(P[this.pathI].x - p.x, P[this.pathI].z - p.z) < 0.7) this.pathI++;
-    return P[this.pathI];
-  }
+  private nav = new NavFollow();
+  private navGoal(p: { x: number; y: number; z: number }): THREE.Vector3 { return this.nav.goal(G.nav, G.time, p, this.target); }
   /** Rooster / turkeys (host): see the class comment of BIRD. */
   private birdBrain(p: { x: number; y: number; z: number }, dt: number) {
     const now = G.time, turkey = this.def.alarm === 'turkey';

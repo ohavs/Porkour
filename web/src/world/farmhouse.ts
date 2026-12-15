@@ -654,7 +654,8 @@ export class Farmhouse {
       { id: 'nightstand', x: -0.85, z: iB, yaw: 0, wall: true, tag: 'nsR' },
       { top: 'nsL', id: 'deskLamp' },
       { top: 'nsR', prop: 'piggyBank' },
-      { id: 'drawer3', x: bx - IT / 2, z: -1.75, yaw: -E, wall: true },
+      { id: 'drawer3', x: bx - IT / 2, z: -1.75, yaw: -E, wall: true, tag: 'dresser' },
+      { top: 'dresser', prop: 'carKey', dx: 0.25 },   // (s50) his jeep's key
       { id: 'plant7', x: iL + 0.35, z: pb - 0.35, yaw: 0 },
       { rug: 'Carpet_1', x: -2.45, z: -1.35, yaw: 0, width: 2.0 },
       // bathroom: the tub along the back wall, the toilet, the sink (the mirror over it: world/shower.ts), the washing
@@ -723,7 +724,7 @@ export class Farmhouse {
   step() {
     const bob = G.farmer as BobLike | null;
     if (!bob?.inBed) return;
-    for (const p of G.pigs as Pig[]) if (p.input.grabP && this.faceNear(p)) { p.touch(this.headPos(v1)); bob.mudFace(p); break; }
+    for (const p of G.pigs as Pig[]) if (p.input.useP && this.faceNear(p)) { p.touch(this.headPos(v1)); bob.mudFace(p); break; }
   }
 
   // ---------------------------------------------------------------- every frame

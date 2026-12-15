@@ -25,6 +25,10 @@ export interface Seat {
   vel?(out: THREE.Vector3): THREE.Vector3;
   /** The prop it's on (a rider doesn't bump into its own sled). */
   prop?: Prop;
+  /** A car seat (world/heist.ts): the rider has no collisions while aboard, sits upright, F = out at `exit`. */
+  car?: boolean;
+  exit?(out: THREE.Vector3): THREE.Vector3;
+  body?: import('@dimforge/rapier3d-compat').RigidBody;
 }
 
 // (separate temps: `at(out)` callers pass their own vectors — never let one alias another)

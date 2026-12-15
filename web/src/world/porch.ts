@@ -246,7 +246,7 @@ export class Porch {
       this.mug.body.setNextKinematicRotation(q1);
     }
     // a muddy hoof in it
-    for (const p of G.pigs as Pig[]) if (p.input.grabP && this.mudNear(p)) { this.mudIt(p); break; }
+    for (const p of G.pigs as Pig[]) if (p.input.useP && this.mudNear(p)) { this.mudIt(p); break; }
   }
   /** New round: a fresh cup on the table, the bottle full (props reset first). */
   reset() {

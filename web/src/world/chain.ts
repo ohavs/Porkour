@@ -134,7 +134,7 @@ export abstract class Chain {
     for (const p of G.pigs as Pig[]) {
       if (p.absent || p.out) continue;
       // RMB right next to Bob (buzzed): a big hug (arms around him)
-      if (p.input.grabP && !p.held && !p.handle && this.canHug(p) && G.farmer?.hugged(p)) {
+      if (p.input.useP && !p.held && !p.handle && this.canHug(p) && G.farmer?.hugged(p)) {
         p.touch(v1.copy(G.farmer.pos).setY(G.farmer.pos.y + 0.9));
         G.events.push({ type: 'hugBob', who: p });
       }

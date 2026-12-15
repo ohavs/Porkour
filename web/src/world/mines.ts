@@ -36,7 +36,7 @@ export class Mines {
   /** (not `body`: synced entities' `body` is their physics body — the online code read this mesh as one and threw) */
   private mesh: THREE.InstancedMesh;
   private led: THREE.InstancedMesh;
-  private beepT = 0;
+  private beepT = 0; private bobLured = false;
 
   constructor(scene: THREE.Scene, private nav: Nav, private bounds: Rect, private avoid: () => THREE.Vector3[], private inWater: (x: number, z: number) => boolean) {
     // one merged, vertex-coloured mine (1 draw call for all of them) + the blinking lights
@@ -104,7 +104,9 @@ export class Mines {
     const bob = G.farmer as { pos: THREE.Vector3; asleep: boolean; state: string } | null;
     // (s42 audit: with nobody playing he blew himself up on his chores = mineBob + knockBob done by themselves) — on his
     // everyday rounds he steps round them; chasing / hunting / startled = he looks at a pig, not his feet
-    if (bob && !bob.asleep && !BOB_CAREFUL.has(bob.state) && near(bob.pos, 0)) return bob;
+    // (user s50: "let Bob step on his own mines") he does, always; on his everyday rounds it counts for no mission
+    // (`Farmer.mined(…, lured = false)`: s42, missions done by themselves)
+    if (bob && !bob.asleep && bob.state !== 'off' && near(bob.pos, 0)) { this.bobLured = !BOB_CAREFUL.has(bob.state); return bob; }
     for (const h of G.holdables) {
       if (h.kind !== 'critter' || h.heldBy || h.mass < 3) continue;
       const t = h.body.translation(); if (near(v1.set(t.x, t.y, t.z), 0.3)) return h;
@@ -143,8 +145,11 @@ export class Mines {
       }
     }
     // Bob: on it = launched, flat on his back; near it = jumps out of his boots
-    const bob = G.farmer as { pos: THREE.Vector3; mined(at: THREE.Vector3, on: boolean): void } | null;
-    if (bob) { const d = Math.hypot(bob.pos.x - at.x, bob.pos.z - at.z); if (m.by === bob || d < 1.2) bob.mined(at, true); else if (d < 3.6) bob.mined(at, false); }
+    const bob = G.farmer as { pos: THREE.Vector3; state: string; mined(at: THREE.Vector3, on: boolean, lured: boolean): void } | null;
+    if (bob) {
+      const d = Math.hypot(bob.pos.x - at.x, bob.pos.z - at.z), lured = m.by === bob ? this.bobLured : !BOB_CAREFUL.has(bob.state) || (m.by as unknown as { kind?: string } | null)?.kind === 'pig';
+      if (m.by === bob || d < 1.2) bob.mined(at, true, lured); else if (d < 3.6) bob.mined(at, false, lured);
+    }
     // animals and loose things fly
     for (const h of G.holdables) {
       if (h.kind === 'pig' || h.heldBy) continue;

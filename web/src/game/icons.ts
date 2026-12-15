@@ -6,7 +6,7 @@ import { PADDEV, KEY_PAD, pg, type PadG } from './padGlyph';
 import { t } from '../i18n';
 
 const O = 'stroke="#3b2412" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"';
-const svg = (body: string, w = 24) => `<svg class="ic" viewBox="0 0 ${w} 24" width="${w}" height="24">${body}</svg>`;
+const svg = (body: string, w = 24) => `<svg class="ic" viewBox="0 0 ${w} 24" width="${w}" height="24"${w !== 24 ? ` style="width:auto !important; aspect-ratio:${w}/24"` : ''}>${body}</svg>`;
 
 export const IC = {
   /** Mouse with the left / right button lit. */
@@ -66,8 +66,11 @@ export const IC = {
   /** An old TV with rabbit ears. */
   tv: svg(`<path d="M9 7 6 2.5M15 7l3-4.5" stroke="#3b2412" stroke-width="1.8" stroke-linecap="round"/><rect x="2.5" y="7" width="19" height="13.5" rx="2.4" fill="#9a6a3c" ${O}/><rect x="5" y="9.3" width="11" height="9" rx="2" fill="#8fd3ff" ${O}/><circle cx="18.7" cy="11.5" r="1.2" fill="#ffd166"/><circle cx="18.7" cy="15.5" r="1.2" fill="#ffd166"/>`),
   /** A grandfather clock. */
+  /** Wait (an hourglass: user s50 — the clock icon is the grandfather clock, it read as "the clock tower"). */
+  wait: svg(`<path d="M6.5 3h11M6.5 21h11" stroke="#3b2412" stroke-width="2.2" stroke-linecap="round"/><path d="M7.5 3.5h9c0 4.5-3 6-4.5 8.5 1.5 2.5 4.5 4 4.5 8.5h-9c0-4.5 3-6 4.5-8.5C10.5 9.5 7.5 8 7.5 3.5z" fill="#e8f6ff" ${O}/><path d="M9.6 7.2h4.8c-.6 1.6-2.4 2.8-2.4 4.3 0-1.5-1.8-2.7-2.4-4.3zM8.6 19.8c.4-2.4 2.2-3.4 3.4-4.6 1.2 1.2 3 2.2 3.4 4.6z" fill="#ffd166"/><path d="M12 11.6v3.4" stroke="#ffd166" stroke-width="1.1"/>`),
   clock: svg(`<path d="M8 4.5 12 2l4 2.5V22H8z" fill="#7a4a26" ${O}/><circle cx="12" cy="8" r="3" fill="#fff6e6" ${O}/><path d="M12 6.4V8l1.2.8" fill="none" stroke="#3b2412" stroke-width="1.2" stroke-linecap="round"/><rect x="10" y="12.5" width="4" height="7" rx="1" fill="#ffd166" opacity=".35" ${O}/><path d="M12 12.8v4" stroke="#ffd166" stroke-width="1.4"/><circle cx="12" cy="17.6" r="1.3" fill="#ffd166" ${O}/>`),
-  two: svg(`<ellipse cx="8" cy="14" rx="6" ry="4.6" fill="#ffb3c7" ${O}/><ellipse cx="17" cy="11.5" rx="5.6" ry="4.3" fill="#ff9ab4" ${O}/><circle cx="20.6" cy="11" r="1.6" fill="#ff7aa0" ${O}/><circle cx="11.8" cy="13.6" r="1.6" fill="#ff7aa0" ${O}/><path d="M5 18.4v2.6M10 18.4v2.6M15 15.6v2.4M19.5 15.6v2.4" ${O}/>`),
+  // (user s50: "needs 2 pigs = just the pig's face and ×2")
+  two: svg(`<g transform="translate(-1.5 .5) scale(.92)"><circle cx="12" cy="13" r="8" fill="#ffb3c7" ${O}/><path d="M6 7 4.5 3.5 9 5.5M18 7l1.5-3.5L15 5.5" fill="#ffb3c7" ${O}/><ellipse cx="12" cy="15" rx="3.6" ry="2.6" fill="#ff8fab" ${O}/><circle cx="10.8" cy="15" r=".8" fill="#3b2412"/><circle cx="13.2" cy="15" r=".8" fill="#3b2412"/><circle cx="9" cy="10.5" r="1" fill="#3b2412"/><circle cx="15" cy="10.5" r="1" fill="#3b2412"/></g><text x="19" y="20" font-size="12" font-weight="900" font-family="system-ui, sans-serif" fill="#ffd166" stroke="#3b2412" stroke-width="2.6" paint-order="stroke" stroke-linejoin="round">×2</text>`, 34),
   cart: svg(`<path d="M2 4h3l2.5 11h11L21 7H6.5" fill="none" stroke="#fff6e6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="19.5" r="1.8" fill="#ffd166" ${O}/><circle cx="17" cy="19.5" r="1.8" fill="#ffd166" ${O}/>`),
   aim: svg(`<circle cx="12" cy="12" r="8" fill="none" stroke="#ff5a3c" stroke-width="2.6"/><circle cx="12" cy="12" r="2.4" fill="#ff5a3c"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="#ff5a3c" stroke-width="2.4" stroke-linecap="round"/>`),
   carry: svg(`<circle cx="12" cy="13" r="7" fill="#ffb3c7" ${O}/><path d="M5 7l3 3m11-3-3 3" stroke="#ffd9b8" stroke-width="3" stroke-linecap="round"/><path d="m9 13 1.5 1.5M9 14.5 10.5 13m3.5 0 1.5 1.5M14 14.5l1.5-1.5" stroke="#3b2412" stroke-width="1.3"/>`),
@@ -172,6 +175,10 @@ export const IC = {
   /** s41, the yard: Bob's door bell (a brass bell on its rope). */
   bell: svg(`<path d="M12 3.5a1.4 1.4 0 0 1 1.4 1.4c3 .8 4.6 3.4 4.6 6.6v3.5l2 2.5H4l2-2.5v-3.5c0-3.2 1.6-5.8 4.6-6.6A1.4 1.4 0 0 1 12 3.5z" fill="#ffc83a" ${O}/><circle cx="12" cy="20" r="2" fill="#b5793d" ${O}/><path d="M8 11c.3-1.6 1-2.6 2-3.2" fill="none" stroke="#fff6c8" stroke-width="1.6" stroke-linecap="round"/>`),
   /** A letter (his mail). */
+  /** s50: Bob's car key, his jeep, a ring of the course. */
+  key: svg(`<circle cx="7.5" cy="12" r="4.5" fill="#ffd166" ${O}/><circle cx="7.5" cy="12" r="1.6" fill="#fff6e6" ${O}/><path d="M12 10.6h9v2.8h-2v2.4h-2.2v-2.4H12z" fill="#ffd166" ${O}/>`),
+  car: svg(`<path d="M3 15.5v-3.2l2.2-.6 2.3-3.6h6.4l2.6 3.6 3.6.8c.8.2 1.1.8 1.1 1.5v1.5z" fill="#3f9a4a" ${O}/><path d="M8.6 9.3h4.6l1.8 2.4H7.1z" fill="#bfe6ff" ${O}/><circle cx="7.3" cy="16.4" r="2.3" fill="#2b2b30" ${O}/><circle cx="16.9" cy="16.4" r="2.3" fill="#2b2b30" ${O}/><circle cx="20.6" cy="13" r=".7" fill="#fff3b0"/>`),
+  ring: svg(`<ellipse cx="12" cy="11" rx="6.2" ry="7.5" fill="none" stroke="#3b2412" stroke-width="4.4"/><ellipse cx="12" cy="11" rx="6.2" ry="7.5" fill="none" stroke="#ffd34a" stroke-width="2.4"/><path d="M5 21h14" stroke="#3b2412" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2 2"/>`),
   mail: svg(`<rect x="3" y="6" width="18" height="13" rx="1.5" fill="#fff6e6" ${O}/><path d="M3.5 7l8.5 6.5L20.5 7" fill="none" ${O}/><rect x="15" y="8.5" width="4" height="3.4" fill="#e2352b" stroke="#3b2412" stroke-width="1"/>`),
   /** A shirt off the laundry line. */
   shirt: svg(`<path d="M8 3l-5 3.5 2.5 4L8 9.3V21h8V9.3l2.5 1.2 2.5-4L16 3c-.6 1.6-2.2 2.6-4 2.6S8.6 4.6 8 3z" fill="#e2524a" ${O}/><path d="M10 3.4c.4 1 1.1 1.5 2 1.5s1.6-.5 2-1.5" fill="none" stroke="#fff6e6" stroke-width="1.4"/>`),
