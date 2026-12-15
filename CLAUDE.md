@@ -560,8 +560,14 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    Session 47 ("continue" → online leftovers): ✅ **held things predicted online** (see the Online paragraph): with 120 ms
    lag each way a held mug followed the player's aim 0.5 s late, now 0.1 s (0.2 → 0.1 s without lag); into a wall it
    stops at the wall; a throw / drop eases back (no pop). Test: scratchpad `hold.cjs` (2 browsers, `LAG=ms`).
-   **Next (in order)**: more online leftovers (relay snapshots reliable-only; grabs themselves still wait for the host),
-   Render cleanup (needs the user: delete the services).
+   **NEXT — user approved 2026-12-15, work on it non-stop after the /clear** (user was angry the leftovers sounded like
+   "this is how it is": they are unfinished work — always say so, and offer the fix): online, the player (not the host)
+   must feel NO wait: (1) **grab / drop / throw / pocket predicted** — the thing is in my hooves / flies the moment I
+   press (client-side, host confirms; also cranks / levers taken at once); (2) **my own actions' sounds + reactions
+   locally at once** — jump / fart / oink / punch / headbutt sounds from my machine (not replayed late from the host;
+   don't double them), Bob / props react to my hit right away (a local stagger / flinch, the host's result corrects).
+   (3) relay stall (☁ link, TCP: a lost packet holds the next ones) — Claude's call (user doesn't know what it is):
+   e.g. smaller / fewer relay snapshots, keyframe-skip when backed up, prefer TURN. Then Render cleanup (needs the user).
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
