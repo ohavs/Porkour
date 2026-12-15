@@ -53,6 +53,7 @@ export class Gulag {
     for (let i = 0; i < 4; i++) { const p = new Prop(scene, PROPS.potato, new THREE.Vector3(at.x + i * 0.3, -60, at.z), 0); p.pooled = true; p.bank(); props.push(p); this.potatoes.push(p); }
     HANDS.dispenser({ at: this.crateAt, r: 0.25, icon: 'grab',
       ready: (p) => !!p.gulag && !!(this.need[this.seat(p)] & 2) && this.potatoes.some((k) => k.banked),
+      peek: () => this.potatoes.find((x) => x.banked) ?? null,
       take: (_p, a) => { const k = this.potatoes.find((x) => x.banked); if (!k) return null; k.unbank(a, 0); return k; } });
     HANDS.socket({ p: this.sackAt, q: new THREE.Quaternion(), on: null, r: 0.38, dock: false, bin: true, ghost: false,
       accepts: (it) => it.def === PROPS.potato,

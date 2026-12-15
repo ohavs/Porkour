@@ -171,13 +171,17 @@ export class Gate {
   pickOpts(p: Pig) { return { pins: 4, zone: 0.17 * (p.standing ? 1.4 : 1), speed: 1.3 }; }
 
   /** Lift the latch: the leaf swings away from the pig. */
+  /** The latch flips (host; an online player's own press plays it on their side at once). */
+  latchFx() {
+    G.audio.play('unlock', { pos: this.latch, vol: 0.7, pitch: 1.25 });
+    G.audio.play('creak', { pos: this.latch, vol: 0.6, pitch: 1.1 });
+  }
   unlatch(p: Pig | null) {
     if (this.state !== 'shut') return;
     this.setState('free');
     const s = p ? -this.side(p.pos) : 1;
     this.body.setAngvel({ x: 0, y: 2.2 * s, z: 0 }, true);
-    G.audio.play('unlock', { pos: this.latch, vol: 0.7, pitch: 1.25 });
-    G.audio.play('creak', { pos: this.latch, vol: 0.6, pitch: 1.1 });
+    if (p) p.mine(() => this.latchFx()); else this.latchFx();
     G.noise(this.latch, 6);
     if (p) G.events.push({ type: 'gateOpened', who: p, text: this.label });
   }

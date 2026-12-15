@@ -481,6 +481,7 @@ export class Interiors {
       this.fridges.push(fr);
       HANDS.dispenser({ at: new THREE.Vector3(), r: 0.5, icon: 'eat',
         ready: (p) => !fr.pr.banked && fr.cans.some((c) => c.banked) && this.frontOf(fr.pr, 0.5, p.pos) < 1.2,
+        peek: () => fr.cans.find((k) => k.banked) ?? null,
         take: (p, at) => { const c = fr.cans.find((k) => k.banked); if (!c) return null; c.unbank(at, 0); G.audio.play('clunk', { pos: at, vol: 0.5, pitch: 1.3 }); return c; } });
       // (the dispenser's spot follows the fridge: updated every step)
       (fr as Fridge & { disp?: unknown }).disp = HANDS.dispensers[HANDS.dispensers.length - 1];

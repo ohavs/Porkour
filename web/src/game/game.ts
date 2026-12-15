@@ -1292,6 +1292,7 @@ export class Game {
     }
     if (h !== this.carryOf) { this.carryOf = h; this.carryShift.set(0, 0, 0); this.carryYaw = 0; this.carryLast.set(0, 0, 0); this.carryPred = false; }
     this.flights.delete(h);
+    if (L.predGrab?.h === h && !L.light(h as unknown as Parameters<Pig["light"]>[0])) { this.carryOf = null; return; }   // heavy, grabbed on my side only: it stays put
     if (L.predGrab?.h === h) {
       // grabbed on my side, the host hasn't yet: from where it lies (the snapshot) to my hooves, right away
       const s = h.synced, goal = HANDS.aimGoal(L, cV1), want = cV3.copy(goal).sub(s.currP);
@@ -1492,6 +1493,7 @@ export class Game {
       // nothing from the host for a while (its link is down / reconnecting): say so instead of a silent freeze
       if (this.net.started && performance.now() - this.net.lastRecv > 2500 && !online.reconnecting) { if (!this.hostQuiet) { this.hostQuiet = true; this.hud.toast(t('net.noHost'), 30); } }
       else if (this.hostQuiet && performance.now() - this.net.lastRecv < 500) { this.hostQuiet = false; this.hud.toast(t('net.reconnected'), 1.4); }
+      this.local.applyPredHandle();   // (the machine part I hold: where my hoof has it, not the host's lagging copy)
       this.carryAlong(dt);
       this.flyAlong(dt, alpha);
       this.farm.cage.animate(dt);

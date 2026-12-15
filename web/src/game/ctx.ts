@@ -129,7 +129,7 @@ export const G = {
   /** Cannabis mode's smoking lounge (world/lounge.ts: the couch). */
   lounge: null as any,
   /** Spots where RMB does something instead of a grab (the phone jack, the payphone): `icon` = the HUD prompt's icon. */
-  uses: [] as { near(p: any): boolean; icon(p: any): string }[],
+  uses: [] as { near(p: any): boolean; icon(p: any): string; at?(p: any, out: THREE.Vector3): THREE.Vector3; fx?(p: any): void }[],
   /** An open (not yet done) mission of this round? (round.ts) — once-a-round routines come back while one needs them. */
   missionOpen: (_id: string) => false,
   /** Static farm things a punch / headbutt / whack can hit (orchard trees, beehives): true = something was hit. */
