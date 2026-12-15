@@ -537,7 +537,17 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    loadout follow the account (browser + PC app + another PC); every saved change is sent 0.8 s later (`setSaveHook`
    in settings.ts), the newer copy wins, owned items + XP never go back, another open device gets it live; a browser
    meeting the account the first time adds its own progress to it (`progUid`). Guests: this browser only.
-   **Next (in order)**: farm 1 geography, village house interiors, online leftovers, Render cleanup.
+   Session 45 (user: wardrobe = only what I own + a way to the shop; some free, the rest bought; everything open for me
+   and my admins; "continue"): ✅ **wardrobe** (only owned items per slot + a dashed "more in the shop +N" tile → the
+   shop's All tab; bottom button 🛒 Shop / 👕 Wardrobe switches; no buy bar there), 5 more starter items free (beanie,
+   curls, handlebar, shades, scarf: free = not in `P`), `isOwned` = true for `canAdmin()` (owner + granted admins;
+   `?noadmin=1` on localhost = test as a normal player), the buy button shows today's deal price. ✅ **farm 1 shape**:
+   a brook (`BROOK_IN` / `BROOK_OUT` in farm1.ts) in through the east hedge, past the wheat into the duck pond and out
+   through the south-east corner (plank footbridge + stepping stones; the east bush cluster moved across it = a corner
+   Bob only wades into), the big windmill on a knoll, a lone oak on a knoll in the west meadow, rolling hills outside;
+   hedges / outside trees skip water (all farms). Checked: nothing spawns in water (farms 1 / 6), Bob's full day on
+   farm 1 (no stuck spot, no wading), wardrobe / shop as a player and as admin (Hebrew).
+   **Next (in order)**: village house interiors, online leftovers, Render cleanup (needs the user: delete the services).
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
@@ -836,6 +846,10 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
+- **Session 45 (new)**: **wardrobe** = only what you have + "more in the shop" tile / 🛒 button; starter items free
+  (party hat, cap, straw hat, beanie, 2–3 hair, 2 beards, 2 glasses, bow tie / scarf, backpack, 4 skins) — enough?
+  Your account (and admins you grant) = everything open? · **farm 1**: a brook along the east side into the duck pond,
+  a footbridge to a hidden corner, the windmill on a hill — nice? want more (a bigger hill, a creek through the middle)?
 - **Session 44 (new)**: **the shop is open** (🛒 in the lobby): ⭐ Today = 6 items that change every midnight (2 at
   −30 %), Gadgets, All. Fun to check every day? Prices fair? · **coins + items on your Google account**: sign in on the
   PC app and in the browser — the same coins / clothes in both?
