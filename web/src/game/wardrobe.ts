@@ -5,6 +5,7 @@ import { ITEMS, SKINS, SLOTS, labelKey, defaultOutfit, type Outfit, type Slot } 
 import { SETTINGS, saveSettings } from './settings';
 import { t, onLang, type Key } from '../i18n';
 import { fitted, has } from '../core/assets';
+import { ui } from './uiIcons';
 import { makeHorseshoe } from '../world/gadgets';
 import {
   GADGETS, buyGadget, buyItem, canBuy, canBuyGadget, costOf, dealOf, gadget, gadgetCount, isOwned, level, levelFor, levelProgress,
@@ -64,6 +65,8 @@ export class Wardrobe {
       this.close();
     });
     $('wRandom').addEventListener('click', () => { this.trying = null; this.set(this.randomOwned()); });
+    // (s45) wardrobe ↔ shop
+    $('wSwitch').addEventListener('click', () => this.open(undefined, this.mode === 'shop' ? 'wardrobe' : 'shop'));
     onLang(() => { if (this.isOpen) this.render(); });
   }
   /** The progress changed elsewhere (another device): redraw prices / owned marks. */
@@ -241,6 +244,7 @@ export class Wardrobe {
     tabs.innerHTML = all.map((s) => `<button data-t="${s}" class="${s === this.tab ? 'on' : ''}${s === 'gadget' ? ' gt' : ''}">${name(s)}</button>`).join('') +
       (shop ? `<span id="wCount">${t('shop.new', { t: hms(msToNextDay()) })}</span>` : '');
     $('wRandom').style.display = shop ? 'none' : '';
+    $('wSwitch').innerHTML = shop ? `${ui('shirt', 22)}<span>${t('wr.title')}</span>` : `${ui('cart', 22)}<span>${t('shop.title')}</span>`;
     tabs.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => {
       this.tab = b.dataset.t as Tab; this.flash = '';
       if (this.trying) { this.trying = null; this.pig?.setOutfit(this.outfit); }
@@ -266,13 +270,17 @@ export class Wardrobe {
       list.sort((a, b) => levelFor(a.slot, a.id) - levelFor(b.slot, b.id) || priceOf(a.slot, a.id) - priceOf(b.slot, b.id));
       for (const it of list) html += card(it.slot, it.id, t(labelKey(it.slot, it.id)));
       if (!list.length) html = `<div class="ghint">🎉 ${t('shop.allOwned')}</div>`;
-    } else if (tab === 'skin') for (const id of Object.keys(SKINS)) html += card('skin', id, t(labelKey('skin', id)));
-    else {
-      html += card(tab, '', t('w.none'));
-      for (const it of ITEMS[tab]) html += card(tab, it.id, t(labelKey(tab, it.id)));
+    } else {
+      // (s45, user) the wardrobe = only what I have; the rest = one tile that opens the shop
+      const ids = tab === 'skin' ? Object.keys(SKINS) : ITEMS[tab].map((i) => i.id);
+      if (tab !== 'skin') html += card(tab, '', t('w.none'));
+      for (const id of ids) if (isOwned(tab, id)) html += card(tab, id, t(labelKey(tab, id)));
+      const more = ids.filter((id) => !isOwned(tab, id)).length;
+      if (more) html += `<button class="more" id="wMore" title="${t('shop.more')}"><span class="th">${ui('cart', 46)}</span><span class="nm">${t('shop.more')}</span><span class="pr" dir="ltr">+${more}</span></button>`;
     }
     items.innerHTML = html;
-    items.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => {
+    $('wMore')?.addEventListener('click', () => this.open('all', 'shop'));
+    items.querySelectorAll<HTMLElement>('button[data-s]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.i ?? '', tab = b.dataset.s as Slot;
       this.flash = '';
       if (isOwned(tab, id)) { this.trying = null; this.set({ ...this.outfit, [tab]: id }); return; }
@@ -295,11 +303,11 @@ export class Wardrobe {
       return;
     }
     const tr = this.trying;
-    if (!tr) { bar.innerHTML = this.flashHtml() || (this.mode === 'shop' ? '' : `<span class="hint">${t('shop.hint')}</span>`); return; }
+    if (!tr) { bar.innerHTML = this.flashHtml(); return; }
     const r = canBuy(tr.slot, tr.id), name = t(labelKey(tr.slot, tr.id));
     bar.innerHTML = `<span class="what">${t('shop.trying', { what: name })}</span>` +
       (r === 'level' ? `<span class="why">${LOCK}${t('shop.needLevel', { n: levelFor(tr.slot, tr.id) })}</span>`
-        : `<button class="chip buy${r === 'coins' ? ' off' : ''}" id="wBuyBtn">${t('shop.buy')} · ${coinHtml(priceOf(tr.slot, tr.id))}</button>`) + this.flashHtml();
+        : `<button class="chip buy${r === 'coins' ? ' off' : ''}" id="wBuyBtn">${t('shop.buy')} · ${coinHtml(costOf(tr.slot, tr.id))}</button>`) + this.flashHtml();
     $('wBuyBtn')?.addEventListener('click', () => this.buyResult(buyItem(tr.slot, tr.id), () => {
       this.trying = null;
       this.set({ ...this.outfit, [tr.slot]: tr.id });   // bought → wearing it

@@ -453,6 +453,11 @@
   #wBuy { flex: 1; display:flex; align-items:center; gap: 10px; flex-wrap: wrap; min-width: 0; font-size: 15px; }
   #wBuy .what { color: #e8f6c8; }
   #wBuy .why { color: #ffb38a; }
+  #wSwitch { display:inline-flex; align-items:center; gap: 6px; }
+  #wSwitch svg { flex: none; }
+  #wItems button.more { border-style: dashed; }
+  #wItems button.more .th { display:flex; align-items:center; justify-content:center; }
+  #wItems button.more .pr { color: var(--gold); }
   #wBuy .hint { opacity: .7; font-size: 14px; }
   #wBuy .chip.buy { background: #5e8f2a; border-color: #b6e36a; color: #fff; }
   #wBuy .chip.buy:hover { color: var(--gold); }
@@ -553,7 +558,7 @@
     <div id="wHead"><h2>Wardrobe</h2><div id="wWallet" class="wallet"></div></div>
     <div id="wTabs"></div>
     <div id="wItems"></div>
-    <div id="wBottom"><div id="wBuy"></div><button class="chip" id="wRandom" data-i18n="w.random">Surprise me!</button><button class="chip" id="wDone" data-i18n="w.done">Done</button></div>
+    <div id="wBottom"><div id="wBuy"></div><button class="chip ico" id="wSwitch"></button><button class="chip" id="wRandom" data-i18n="w.random">Surprise me!</button><button class="chip" id="wDone" data-i18n="w.done">Done</button></div>
   </div>
 </div></div>
 <div id="title">
