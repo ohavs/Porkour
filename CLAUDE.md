@@ -501,7 +501,8 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    a cheese wheel counted as "thrown at him" (eggBob, smashPots, cheeseBob, staggerBob, sheetBob, bucketBob) → the thing
    must fly at him on its own (> 2.4 m/s) and not be one he bumped in the last 1.2 s (`Prop.bobT`); Bob stepping on a
    mine on his rounds (mineBob + knockBob) → mines only go off under him while he chases / searches / investigates
-   (`BOB_CAREFUL` in mines.ts); his own wolf shoo counted for wolfScare (`scare(true)` → why 'bob'); lunchGone fired
+   (`BOB_CAREFUL` in mines.ts); his own wolf shoo counted for wolfScare (`scare(true)` → why 'bob'); a churn he knocked over himself spilled
+   milk that counted + tripped him (spillMilk / milkSlip / knockBob: his own puddle `bob` = no count, he steps round it); lunchGone fired
    when he shoved the kitchen table walking past (his table + chairs never touch him now, the table is blocked in his
    nav). (2) **Bob's breaks never came**: the coffee break (`paper` chore) never happened (every interrupted chore
    restarted from the first one) → `BREAKS.coffee` 9.4 / 15.6 h slots (a slot counts once he sits), interrupted chores
@@ -513,8 +514,9 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    if his went missing (not while mugPond is open); chairPull / lunchSpike → a fresh plate if his is gone (not while
    lunchSteal is open); hangUp / prankCall → a jack pulled > 40 s gets plugged back even unseen; looTip / looLock → a
    broken hut fixed after 40 s; mailLure → the flag knocked up by accident no longer empties the mailbox while it's
-   open; discoBob → grumpy Bob dances to a record too; Bob got stuck at the farm-2 shower (a chair in his path) and
-   after lunch (escape waypoint out of a blocked cell); nap / loo walks give up after 45 s; lunch arrives after 35 s.
+   open; discoBob → grumpy Bob dances to a record too; Bob got stuck at the farm-2 shower (a chair in his path), after
+   lunch (escape waypoint out of a blocked cell) and in the washing on the line (farm 3: no nap; he brushes through
+   clothes while they hang, `ignorePair` in yard.ts — a thrown sheet still hits); nap / loo walks give up after 45 s; lunch arrives after 35 s.
    (4) **Doorbell**: answered from his chores, his coffee break and from bed (wakes, comes down) —
    not while he's on the phone / carrying a pig / away at the market. Checked: no-player soaks on farms 1–5 with every
    mission open = 0 missions done by themselves; coffee / lunch / nap / showers / loo / bed all appear in a normal day

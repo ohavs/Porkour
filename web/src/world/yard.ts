@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RAPIER, world, owners, groups, L } from '../core/physics';
+import { RAPIER, world, owners, groups, L, ignorePair } from '../core/physics';
 import { G } from '../game/ctx';
 import { toonMat } from '../render/toon';
 import { rigidSkin } from '../render/batch';
@@ -366,7 +366,11 @@ export class Yard {
     }
     this.lidOpen = now < this.lidT;
     // laundry on the line sways in the breeze (it rides there, kinematic, until a hoof takes it off)
+    const bobB = (G.farmer as { body?: RAPIER.RigidBody } | null)?.body;
     for (const c of this.cloths) {
+      // (s42 audit: Bob walked into the washing on the line and stood stuck there — farm 3's nap path) on the line =
+      // he brushes through it; once it's off the line it's a thing again (the sheet thrown at him has to land)
+      if (bobB) ignorePair(bobB, c.pr.body, c.pr.dockedIn === c.sock);
       if (c.pr.dockedIn !== c.sock) continue;
       const a = Math.sin(now * 1.9 + c.i * 0.7) * 0.22 + 0.12;
       q1.setFromAxisAngle(X, a);
