@@ -126,6 +126,22 @@ Dead by Daylight, Party Animals.
   `netHand` / `netYaw` → `Game.carryAlong` shifts it there ≤ 1.2 m and turns it with my pig, eased; a static collider on
   the way stops it (`raycast` on my world), the host's grip held back from my aim of a round trip ago = snagged → no
   shift; let go = the offset eases out). `ADMIN.predictHold` (off = compare). Heavy / pushed / swinging / eating / R not.
+  **s48 (no wait for the player)**: grab / drop / throw / pocket of a LIGHT thing happen on my side at once
+  (`Pig.predGrab` / `predDrop` kept until the host's snapshot agrees or `predWait` = rtt + delay + 0.3 s passes;
+  `predictGrab` = `HANDS.target` on my world, `predictThrow` = my own wind-up (`chargeStart` from my press → the throw
+  arc shows at once) + swing + `throwVel`, `predictPocket`); `Game.carryAlong` draws a predicted grab from where it lies
+  to my hooves (then carries on from there when the host takes it: no pop); `Game.flyAlong` = what I dropped / threw
+  flies on my screen (gravity, stops on static colliders); once the host lets go its copy lags mine by a fixed time →
+  correction = host copy − where MY flight was that long ago, eased in. Cranks / levers / dispensers / heavy / chain
+  items / snacks / weapons still wait for the host. **Own effects at once**: `Pig.mine(fn)` = `G.by` = this pig →
+  the host tags those sounds / fx / shakes with the pig's index (recorders in sync.ts), my predicted pig plays them
+  while muted, the replay skips my tagged ones (jump, fart cloud, vomit, oink, stand, sprint, swing / throw whoosh,
+  pocket rustle). `mineHit` (`G.bySoft`, index + 100) = a punch's thump + Bob's oof / sparks / shake: my side plays
+  them when ITS probe sees the hit land (`predictPunchHit`: Bob / a thing / a wolf in reach, + `Farmer.flinch` = he
+  rocks back on my screen), the replay skips them only then (`predHitAt` ≤ 1.5 s); a stagger's sounds are never tagged
+  (`Farmer.hit` → `hitRest`). Relay (no direct link): 15 Hz snapshots (`RELAY_EVERY`), skip past 24 kB queued; the
+  player's interpolation delay follows the real snapshot gap. Test: scratchpad `pred.cjs` (2 browsers, `LAG=ms`,
+  `RELAY=1`).
   Transport (`online.ts`): WebRTC host↔player (P2P: channel 'game' reliable = inputs + keyframes, channel 'snap'
   unreliable = the 30 Hz deltas; STUN + **TURN when the server has Cloudflare keys** (s32: `TURN_KEY_ID` +
   `TURN_KEY_API_TOKEN` Render env vars → 24 h credentials in the welcome, `server/README.md`)) with fallback through the
@@ -560,8 +576,11 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    Session 47 ("continue" → online leftovers): ✅ **held things predicted online** (see the Online paragraph): with 120 ms
    lag each way a held mug followed the player's aim 0.5 s late, now 0.1 s (0.2 → 0.1 s without lag); into a wall it
    stops at the wall; a throw / drop eases back (no pop). Test: scratchpad `hold.cjs` (2 browsers, `LAG=ms`).
-   **Next (in order)**: more online leftovers (relay snapshots reliable-only; grabs themselves still wait for the host),
-   Render cleanup (needs the user: delete the services).
+   Session 48 ("continue" → the approved online list): ✅ **the player feels no wait** (see the Online paragraph, s48):
+   grab / drop / throw / pocket predicted, own sounds + fart cloud + hit thump / Bob's flinch at once, relay at 15 Hz.
+   Measured (2 browsers, 120 ms lag each way): grab in the hooves 16–40 ms (host 220 ms), drop 13–30 ms, pocket in /
+   out 13–30 ms, jump / oink / fart sound 10–50 ms (once, no echo), punch thump 130–150 ms (= the punch's own 0.12 s),
+   thrown thing ends where the host's lands; relay run the same.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
@@ -860,6 +879,9 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
+- **Session 48 (new)**: **online, as a player (not the host)**: grab (RMB), drop, throw (LMB), pocket (X) — does the
+  thing react the moment you press now? Your jump / fart / oink sounds instant, never twice? Punching Bob: the thump
+  + his "oof" right away? A friend on ☁ (through the server): smoother than before?
 - **Session 47 (new)**: **online, as a player (not the host)**: hold a light thing (a mug, an apple) and move the mouse
   around — does it follow your aim right away now (it used to trail behind)? Anything jumping / shaking?
 - **Session 45 (new)**: **wardrobe** = only what you have + "more in the shop" tile / 🛒 button; starter items free
@@ -1065,8 +1087,10 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
   carried thing can catch on furniture (lift it); the pot / bowl / mug fills are simple discs. The beer chain's last steps weren't
   run end to end in one test. Wheelbarrow: on four legs it can't tip far enough to dump (stand up); a dumped load
   spreads ±0.8 m, some buds miss the grate; the belt has no collider (things pass through it).
-- Online hands: s47 predicts where a light held thing goes; taking / dropping it, cranks / levers and heavy things still
-  answer at host speed (a round trip).
+- Online hands: light things are predicted (s47 aim, s48 grab / drop / throw / pocket); cranks / levers / dispensers,
+  heavy things, snacks / chain items / weapons still answer at host speed (a round trip). A predicted throw that the
+  host sees bounce off Bob slides over to the host's path (eased, ~0.1–0.3 s). Not tested on Bob directly (the punch
+  probe is the host's rule with Bob where my screen shows him).
 - Chain modes: no online 2-browser test of every station yet (the act code was checked); the shed is a static model (Bob's
   nav grid may route through its walls); stations don't show their contents except the pot / bowl / bong water / oven ring.
 - Siesta: no hammock on farm 4 (night round) or farm 5 (winter); Bob's straw hat covers his face while he naps (the mud
@@ -1098,8 +1122,8 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
 - A caged pig's noises keep Bob investigating near the cage (pre-existing loop, acts like guarding).
 - Untested: guard mode (2 caged), fist (unreachable pig). Bob's HUD marker sits low while he lies ragdolled (pos = torso).
 - Sim cost +20–35 % vs before M4.5 (grip hands / joints); parts cost nothing while in control (bodies + joints off).
-- Prediction: the player's pig collides with others where the snapshot shows them (~100 ms in the past); own jump / fart
-  sounds come from the host (late); my-side ram / grab / punch effects still wait for the host.
+- Prediction: the player's pig collides with others where the snapshot shows them (~100 ms in the past); a ram (sprint into
+  something) still waits for the host (s48: jump / fart / oink / punch / throw effects are local).
 - Never tested on a real GPU: real FPS per preset, whether "auto" picks well (GPU-name heuristic), dynamic-resolution feel.
 - Bob's mower parking collider is not in the nav grid (Bob can bump into it; the stuck logic copes).
 - Round: Bob ignores the stash (doesn't take loot back yet); "pumpkin on the well" counts on the well's roof too; solo extra

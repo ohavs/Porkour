@@ -1244,8 +1244,13 @@ export class Game {
   private predict(dt: number, inp: PigInput) {
     const L = this.local;
     if (!L.predicting) { this.pacc = 0; this.pendP = null; return; }
+    const net = this.net as NetClient;
+    L.predWait = Math.min(1.5, net.rtt / 1000 + net.delay + 0.3); L.onPredRelease = this.flyStart;
     const pin = { ...inp };
-    if (this.pendP) for (const k of PRESSES) pin[k] = pin[k] || this.pendP[k];
+    if (this.pendP) {
+      for (const k of PRESSES) pin[k] = pin[k] || this.pendP[k];
+      const q = this.pendP; pin.passP ||= q.passP; pin.pocketP ||= q.pocketP; pin.emote ||= q.emote; pin.dirP ||= q.dirP;
+    }
     this.pacc += dt;
     let n = 0;
     while (this.pacc >= FIXED && n < 8) {
@@ -1276,7 +1281,8 @@ export class Game {
     if (!net || !L.predicting || !h?.synced || d.lengthSq() > 9) {
       // let go (thrown, dropped, taken) / the host moves me: the last offset eases out — no jump back to the host's spot
       const was = this.carryOf as { synced?: S } | null;
-      if (was?.synced && this.carryLast.lengthSq() + this.carryYaw * this.carryYaw > 1e-4) {
+      if (was && this.flights.has(was)) this.carryOf = null;   // (it flies on my side: `flyAlong` draws it)
+      else if (was?.synced && this.carryLast.lengthSq() + this.carryYaw * this.carryYaw > 1e-4) {
         const k = Math.exp(-14 * dt), s = was.synced, q = cQ.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.carryYaw *= k);
         this.carryLast.multiplyScalar(k);
         s.prevP.add(this.carryLast); s.currP.add(this.carryLast); s.prevQ.premultiply(q); s.currQ.premultiply(q);
@@ -1284,7 +1290,17 @@ export class Game {
       this.carryShift.set(0, 0, 0); this.goalHist.length = 0;
       return;
     }
-    if (h !== this.carryOf) { this.carryOf = h; this.carryShift.set(0, 0, 0); this.carryYaw = 0; this.carryLast.set(0, 0, 0); }
+    if (h !== this.carryOf) { this.carryOf = h; this.carryShift.set(0, 0, 0); this.carryYaw = 0; this.carryLast.set(0, 0, 0); this.carryPred = false; }
+    this.flights.delete(h);
+    if (L.predGrab?.h === h) {
+      // grabbed on my side, the host hasn't yet: from where it lies (the snapshot) to my hooves, right away
+      const s = h.synced, goal = HANDS.aimGoal(L, cV1), want = cV3.copy(goal).sub(s.currP);
+      const k = L.predGrab.pocket && !this.carryPred ? 1 : 1 - Math.exp(-18 * dt);
+      this.carryShift.lerp(want, k); this.carryYaw *= 1 - k;
+      s.prevP.add(this.carryShift); s.currP.add(this.carryShift);
+      this.carryLast.copy(this.carryShift); this.carryDisp.copy(s.currP); this.carryPred = true;
+      return;
+    }
     const goal = cV1, host = cV2, want = cV3.set(0, 0, 0);
     let wantYaw = 0;
     if (ADMIN.predictHold && L.predictHold(goal, host)) {
@@ -1311,12 +1327,65 @@ export class Game {
       }
     } else { host.copy(net.ownSnap); this.goalHist.length = 0; this.snagT = 0; }
     const k = 1 - Math.exp(-16 * dt);
+    const s = h.synced;
+    if (this.carryPred) {   // the host just took it too: carry on from where my side drew it (no pop)
+      this.carryPred = false; this.carryYaw = 0;
+      this.carryShift.copy(this.carryDisp).sub(cV5.copy(s.currP).add(d));
+    }
     this.carryShift.lerp(want, k); this.carryYaw += (wantYaw - this.carryYaw) * k;
-    const s = h.synced, q = cQ.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.carryYaw);
+    const q = cQ.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.carryYaw);
     const p0 = cV4.copy(s.currP);
     for (const P of [s.prevP, s.currP]) P.sub(host).applyQuaternion(q).add(host).add(d).add(this.carryShift);
     s.prevQ.premultiply(q); s.currQ.premultiply(q);
-    this.carryLast.copy(s.currP).sub(p0);
+    this.carryLast.copy(s.currP).sub(p0); this.carryDisp.copy(s.currP);
+  }
+  private carryPred = false; private carryDisp = new THREE.Vector3();
+
+  /**
+   * Online player: something I dropped / threw flies on my screen at once (gravity, stops on the ground / a wall), while
+   * the host still has it in my hooves. Once the host lets go too, its copy lags my flight by a fixed time (`lag`):
+   * the gap between its copy and where MY flight was that long ago is the correction (a bounce off Bob, a different
+   * landing) — added to my flight, eased in, so a good guess never moves and a wrong one slides over, never pops.
+   */
+  private flights = new Map<object, { h: { synced: { prevP: THREE.Vector3; currP: THREE.Vector3; pos(a: number, o: THREE.Vector3): THREE.Vector3 } }; p: THREE.Vector3; v: THREE.Vector3; t0: number; conf: number; lag: number; err: THREE.Vector3; hist: number[]; landed: boolean; rest: number; last: THREE.Vector3; r: number }>();
+  private flyStart = (h: unknown, v: THREE.Vector3) => {
+    const pr = h as Prop;
+    if (!pr.synced || !pr.obj) return;
+    const now = performance.now() / 1000, p = pr.obj.position.clone();
+    this.flights.set(pr, { h: pr, p, v: v.clone(), t0: now, conf: -1, lag: 0, err: new THREE.Vector3(), hist: [now, p.x, p.y, p.z], landed: false, rest: 0, last: new THREE.Vector3(), r: Math.min(0.35, pr.radius ?? 0.2) });
+  };
+  private flyAlong(dt: number, alpha: number) {
+    if (!this.flights.size) return;
+    const L = this.local, now = performance.now() / 1000;
+    for (const [key, f] of this.flights) {
+      const s = f.h.synced, raw = s.pos(alpha, cV1);
+      if (L.held === key || !L.predicting || now - f.t0 > 5) { this.flights.delete(key); continue; }
+      // my side's flight
+      if (!f.landed && dt > 0) {
+        f.v.y -= 20 * dt;
+        const len = f.v.length() * dt;
+        const hit = len > 1e-4 ? raycast(f.p, cV2.copy(f.v).normalize(), len + f.r, L_.STATIC) : null;
+        if (hit && hit.normal.y > 0.5) { f.p.addScaledVector(cV2, Math.max(0, hit.dist - f.r)); f.landed = true; f.v.set(0, 0, 0); }
+        else if (hit) { f.p.addScaledVector(cV2, Math.max(0, hit.dist - f.r)); f.v.x *= -0.25; f.v.z *= -0.25; }
+        else f.p.addScaledVector(f.v, dt);
+      }
+      const H = f.hist; H.push(now, f.p.x, f.p.y, f.p.z);
+      if (L.predDrop?.h !== key) {   // the host let go too (or never had it)
+        if (f.conf < 0) { f.conf = now; f.lag = Math.min(0.8, now - f.t0); f.last.copy(raw); }
+        // where my flight was `lag` ago
+        const tq = now - f.lag; let i = 0;
+        while (i + 4 < H.length && H[i + 4] <= tq) i += 4;
+        const a = i + 4 < H.length ? clamp((tq - H[i]) / Math.max(1e-4, H[i + 4] - H[i]), 0, 1) : 0, b = i + 4 < H.length ? i + 4 : i;
+        const then = cV3.set(H[i + 1] + (H[b + 1] - H[i + 1]) * a, H[i + 2] + (H[b + 2] - H[i + 2]) * a, H[i + 3] + (H[b + 3] - H[i + 3]) * a);
+        if (i > 0) H.splice(0, i);
+        f.err.lerp(cV2.copy(raw).sub(then), 1 - Math.exp(-10 * dt));
+        f.rest = dt > 0 && raw.distanceTo(f.last) / dt < 0.3 ? f.rest + dt : 0;
+        f.last.copy(raw);
+        if ((f.rest > 0.4 && f.landed && cV2.copy(f.p).add(f.err).distanceTo(raw) < 0.05) || now - f.conf > 3) { this.flights.delete(key); continue; }
+      }
+      const show = cV4.copy(f.p).add(f.err);
+      s.prevP.copy(show); s.currP.copy(show);
+    }
   }
 
   /** Fixed simulation steps for the time that passed (solo / host). */
@@ -1424,6 +1493,7 @@ export class Game {
       if (this.net.started && performance.now() - this.net.lastRecv > 2500 && !online.reconnecting) { if (!this.hostQuiet) { this.hostQuiet = true; this.hud.toast(t('net.noHost'), 30); } }
       else if (this.hostQuiet && performance.now() - this.net.lastRecv < 500) { this.hostQuiet = false; this.hud.toast(t('net.reconnected'), 1.4); }
       this.carryAlong(dt);
+      this.flyAlong(dt, alpha);
       this.farm.cage.animate(dt);
     } else {
       this.simulate(dt);

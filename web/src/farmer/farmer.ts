@@ -2522,6 +2522,11 @@ export class Farmer {
     this.voice('oof', 0.9);
     G.fx.bits(v1.copy(this.pos).setY(this.pos.y + 1.2), { count: 10, color: 0xfff1a8, speed: 3.5, up: 1.5, life: 0.4, size: 0.14, grow: 0, drag: 3, alpha: 1 });
     G.fx.shake(0.15);
+    // (only the thump / oof / sparks above count as the punching pig's own effects: a stagger's sounds don't)
+    const tag = G.by, soft = G.bySoft; G.by = null; G.bySoft = false;
+    try { this.hitRest(dir, blame, longK); } finally { G.by = tag; G.bySoft = soft; }
+  }
+  private hitRest(dir: THREE.Vector3, blame: boolean, longK: number) {
     // knocked back a little
     const len = Math.hypot(dir.x, dir.z) || 1;
     this.vel.x += (dir.x / len) * 2.5; this.vel.z += (dir.z / len) * 2.5;
@@ -2926,6 +2931,9 @@ export class Farmer {
   netPose(p: THREE.Vector3) { this.pos.copy(p).setY(p.y - CENTER); }
 
   // ================================================================== render
+  /** Player: my punch landed on my side — he rocks back a little at once (the host's real reaction follows). */
+  flinch(dir: THREE.Vector3) { this.flinchV.copy(dir).setY(0).normalize().multiplyScalar(0.28); }
+  private flinchV = new THREE.Vector3();
   render(alpha: number, dt: number) {
     if (this.asleep && !this.inBed) { this.flash.intensity = 0; return; }
     this.updateMoodCloud(dt);
@@ -2938,6 +2946,10 @@ export class Farmer {
     this.synced.pos(alpha, r.position);
     r.position.sub(v1.set(0, CENTER, 0).applyQuaternion(this.vq));
     r.quaternion.copy(this.vq);
+    if (this.flinchV.lengthSq() > 1e-5) {   // (a punch seen on my side: pushed back, eased out)
+      r.position.add(this.flinchV); this.flinchV.multiplyScalar(Math.exp(-7 * dt));
+      r.rotateOnWorldAxis(v1.set(this.flinchV.z, 0, -this.flinchV.x).normalize(), this.flinchV.length() * 0.5);
+    }
     if (this.state === 'hammock' && G.hammock) { (G.hammock as Hammock).bobPose(r.position, r.quaternion); this.vq.copy(r.quaternion); }
     if (this.inBed && (G.house as Farmhouse | null)?.bed) { (G.house as Farmhouse).bedPose(r.position, r.quaternion); this.vq.copy(r.quaternion); }
     const lunch = G.lunch as Lunch | null;

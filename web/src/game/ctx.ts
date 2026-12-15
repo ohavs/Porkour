@@ -159,10 +159,18 @@ export const G = {
   rec: null as null | { sounds: unknown[]; fx: unknown[]; ev: unknown[]; shakes: unknown[] },
   /** Client: drop local side effects while a snapshot is applied. */
   mute: false,
+  /**
+   * The pig whose own key press makes the sound / particles / shake being played (`Pig.mine`). Host: they're tagged with
+   * it, so that pig's player (who already played them on their machine, predicted) skips the replay. Player: my
+   * predicted pig's own ones play even while muted.
+   */
+  by: null as unknown,
+  /** `by` for a hit's effects (`Pig.mineHit`): the player skips the replay only if their side saw the hit too. */
+  bySoft: false,
   /** Screen shake for the player of this pig (sent over the network when it's someone else's pig). */
   shakeFor(pig: unknown, amount: number) {
     if (pig === this.localPig) this.fx.shake(amount);
-    else if (this.rec) { const i = this.pigs.indexOf(pig); if (i >= 0) this.rec.shakes.push([i, amount]); }
+    else if (this.rec) { const i = this.pigs.indexOf(pig); if (i >= 0) this.rec.shakes.push([i, amount, this.by === pig ? (this.bySoft ? 2 : 1) : 0]); }
   },
   noise(p: THREE.Vector3, radius: number, byBob = false) {
     for (const g of this.pigs) if (ignored(g) && Math.abs(g.pos.x - p.x) < 1 && Math.abs(g.pos.z - p.z) < 1) return;   // a ghost makes no sound
@@ -178,7 +186,7 @@ export const G = {
 export function resetG() {
   const g = G as Record<string, unknown>;
   for (const k of ['holdables', 'props', 'noises', 'clouds', 'flames', 'pigs', 'wolves', 'loos', 'uses', 'hittables', 'jobs', 'clues', 'events']) g[k] = [];
-  for (const k of ['localPig', 'farmer', 'cage', 'traps', 'sleds', 'gates', 'phones', 'chain', 'jail', 'hammock', 'house', 'porch', 'lunch', 'shower', 'mines', 'gulag', 'lounge', 'litAt', 'iceAt', 'places', 'rec']) g[k] = null;
+  for (const k of ['localPig', 'farmer', 'cage', 'traps', 'sleds', 'gates', 'phones', 'chain', 'jail', 'hammock', 'house', 'porch', 'lunch', 'shower', 'mines', 'gulag', 'lounge', 'litAt', 'iceAt', 'places', 'rec', 'by']) g[k] = null;
   G.cover = new CoverMap(); G.camSkip = new Set();
   G.missionOpen = () => false;
   G.snowy = false; G.secsPerHour = SECS_PER_HOUR; G.grills = 0; G.mod = 'none'; G.mute = false; G.lobby = false;

@@ -36,6 +36,12 @@ const worldTag = () => FARM_IDS.indexOf(farmId()) + 1;
 export const SNAP_EVERY = 2;          // fixed steps per snapshot (60 Hz sim → 30 Hz snapshots)
 /** Bytes waiting to go out to a player past which its snapshots are skipped (it's sent a full one once that drains). */
 const BACKLOG = 96 * 1024;
+/**
+ * Through the server relay (no direct link: a WebSocket = TCP, one lost packet holds back the ones after it): half the
+ * snapshots (15 Hz — events still arrive, they ride with the next one), and a shorter queue before skipping, so a
+ * stall never piles up seconds of world to catch up on.
+ */
+const RELAY_EVERY = 2, RELAY_BACKLOG = 24 * 1024;
 const HELD = ['jump', 'sprint', 'fart', 'stand', 'wallow', 'grab', 'attack', 'tilt'] as const;
 /** The crosshair offset travels as 3 signed bytes of 2 cm (±2.54 m). */
 const AIM = 50;
@@ -180,7 +186,8 @@ export class NetHost {
       if (peer.away && !this.on.direct(id)) { this.needKey.add(id); continue; }   // (its connection dropped: a full snapshot once it's back)
       // their link can't keep up (a slow upload here, a slow connection there): skip rather than queue seconds of lag;
       // the next snapshot still decodes (it builds on the last one they confirmed)
-      if (this.on.backlog(id) > BACKLOG) { this.skipped++; continue; }
+      const direct = this.on.direct(id);
+      if (this.on.backlog(id) > (direct ? BACKLOG : RELAY_BACKLOG)) { this.skipped++; continue; }
       const b = Math.max(ps.ack, ps.key), base = b ? this.hist[b % HIST] : null;
       if (this.needKey.has(id) || !base || base.seq !== b || seq - b >= HIST - 2) {
         key ??= this.write(this.w.reset(), cur, null, wolves);
@@ -189,6 +196,7 @@ export class NetHost {
         this.keySize = key.length; this.bytes += key.length;
         continue;
       }
+      if (!direct && seq % RELAY_EVERY) continue;
       const delta = this.write(this.w.reset(), cur, base, wolves);
       this.on.sendData(id, delta, false, true);   // (unreliable when direct)
       this.lastSize = delta.length; this.bytes += delta.length;
@@ -304,7 +312,7 @@ export class NetClient {
   got = 0; lost = 0; evCount = 0;
   private keyAskedAt = -1e9;
   renderT = 0;
-  delay = 0.1; private jitter = 0.01;
+  delay = 0.1; private jitter = 0.01; private gap = SNAP_EVERY / 60;
   private inputSeq = 0; private pending = 0; private pending2 = 0; private lastSend = 0; private lastSig = '';
   rtt = 0;
   started = false;
@@ -406,7 +414,8 @@ export class NetClient {
       const prev = had;
       const dev = Math.abs((f.recv - prev.recv) / 1000 - (f.t - prev.t));
       this.jitter = this.jitter * 0.92 + dev * 0.08;
-      this.delay = Math.min(0.3, Math.max(0.06, (SNAP_EVERY / 60) * 1.6 + this.jitter * 2.5));
+      this.gap = this.gap * 0.9 + Math.min(0.2, Math.max(0, f.t - prev.t)) * 0.1;   // (30 Hz direct, 15 Hz through the relay)
+      this.delay = Math.min(0.3, Math.max(0.06, this.gap * 1.6 + this.jitter * 2.5));
     }
     this.last = f;
     this.frames.push(f);
@@ -509,15 +518,20 @@ export class NetClient {
     this.evCount++;
     let e: { sounds: any[]; fx: any[]; ev: any[]; shakes: any[] };
     try { e = JSON.parse(raw); } catch { return; }
+    // my own pig's own actions (jump, fart, oink…) already played here when I pressed (predicted): not again
+    // (a hit's thump / Bob's flinch: skipped only if my side saw that hit land too, just now)
+    const L = this.game.local, mine = L.predicting ? G.pigs.indexOf(L) : -2, hitMine = performance.now() - L.predHitAt < 1500 ? mine + 100 : -3;
     for (const s of e.sounds) {
-      const [name, x, y, z, vol, pitch, rand, minGap, bus, ref] = s;
+      const [name, x, y, z, vol, pitch, rand, minGap, bus, ref, by] = s;
+      if (by === mine || by === hitMine) continue;
       RAW.play?.(name, { pos: x === null ? undefined : new THREE.Vector3(x, y, z), vol, pitch, rand, minGap, bus: bus ?? undefined, ref: ref ?? undefined });
     }
-    for (const [k, x, y, z, b] of e.fx) {
+    for (const [k, x, y, z, b, by] of e.fx) {
+      if (by === mine || by === hitMine) continue;
       if (k === 's') RAW.shake?.(x); else (k === 'p' ? RAW.puff : RAW.bits)?.(new THREE.Vector3(x, y, z), b);
     }
     const me = this.on.mySlot();
-    for (const [slot, amt] of e.shakes) if (slot === me) RAW.shake?.(amt);
+    for (const [slot, amt, own] of e.shakes) if (slot === me && !(own === 1 && mine >= 0) && !(own === 2 && hitMine >= 0)) RAW.shake?.(amt);
     for (const ev of e.ev) G.events.push({ type: ev.type, who: ev.who >= 0 ? G.pigs[ev.who] : undefined, why: ev.why, text: ev.text });
   }
 }
@@ -534,17 +548,20 @@ function installRecorders() {
   installed = true;
   const A = G.audio as any, F = G.fx as any;
   RAW.play = A.play.bind(A); RAW.puff = F.puff.bind(F); RAW.bits = F.bits.bind(F); RAW.shake = F.shake.bind(F);
+  // muted (a snapshot being applied, my predicted pig's step) — except my own pig's own actions while I predict it
+  const quiet = () => G.mute && !(G.by && G.by === G.localPig && G.net === 'client');
+  const by = () => (G.by ? G.pigs.indexOf(G.by as never) + (G.bySoft ? 100 : 0) : -1);
   A.play = (name: string, o: any = {}) => {
-    if (G.mute) return;
+    if (quiet()) return;
     G.rec?.sounds.push([name, o.pos ? r2(o.pos.x) : null, o.pos ? r2(o.pos.y) : null, o.pos ? r2(o.pos.z) : null,
-      o.vol ?? 1, o.pitch ?? 1, o.rand ?? 0.08, o.minGap ?? 0.05, o.bus ?? null, o.ref ?? null]);
+      o.vol ?? 1, o.pitch ?? 1, o.rand ?? 0.08, o.minGap ?? 0.05, o.bus ?? null, o.ref ?? null, by()]);
     RAW.play!(name, o);
   };
   const fx = (k: 'p' | 'b') => (at: THREE.Vector3, b: any) => {
-    if (G.mute) return;
-    G.rec?.fx.push([k, r2(at.x), r2(at.y), r2(at.z), b.dir ? { ...b, dir: { x: r2(b.dir.x), y: r2(b.dir.y), z: r2(b.dir.z) } } : b]);
+    if (quiet()) return;
+    G.rec?.fx.push([k, r2(at.x), r2(at.y), r2(at.z), b.dir ? { ...b, dir: { x: r2(b.dir.x), y: r2(b.dir.y), z: r2(b.dir.z) } } : b, by()]);
     (k === 'p' ? RAW.puff : RAW.bits)!(at, b);
   };
   F.puff = fx('p'); F.bits = fx('b');
-  F.shake = (a: number) => { if (G.mute) return; G.rec?.fx.push(['s', a, 0, 0, null]); RAW.shake!(a); };
+  F.shake = (a: number) => { if (quiet()) return; G.rec?.fx.push(['s', a, 0, 0, null, by()]); RAW.shake!(a); };
 }
