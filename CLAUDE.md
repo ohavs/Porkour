@@ -492,7 +492,17 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    scarecrow, picnic seats; missions `dingDong`, `mailLure`, `sheetBob`, `bucketBob` (+ bonus `scarecrowDown`,
    `laundryPond`); the mailbox moved inside the road gate (it stood in the boundary hedge, out of reach). Checked headless:
    every piece on farms 1–6 (bell / mail / sheet / bucket pour + throw / scarecrow / seat / rehang), 2 browsers online
-   (yard state + the ghost sheet on the player, the player's pig moves on the host), no errors. **Next in order**:
+   (yard state + the ghost sheet on the player, the player's pig moves on the host), no errors.
+   **NEXT TASK (user 2026-12-15, do this first after /clear)**: "the missions sound good, but check they can REALLY
+   work. E.g. the doorbell mission (he comes out of the house) means Bob must be in the house part of the time (not
+   always — there are other missions) etc. Think about it end to end: make sure EVERY mission is possible and at the
+   same time doesn't hurt other missions. Check such crossings." → audit every mission in `round.ts` (the new yard ones
+   first: `dingDong` needs Bob home / near the house — today the bell job only fires if Bob is ≤ 70 m and in `routine`;
+   `mailLure`, `sheetBob`, `bucketBob`, `scarecrowDown`, `laundryPond`, then all the older ones): for each, what
+   state / place / time Bob (or anything) must be in, whether the round's clock / chores / breathing windows (loo,
+   phone, nap, lunch, shower, coffee, market day, night, chain modes) give that chance within 10 min, and conflicts
+   between missions rolled together (one mission's needs blocking another's, e.g. Bob away / in bed / busy). Fix what's
+   impossible / clashing (roll rules in `Round.start`, Bob's schedule, restock), test headless, then continue in order:
    guided steps everywhere, the shop, farm 1 geography, village house interiors, online leftovers, Render cleanup.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
