@@ -16,6 +16,9 @@ Dead by Daylight, Party Animals.
 - **Pending checks (user 2026-11-13)**: the user `/clear`s and forgets. EVERY final reply of an update ends with the full
   list from "Pending user checks" below (in Hebrew), until the user reports on an item → then remove it from the list.
 - **Work autonomously** — the user downloads things only when at a PC; do everything possible without them.
+- **Finish to the end (user 2026-12-15, angry)**: never do half a job and stop / ask "shall I do the rest?". A list the
+  user approved is done ALL of it, then the next one, non-stop; report what's still open as unfinished work only when
+  it truly needs the user. Things that need the user wait for the very end (user's call).
 - **Performance first (user 2026-11-19)**: "it must run smooth and never get stuck". Measure what new content costs
   (`perf.cjs`-style: triangles, `height()` µs, nav build ms); "Auto" graphics measures the real FPS while playing and
   steps the preset down (`Game.autoTune`, settings "⚡ Test my PC" = measure again).
@@ -581,6 +584,21 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    Measured (2 browsers, 120 ms lag each way): grab in the hooves 16–40 ms (host 220 ms), drop 13–30 ms, pocket in /
    out 13–30 ms, jump / oink / fart sound 10–50 ms (once, no echo), punch thump 130–150 ms (= the punch's own 0.12 s),
    thrown thing ends where the host's lands; relay run the same.
+   **NEXT — user ordered 2026-12-15, do ALL of it after the /clear, without stopping or asking:**
+   (A) **finish online — the player waits for NOTHING** (s48 did light things / sounds / punches; still at host speed):
+   handles (cranks, levers, sliders: the grinder, oven door, phone plug, outhouse bolt, trap jaw, pump, taps — take +
+   turn / pull on my side at once), dispensers (fridge can, papers, coins: the thing in my hooves at once), heavy things
+   (safe / clock / TV / furniture / giant pumpkin: grab + drag on my leash at once), snacks (eat / light up / puff
+   animation + sound at once), weapons (whack swing + clang at once), chain items (`useItem`: lick / strike / sickle…),
+   the sprint ram (thump + bounce at once), pass (G), seat changes, latches / gates (RMB at a latch), the doorbell /
+   `G.uses` RMB spots. Pattern = s48 (`predGrab` / `mine` / `mineHit`, kept until the host agrees, eased, no echo).
+   Test each with `pred.cjs`-style 2 browsers + `LAG=120` and `RELAY=1` (rewrite in scratchpad if gone).
+   (B) then **the small world bugs** (Known issues): Bob walks through bushes / corn / the farm-4 corn maze / the chain
+   modes' shed (add them to his nav grid or steer round), the guard dog's straight lines (use the nav grid), the camera
+   clipping into the boundary hedge, my own pig invisible in a big bush (outline / x-ray), no hammock on farms 4 / 5,
+   wolves' own ragdoll + Bob's stagger as physics, the rest of Known issues that's in code.
+   (C) only at the very end, with the user: Render cleanup, a real controller, the font, the PC app on real Windows,
+   Tripo key, missing sounds, GPL sounds / signing before a commercial release.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
