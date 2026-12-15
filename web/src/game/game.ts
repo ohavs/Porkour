@@ -71,6 +71,7 @@ export const PLAYER_COLORS = [0xffc934, 0x38c6f4, 0x8be04e, 0xb57bff];
 const FIXED = 1 / 60;
 const PRESSES = ['jumpP', 'sprintP', 'fartP', 'standP', 'wallowP', 'grabP', 'grabR', 'oinkP', 'attackP', 'attackR', 'pickP', 'pickFailP'] as const;
 const tmpV = new THREE.Vector3();
+const cV1 = new THREE.Vector3(), cV2 = new THREE.Vector3(), cV3 = new THREE.Vector3(), cV4 = new THREE.Vector3(), cV5 = new THREE.Vector3(), cQ = new THREE.Quaternion();
 const NO_PRESSES = Object.fromEntries(PRESSES.map((k) => [k, false])) as Record<(typeof PRESSES)[number], false>;
 /** Events the round counts (each one = +1): only seen inside the fixed step, never again in handleEvents. */
 const COUNTED = new Set(['smashed', 'splatBob', 'treeShaken', 'pressed', 'cowTipped', 'milkSpilled', 'lanternOut', 'made', 'vision', 'munch', 'fridge', 'flush']);
@@ -320,7 +321,7 @@ export class Game {
     this.map.applyHud();
     (window as any).__G = G;
     (window as any).__ADMIN = ADMIN;
-    (window as any).__HANDS = HANDS; (window as any).__SEATS = SEATS;
+    (window as any).__HANDS = HANDS; (window as any).__SEATS = SEATS; (window as any).__raycast = raycast;
     (window as any).__world = () => world;
     this.local.yaw = Math.PI;
     if (first) {
@@ -1259,13 +1260,63 @@ export class Game {
     this.pendP = n === 0 ? pin : null;   // no step this frame: keep the presses for the next one
   }
 
-  /** Online player: what my (predicted) pig holds is drawn where my pig is, not where the host's older copy was. */
-  private carryAlong() {
-    const L = this.local, h = L.held as { synced?: { prevP: THREE.Vector3; currP: THREE.Vector3 } } | null;
-    if (!L.predicting || !h?.synced || !(this.net instanceof NetClient)) return;
-    const d = L.synced.pos(this.pacc / FIXED, tmpV).sub(this.net.ownSnap);
-    if (d.lengthSq() > 9) return;
-    h.synced.prevP.add(d); h.synced.currP.add(d);
+  /**
+   * Online player: what my (predicted) pig holds is drawn where my pig is, not where the host's older copy was — and a
+   * light thing goes where I aim right now (the host's physics follows ~a round trip later): shifted from the host's
+   * grip point to my hooves' goal (≤ 1.2 m; not while it's snagged on the host) and turned with my pig.
+   * Eased in / out, so taking it / a host correction never pops.
+   */
+  private carryOf: unknown = null; private carryShift = new THREE.Vector3(); private carryYaw = 0;
+  private goalHist: { t: number; x: number; y: number; z: number }[] = []; private snagT = 0; private carryLast = new THREE.Vector3();
+  private carryAlong(dt: number) {
+    const L = this.local, h = L.held as { synced?: { prevP: THREE.Vector3; currP: THREE.Vector3; prevQ: THREE.Quaternion; currQ: THREE.Quaternion } } | null;
+    type S = { prevP: THREE.Vector3; currP: THREE.Vector3; prevQ: THREE.Quaternion; currQ: THREE.Quaternion };
+    const net = this.net instanceof NetClient ? this.net : null;
+    const d = net ? L.synced.pos(this.pacc / FIXED, tmpV).sub(net.ownSnap) : tmpV.set(0, 0, 0);
+    if (!net || !L.predicting || !h?.synced || d.lengthSq() > 9) {
+      // let go (thrown, dropped, taken) / the host moves me: the last offset eases out — no jump back to the host's spot
+      const was = this.carryOf as { synced?: S } | null;
+      if (was?.synced && this.carryLast.lengthSq() + this.carryYaw * this.carryYaw > 1e-4) {
+        const k = Math.exp(-14 * dt), s = was.synced, q = cQ.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.carryYaw *= k);
+        this.carryLast.multiplyScalar(k);
+        s.prevP.add(this.carryLast); s.currP.add(this.carryLast); s.prevQ.premultiply(q); s.currQ.premultiply(q);
+      } else this.carryOf = null;
+      this.carryShift.set(0, 0, 0); this.goalHist.length = 0;
+      return;
+    }
+    if (h !== this.carryOf) { this.carryOf = h; this.carryShift.set(0, 0, 0); this.carryYaw = 0; this.carryLast.set(0, 0, 0); }
+    const goal = cV1, host = cV2, want = cV3.set(0, 0, 0);
+    let wantYaw = 0;
+    if (ADMIN.predictHold && L.predictHold(goal, host)) {
+      // snagged on the host (a wall, a fence): its grip point stays away from where I aimed back then (a round trip +
+      // the interpolation delay + the hand's own catch-up ago) → don't draw it through the wall: back to the host's
+      const now = performance.now(), H = this.goalHist, me = cV4.copy(net.ownSnap).add(d);
+      H.push({ t: now, x: goal.x - me.x, y: goal.y - me.y, z: goal.z - me.z });
+      while (H.length > 2 && now - H[0].t > 2000) H.shift();
+      const then = now - (net.rtt + net.delay * 1000 + 150);
+      let e = H[0]; for (const x of H) if (Math.abs(x.t - then) < Math.abs(e.t - then)) e = x;
+      const err = Math.hypot(host.x - e.x, host.y - e.y, host.z - e.z);
+      this.snagT = err > 0.45 ? this.snagT + dt : 0;
+      host.add(net.ownSnap);                 // the host's grip point (world) …
+      if (this.snagT < 0.25) {
+        want.copy(goal).sub(host).sub(d);     // … moved with my pig, to my hooves' goal
+        if (want.lengthSq() > 1.44) want.setLength(1.2);
+        // a wall / a fence / the ground on the way (my world has every static collider): it stops there, like on the host
+        const len = want.length(), r = Math.min(0.4, (h as { radius?: number }).radius ?? 0.2);
+        if (len > 0.02) {
+          const hit = raycast(cV4.copy(host).add(d), cV5.copy(want).divideScalar(len), len + r, L_.STATIC);
+          if (hit) want.setLength(Math.max(0, hit.dist - r));
+        }
+        wantYaw = wrapAngle(L.yaw - L.netYaw);
+      }
+    } else { host.copy(net.ownSnap); this.goalHist.length = 0; this.snagT = 0; }
+    const k = 1 - Math.exp(-16 * dt);
+    this.carryShift.lerp(want, k); this.carryYaw += (wantYaw - this.carryYaw) * k;
+    const s = h.synced, q = cQ.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.carryYaw);
+    const p0 = cV4.copy(s.currP);
+    for (const P of [s.prevP, s.currP]) P.sub(host).applyQuaternion(q).add(host).add(d).add(this.carryShift);
+    s.prevQ.premultiply(q); s.currQ.premultiply(q);
+    this.carryLast.copy(s.currP).sub(p0);
   }
 
   /** Fixed simulation steps for the time that passed (solo / host). */
@@ -1372,7 +1423,7 @@ export class Game {
       // nothing from the host for a while (its link is down / reconnecting): say so instead of a silent freeze
       if (this.net.started && performance.now() - this.net.lastRecv > 2500 && !online.reconnecting) { if (!this.hostQuiet) { this.hostQuiet = true; this.hud.toast(t('net.noHost'), 30); } }
       else if (this.hostQuiet && performance.now() - this.net.lastRecv < 500) { this.hostQuiet = false; this.hud.toast(t('net.reconnected'), 1.4); }
-      this.carryAlong();
+      this.carryAlong(dt);
       this.farm.cage.animate(dt);
     } else {
       this.simulate(dt);
