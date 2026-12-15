@@ -405,7 +405,8 @@ export class Hud {
     else if (s > 0.04 || st === 'suspect' || st === 'investigate' || st === 'search') { sym = '?'; fill = Math.max(s, 0.3); }
     else if (bob.doing && bob.chores[bob.choreIdx].anim === 'nap') { sym = 'z'; col = '#cfe8ff'; fill = 1; }
     if (!sym) { this.mark.style.opacity = '0'; return; }
-    bob.visual.root.getWorldPosition(v1); v1.y += 2.55;
+    if (st === 'down') { v1.copy(bob.pos); v1.y = Math.max(v1.y, G.terrain.height(v1.x, v1.z)) + 1.5; }   // (lying: over his belly, not over his feet)
+    else { bob.visual.root.getWorldPosition(v1); v1.y += 2.55; }
     v1.project(cam);
     let x = v1.x, y = v1.y;
     const behind = v1.z > 1;

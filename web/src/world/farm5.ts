@@ -179,6 +179,7 @@ export function buildFarm5(scene: THREE.Scene): FarmDef {
     d.lamps([[-3.6, -82], [4, 9], [-4, 14.5], [16.5, -10.5], [35, -5], [-21, -36], [4.4, -48], [-14, -80], [30, -36]]);
     d.outhouse(40, -18, -Math.PI / 2);
     d.phone(-5.8, -83.6, 0, -8.6, -80.6);
+    d.hammock(-10.5, -94, Math.PI / 2);                                  // a siesta in the snow, bobble hat on
     d.payphone(-5.0, 8.4, Math.PI / 2);
     d.trough(34, 6, Math.PI / 2);
     d.trough(PADDOCK.x0 + 2, -42, 0);

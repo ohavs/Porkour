@@ -92,6 +92,8 @@ export const G = {
   localPig: null as any,
   pigs: [] as any[],
   farmer: null as any,
+  /** Bob's walk grid (farmer/nav.ts): the guard dog paths round buildings on it too. */
+  nav: null as null | { los(ax: number, az: number, bx: number, bz: number): boolean; path(a: THREE.Vector3, b: THREE.Vector3, maxIter?: number): THREE.Vector3[] | null },
   /** In the lobby (menus around a little stage): idle pigs turn to face the mouse aim. */
   lobby: false,
   wolves: [] as any[],
@@ -118,6 +120,8 @@ export const G = {
   house: null as any,
   /** Colliders the camera passes through (the farmhouse roof while my pig is inside). */
   camSkip: new Set<number>(),
+  /** The boundary hedge's inner edge (no collider): the third-person camera stays inside it, under its top. */
+  camRect: null as null | { x0: number; x1: number; z0: number; z1: number; h: number },
   /** Bob's coffee break (world/porch.ts: side table, mug, hot sauce), when the farm has one. */
   porch: null as any,
   /** Bob's lunch in his farmhouse kitchen (world/lunch.ts), when the farm has the house. */
@@ -186,7 +190,7 @@ export const G = {
 export function resetG() {
   const g = G as Record<string, unknown>;
   for (const k of ['holdables', 'props', 'noises', 'clouds', 'flames', 'pigs', 'wolves', 'loos', 'uses', 'hittables', 'jobs', 'clues', 'events']) g[k] = [];
-  for (const k of ['localPig', 'farmer', 'cage', 'traps', 'sleds', 'gates', 'phones', 'chain', 'jail', 'hammock', 'house', 'porch', 'lunch', 'shower', 'mines', 'gulag', 'lounge', 'litAt', 'iceAt', 'places', 'rec', 'by']) g[k] = null;
+  for (const k of ['localPig', 'farmer', 'nav', 'camRect', 'cage', 'traps', 'sleds', 'gates', 'phones', 'chain', 'jail', 'hammock', 'house', 'porch', 'lunch', 'shower', 'mines', 'gulag', 'lounge', 'litAt', 'iceAt', 'places', 'rec', 'by']) g[k] = null;
   G.cover = new CoverMap(); G.camSkip = new Set();
   G.missionOpen = () => false;
   G.snowy = false; G.secsPerHour = SECS_PER_HOUR; G.grills = 0; G.mod = 'none'; G.mute = false; G.lobby = false;

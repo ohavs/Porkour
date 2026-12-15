@@ -12,6 +12,8 @@ export class Nav {
   blocked: Uint8Array;
   /** Cells in a river / stream with no bridge deck over them: walkable, but Bob would rather cross on a bridge. */
   wet: Uint8Array;
+  /** Cells inside soft cover (bushes, corn, wheat): walkable, but Bob goes round them unless that's where he's going. */
+  soft: Uint8Array;
   private g: Float32Array; private f: Float32Array; private from: Int32Array; private stamp: Uint32Array; private closed: Uint32Array;
   private gen = 1;
 
@@ -21,6 +23,7 @@ export class Nav {
     const n = this.w * this.h;
     this.blocked = new Uint8Array(n);
     this.wet = new Uint8Array(n);
+    this.soft = new Uint8Array(n);
     this.g = new Float32Array(n); this.f = new Float32Array(n); this.from = new Int32Array(n);
     this.stamp = new Uint32Array(n); this.closed = new Uint32Array(n);
     this.rasterize(radius);
@@ -119,6 +122,21 @@ export class Nav {
     }
   }
 
+  /**
+   * Soft cover (world/cover.ts) into the grid: bushes / fields cost more (he walks round them, still searches in them),
+   * maze walls block. Call once the farm's cover is in.
+   */
+  addCover(cover: { at(p: THREE.Vector3, pad?: number): { wall?: boolean; kind: string } | null }) {
+    const cs = this.cell, p = new THREE.Vector3();
+    for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
+      const x = this.x0 + (i + 0.5) * cs, z = this.z0 + (j + 0.5) * cs;
+      p.set(x, this.terrain.height(x, z) + 0.3, z);
+      const c = cover.at(p, 0.15);
+      if (!c || c.kind === 'hay') continue;
+      if (c.wall) this.blocked[j * this.w + i] = 1; else this.soft[j * this.w + i] = 1;
+    }
+  }
+
   idx(x: number, z: number) {
     const i = Math.floor((x - this.x0) / this.cell), j = Math.floor((z - this.z0) / this.cell);
     if (i < 0 || j < 0 || i >= this.w || j >= this.h) return -1;
@@ -162,11 +180,11 @@ export class Nav {
   /** Straight walkable line between two points (samples every quarter cell). */
   los(ax: number, az: number, bx: number, bz: number) {
     const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / (this.cell * 0.5));
-    const k0 = this.idx(ax, az), dry = k0 < 0 || !this.wet[k0];   // (already in the water: wading on is fine)
+    const k0 = this.idx(ax, az), dry = k0 < 0 || !this.wet[k0], open = k0 < 0 || !this.soft[k0];   // (already in the water / a bush: on is fine)
     for (let s = 0; s <= n; s++) {
       const t = n ? s / n : 0;
       const k = this.idx(ax + (bx - ax) * t, az + (bz - az) * t);
-      if (k < 0 || this.blocked[k] || (dry && this.wet[k])) return false;
+      if (k < 0 || this.blocked[k] || (dry && this.wet[k]) || (open && this.soft[k])) return false;
     }
     return true;
   }
@@ -216,7 +234,7 @@ export class Nav {
         const nk = nj * W + ni;
         if (this.blocked[nk] || this.closed[nk] === gen) continue;
         if (di && dj && (this.blocked[j * W + ni] || this.blocked[nj * W + i])) continue;
-        const ng = this.g[k] + (di && dj ? Math.SQRT2 : 1) * (this.wet[nk] ? 6 : 1);   // wading: only if no bridge is near
+        const ng = this.g[k] + (di && dj ? Math.SQRT2 : 1) * (this.wet[nk] ? 6 : this.soft[nk] ? 4 : 1);   // wading: only if no bridge is near; bushes: round them
         if (this.stamp[nk] === gen && ng >= this.g[nk]) continue;
         this.stamp[nk] = gen; this.g[nk] = ng; this.f[nk] = ng + hfn(nk) * 1.05; this.from[nk] = k; push(nk);
       }

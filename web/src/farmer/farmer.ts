@@ -261,7 +261,7 @@ export class Farmer {
    * The siesta (world/hammock.ts): the game hour he naps after, whether he had it this round, when he wakes up, a noise
    * that will wake him (groggy first), what he does once he's up after being flipped out; mud marks on his face (synced).
    */
-  private napHour = NAP.hour + Math.random() * NAP.spread; private napped = false; private napUntil = 0; private napWake = 0;
+  private napHour = -1; private napped = false; private napUntil = 0; private napWake = 0;
   private napHeard: THREE.Vector3 | null = null; private afterStun: (() => void) | null = null; mudMarks = 0;
   /**
    * s26: asleep in his own bed in the farmhouse (seen lying there, not hidden indoors): where the bed was when he lay
@@ -418,7 +418,7 @@ export class Farmer {
     this.showered1 = false; this.showered2 = false; this.showerBy = this.now + 45; this.eveHour = SHOWER.eveHour + Math.random() * SHOWER.eveSpread; this.showerHeard = null;
     this.phoneCall = -1;
     if (this.state === 'hammock') { (G.hammock as Hammock | null)?.climbOut(); this.body.setEnabled(true); this.parts.setEnabled(true); }
-    this.napped = false; this.napHour = NAP.hour + Math.random() * NAP.spread; this.napHeard = null; this.afterStun = null; this.setMud(0);
+    this.napped = false; this.napHour = -1; this.napHeard = null; this.afterStun = null; this.setMud(0);
     if (this.level) { this.level = 0; G.events.push({ type: 'alert', why: '0', text: 'down' }); }
     this.parts.snap();
     this.go('routine');
@@ -461,7 +461,9 @@ export class Farmer {
   // ================================================================== fixed step
   preStep(dt: number) {
     this.control(dt);
-    if (!this.asleep) { this.parts.setTone(this.lying ? 'ragdoll' : 'active'); this.parts.step(this.now); }
+    if (!this.asleep) {   // staggering: head + arms go floppy for real (limp parts, flailing, no collisions)
+      this.parts.setTone(this.lying ? 'ragdoll' : this.state === 'stagger' ? 'carried' : 'active'); this.parts.step(this.now);
+    }
   }
   private control(dt: number) {
     this.synced.beforeStep();
@@ -1341,6 +1343,14 @@ export class Farmer {
 
   // ================================================================== lunch in the kitchen (world/lunch.ts)
   /** It's lunchtime (day farms: after ~11:30; a night farm: 1.6 h into its evening = dinner). */
+  /** Time for his siesta? Day farms: after NAP.hour (+ spread). The night farm (farm 4): ~3.3 h into its night, after dinner. */
+  private napHourPast() {
+    const h = G.hour;
+    if (this.napHour < 0) this.napHour = this.nightFarm ? (h + NAP.night + Math.random() * 0.6) % 24 : NAP.hour + Math.random() * NAP.spread;
+    const m = this.napHour;
+    if (!this.nightFarm) return h >= m;
+    return m >= 15 ? h >= m || h < 12 : h >= m && h < 12;
+  }
   private mealHourPast() {
     const h = G.hour;
     if (this.mealHour < 0) this.mealHour = h >= 15 ? (h + MEAL.dinner) % 24 : MEAL.hour + Math.random() * MEAL.spread;
@@ -1557,11 +1567,11 @@ export class Farmer {
     //  used to eat the whole day and his coffee never came)
     const lunchOk = this.mealHourPast() && (phase !== 'night' || this.mealHour >= 15) && !marketHours() && !!(G.lunch as Lunch | null)?.usable;
     const mealAgain = this.mealDone && this.now > this.mealAgainAt && (G.hour < 20 || this.nightFarm) && ['chairPull', 'lunchSteal', 'lunchSpike'].some((id) => G.missionOpen(id));
-    const napOk = phase === 'day' && G.hour >= this.napHour && !!(G.hammock as Hammock | null)?.usable;
+    const napOk = (phase === 'day' || this.nightFarm) && this.napHourPast() && !!(G.hammock as Hammock | null)?.usable;
     // (user s35: a mission that needs his nap / his lunch must stay doable: while one is open he does it again later)
     const napAgain = this.napped && (G.missionOpen('hammockFlip') || (G.missionOpen('mudFace') && !(G as { house?: unknown }).house));
     const meal = () => { this.mealDone = true; this.mealAgainAt = this.now + 150; this.startMeal(); return true; };
-    const nap = () => { this.napped = true; this.napHour = G.hour + 3.5; this.go('toHammock'); this.voice('yawn', 0.8); G.events.push({ type: 'bobNap' }); return true; };
+    const nap = () => { this.napped = true; this.napHour = (G.hour + 3.5) % 24; this.go('toHammock'); this.voice('yawn', 0.8); G.events.push({ type: 'bobNap' }); return true; };
     // coffee on the porch (the `paper` chore): at set hours, and again a while later while a mission needs it
     const pi = G.porch ? this.chores.findIndex((c) => c.id === 'paper') : -1;
     const coffeeOk = pi >= 0 && phase === 'day' && !(this.choreIdx === pi && this.doing) && !marketHours();
@@ -2942,7 +2952,8 @@ export class Farmer {
     const limp = this.state === 'down';
     if (limp) this.synced.rot(alpha, this.tq); else this.tq.setFromAxisAngle(UP, this.yaw);
     this.vq.slerp(this.tq, 1 - Math.exp(-(limp ? 40 : 30) * dt));
-    if (limp) for (let i = 0; i < 5; i++) this.parts.rel(i, this.relQ[i], G.net === 'client');
+    const flop = this.state === 'stagger';
+    if (limp || flop) for (let i = 0; i < 5; i++) this.parts.rel(i, this.relQ[i], G.net === 'client');
     this.synced.pos(alpha, r.position);
     r.position.sub(v1.set(0, CENTER, 0).applyQuaternion(this.vq));
     r.quaternion.copy(this.vq);
@@ -2971,7 +2982,7 @@ export class Farmer {
     this.visual.update({
       speed: Math.hypot(this.vel.x, this.vel.z), run: this.chasing || this.state === 'chase' || this.state === 'shoo' || this.state === 'cool', anim, at: this.now - this.stateT,
       t: this.now, dt, angry: this.chasing || this.state === 'carry' || this.state === 'fist' || this.state === 'shoo' ? 1 : this.state === 'suspect' ? 0.5 : 0,
-      yell: this.yell, lookYaw: this.lookYaw, carrying: holding, flashlight: fl, limp, rel: this.relQ, hand,
+      yell: this.yell, lookYaw: this.lookYaw, carrying: holding, flashlight: fl, limp, flop, rel: this.relQ, hand,
       weapon: this.weapon, fury: this.state === 'hot' || this.state === 'cool' ? 1 : this.level / 3,
       sip: anim === 'sip' ? (this.now - ((G.porch as Porch | null)?.sipT0 ?? 0)) / COFFEE.sip : 0,
       meal: anim === 'eat' ? (this.now - (lunch?.biteT0 ?? -10)) / MEAL.fork : anim === 'dish' ? (this.now - (lunch?.t0 ?? 0)) / MEAL.dish : 0,

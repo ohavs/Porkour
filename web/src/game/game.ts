@@ -16,6 +16,7 @@ import { FARM_BUILDERS, farmId, setFarm, farmModels, resetFarmGlobals, reloadOnF
 import { has, preload } from '../core/assets';
 import { Farmer } from '../farmer/farmer';
 import { Nav } from '../farmer/nav';
+import { sightPoint } from '../world/cover';
 import { Pig, emptyInput, type PigInput } from '../pig/pig';
 import { randomOutfit, defaultOutfit } from '../pig/cosmetics';
 import { Prop, PROPS } from '../world/props';
@@ -226,6 +227,8 @@ export class Game {
     G.cage = this.farm.cage;
     const t0 = performance.now();
     this.nav = new Nav(bounds, terrain);
+    this.nav.addCover(G.cover);   // (bushes / fields cost more, the corn maze's walls block)
+    G.nav = this.nav;
     console.log(`nav grid ${this.nav.w}x${this.nav.h} in ${(performance.now() - t0) | 0} ms`);
     this.farmer = new Farmer(scene, this.farm.farmerSpawn, this.nav, this.farm.chores, this.farm.cage, this.pigs, this.farm.zones);
     this.farmer.mower.onMow = (x, z, r) => this.grass.mow(x, z, r);
@@ -1564,6 +1567,10 @@ export class Game {
     }
     const fp = this.fpNow();
     this.local.visual.root.visible = !fp && !this.local.out;
+    {   // deep in a big bush / the corn (taller than my pig): a see-through silhouette over the leaves
+      const L = this.local, c = !fp && !L.out && this.mode === 'play' ? G.cover.at(sightPoint(L, cV1)) : null;
+      L.visual.xray(!!c && c.kind !== 'hay' && c.top > L.pos.y + 0.75, dt);
+    }
     this.fpHands.update(dt, this.local, fp);
     // high / drunk: the screen (post effect) and the camera (drunk: it rolls; high: it breathes)
     if (this.gfx.buzz) {

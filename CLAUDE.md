@@ -144,7 +144,17 @@ Dead by Daylight, Party Animals.
   rocks back on my screen), the replay skips them only then (`predHitAt` ≤ 1.5 s); a stagger's sounds are never tagged
   (`Farmer.hit` → `hitRest`). Relay (no direct link): 15 Hz snapshots (`RELAY_EVERY`), skip past 24 kB queued; the
   player's interpolation delay follows the real snapshot gap. Test: scratchpad `pred.cjs` (2 browsers, `LAG=ms`,
-  `RELAY=1`).
+  `RELAY=1`). **s49 (the player waits for nothing)**: machine parts (`Pig.predHd` + `Handle.pv`: take / turn / pull on
+  my side at once, `predictHandle` drives `pv` with `HANDS.quiet` = the machine's own callbacks stay the host's;
+  `applyPredHandle` after each snapshot; reconciled to the host's `v` if far off after `predWait` + 0.6 s), dispensers
+  (`Dispenser.peek` = the exact pooled thing the host will hand out → in my hooves at once; `Chain.peekPool`), heavy
+  things (grabbed + on my leash at once), snacks / chain items (`Chain.predictUse` → `selfFx` = the use's sound + puff as
+  `mine`; mouth / eat / cig times kept with `keepT` until the host agrees), weapon whacks (swing + clang `mineHit`),
+  the sprint ram (`predictRam`: contact on my world → bounce + thump `mineHit`; the host doesn't `hostTakes` a live
+  remote pig for it), pass (G: the toss flies on my screen), gate latches + `G.uses` RMB spots (`at` = where the hoof
+  goes, `fx` = their sound as `mine`: doorbell, mailbox, latches); seats were already (s32: own sit / get-up wins 1 s, the
+  thud now `mine`). Test: scratchpad `pred2.cjs` (`ONLY=handle,disp,
+  heavy,items,ram,pass,gate`, `FARM`, `LAG`, `RELAY`).
   Transport (`online.ts`): WebRTC host↔player (P2P: channel 'game' reliable = inputs + keyframes, channel 'snap'
   unreliable = the 30 Hz deltas; STUN + **TURN when the server has Cloudflare keys** (s32: `TURN_KEY_ID` +
   `TURN_KEY_API_TOKEN` Render env vars → 24 h credentials in the welcome, `server/README.md`)) with fallback through the
@@ -584,20 +594,22 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    Measured (2 browsers, 120 ms lag each way): grab in the hooves 16–40 ms (host 220 ms), drop 13–30 ms, pocket in /
    out 13–30 ms, jump / oink / fart sound 10–50 ms (once, no echo), punch thump 130–150 ms (= the punch's own 0.12 s),
    thrown thing ends where the host's lands; relay run the same.
-   **NEXT — user ordered 2026-12-15, do ALL of it after the /clear, without stopping or asking:**
-   (A) **finish online — the player waits for NOTHING** (s48 did light things / sounds / punches; still at host speed):
-   handles (cranks, levers, sliders: the grinder, oven door, phone plug, outhouse bolt, trap jaw, pump, taps — take +
-   turn / pull on my side at once), dispensers (fridge can, papers, coins: the thing in my hooves at once), heavy things
-   (safe / clock / TV / furniture / giant pumpkin: grab + drag on my leash at once), snacks (eat / light up / puff
-   animation + sound at once), weapons (whack swing + clang at once), chain items (`useItem`: lick / strike / sickle…),
-   the sprint ram (thump + bounce at once), pass (G), seat changes, latches / gates (RMB at a latch), the doorbell /
-   `G.uses` RMB spots. Pattern = s48 (`predGrab` / `mine` / `mineHit`, kept until the host agrees, eased, no echo).
-   Test each with `pred.cjs`-style 2 browsers + `LAG=120` and `RELAY=1` (rewrite in scratchpad if gone).
-   (B) then **the small world bugs** (Known issues): Bob walks through bushes / corn / the farm-4 corn maze / the chain
-   modes' shed (add them to his nav grid or steer round), the guard dog's straight lines (use the nav grid), the camera
-   clipping into the boundary hedge, my own pig invisible in a big bush (outline / x-ray), no hammock on farms 4 / 5,
-   wolves' own ragdoll + Bob's stagger as physics, the rest of Known issues that's in code.
-   (C) only at the very end, with the user: Render cleanup, a real controller, the font, the PC app on real Windows,
+   Session 49 (user's 2026-12-15 order, "continue"): ✅ **(A) online: the player waits for nothing** (see the Online
+   paragraph, s49). Measured (2 browsers, 120 ms each way): mailbox letter in the hooves 8–27 ms (host 144–171), outhouse
+   bolt held 0 ms + slides at once, grinder crank held 30 ms (host 173) + hold-LMB turns at once, butter 0 ms (host 228),
+   safe held 0 ms, eat / light up / whack / lighter sound 64–78 ms once, ram thump on contact once, pass out of the
+   hooves 0 ms (in the host pig's 120 ms later), gate latch / doorbell 10–34 ms once; s48's grab / throw / pocket / sounds
+   unchanged (+ relay). Fixed on the way: s48's predicted punch animation was overwritten by the next snapshot, the
+   doorbell rang twice on the player, a pocketed item could be respawned by a chain pool. ✅ **(B) world bugs**: Bob's
+   walk grid knows soft cover (`Nav.addCover`: bushes / corn / wheat cost ×4 and break line of sight, the corn maze's walls
+   (`CoverVol.wall`) block — he walks its lanes); the guard dog paths round buildings on that grid (`Critter.navGoal`,
+   `G.nav`); the third-person camera stops in front of the boundary hedge (`G.camRect` from `hedgeRing`); my pig deep in
+   a big bush / the corn = a pink see-through silhouette over the leaves (`PigVisual.xray`); hammocks on farms 4 (a nap
+   after dinner, ~00:30: `NAP.night`) + 5; wolves have their own ragdoll (head + 4 legs flop while they tumble, synced);
+   Bob's stagger = his head + arms go limp for real (parts tone `carried`, `FarmerVisual` `flop`); Bob's marker over
+   his belly while he lies; farm 5's hill-top snowballs crept off their pile and smashed every ~4 s all round (`parked`).
+   Checked: soaks of Bob's day on farms 1 / 4 / 5 (no stuck spot, nap on 4 + 5), nav build 340–420 ms, path ≈ 2 ms.
+   **NEXT**: (C) only at the very end, with the user: Render cleanup, a real controller, the font, the PC app on real Windows,
    Tripo key, missing sounds, GPL sounds / signing before a commercial release.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
@@ -897,7 +909,14 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
-- **Session 48 (new)**: **online, as a player (not the host)**: grab (RMB), drop, throw (LMB), pocket (X) — does the
+- **Session 49 (new)**: **online, as a player**: a crank / lever / the outhouse bolt / the phone plug, a fridge can or
+  a letter from the mailbox, dragging the safe, eating / smoking, a weapon whack, the sprint ram, G pass, a gate latch,
+  the doorbell — all react the moment you press now? · **world**: hide deep in a big bush → you see your pig as a pink
+  ghost through the leaves (clear? too strong?) · the camera no longer goes into the hedge by the fence · the guard dog
+  runs round the buildings · Bob walks round bushes and along the corn-maze lanes · Bob naps in a hammock on the
+  pumpkin farm (after midnight) and the winter farm · wolves flop like rag dolls when you hit them · Bob's arms + head
+  flop when he staggers. Look right?
+- **Session 48**: **online, as a player (not the host)**: grab (RMB), drop, throw (LMB), pocket (X) — does the
   thing react the moment you press now? Your jump / fart / oink sounds instant, never twice? Punching Bob: the thump
   + his "oof" right away? A friend on ☁ (through the server): smoother than before?
 - **Session 47 (new)**: **online, as a player (not the host)**: hold a light thing (a mug, an apple) and move the mouse
@@ -1105,13 +1124,12 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
   carried thing can catch on furniture (lift it); the pot / bowl / mug fills are simple discs. The beer chain's last steps weren't
   run end to end in one test. Wheelbarrow: on four legs it can't tip far enough to dump (stand up); a dumped load
   spreads ±0.8 m, some buds miss the grate; the belt has no collider (things pass through it).
-- Online hands: light things are predicted (s47 aim, s48 grab / drop / throw / pocket); cranks / levers / dispensers,
-  heavy things, snacks / chain items / weapons still answer at host speed (a round trip). A predicted throw that the
-  host sees bounce off Bob slides over to the host's path (eased, ~0.1–0.3 s). Not tested on Bob directly (the punch
-  probe is the host's rule with Bob where my screen shows him).
-- Chain modes: no online 2-browser test of every station yet (the act code was checked); the shed is a static model (Bob's
-  nav grid may route through its walls); stations don't show their contents except the pot / bowl / bong water / oven ring.
-- Siesta: no hammock on farm 4 (night round) or farm 5 (winter); Bob's straw hat covers his face while he naps (the mud
+- Online hands: everything the player does starts on their side (s47–s49); what a machine DOES (a bag filling, the oven
+  baking, Bob answering the bell) still comes from the host a round trip later. A predicted throw that the host sees
+  bounce off Bob slides over to the host's path (eased, ~0.1–0.3 s).
+  Not tested on Bob directly (the punch probe is the host's rule with Bob where my screen shows him).
+- Chain modes: no online 2-browser test of every station yet (the act code was checked); stations don't show their contents except the pot / bowl / bong water / oven ring.
+- Siesta: Bob's straw hat covers his face while he naps (the mud
   marks show once he's up); Bob's mumbled phone chatter is a different (recorded) voice than his hillbilly lines.
 - Phone: a pig can stand at the jack while Bob is on the phone without him noticing if it's out of his narrow cone (by
   design); the payphone has no booth to hide in; Bob always knows where a prank call came from after the 2nd one.
@@ -1124,7 +1142,7 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
   (float a little on slopes); the sled is a plain prop (no riding); snowball piles restock even if a pig is standing on them.
 - Unused i18n keys from the old wordy HUD (p.*, s.*, hint subtitles) are still in `i18n.ts` (harmless; clean up later).
 - Headless SwiftShader sometimes captures a blank-sky frame right after a teleport (capture timing, not a game bug).
-- Farm 4: Bob walks through the corn maze (not in his nav grid); lanterns can't be picked up (static); the catapult's
+- Farm 4: lanterns can't be picked up (static); the catapult's
   arm has no collider (things in the basket sit on the ground); Bob doesn't miss his giant pumpkin once it's gone.
 - Farm 3: the bull doesn't path around obstacles (straight charges, by design) and grazes outside once loose until the
   round ends; Bob doesn't lead him back. Milk puddles are flat decals (they float a bit on slopes).
@@ -1133,15 +1151,12 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
 - Lock-pick / round progress online still only covered by the session-5 smoke test (lobby → start → snapshots fine).
 - Gates: Bob walking right along a fence next to a gap may open / shut that gate as he passes (harmless). Hens flee a pig
   standing in the doorway (they won't walk out past you — herd them from behind).
-- Guard dog walks straight lines (no nav grid): it can get stuck on buildings when a pig is behind one. The cause of the user's crashes isn't confirmed (likely GPU / driver: watch the admin crash note).
-- Camera clips into the boundary hedge (no collider) when a pig is held near the fence.
-- Your own pig is invisible inside a big bush (only the HUD says "Hidden"); maybe an outline / x-ray later.
-- Bob walks through bushes / corn (not in his nav grid) — fine for a cartoon, he "pokes" into them while searching.
+- The cause of the user's crashes isn't confirmed (likely GPU / driver: watch the admin crash note).
+- Bob still enters a bush when his path ends in one (a pig hiding there): by design (cost ×4, not blocked).
 - A caged pig's noises keep Bob investigating near the cage (pre-existing loop, acts like guarding).
-- Untested: guard mode (2 caged), fist (unreachable pig). Bob's HUD marker sits low while he lies ragdolled (pos = torso).
+- Untested: guard mode (2 caged), fist (unreachable pig).
 - Sim cost +20–35 % vs before M4.5 (grip hands / joints); parts cost nothing while in control (bodies + joints off).
-- Prediction: the player's pig collides with others where the snapshot shows them (~100 ms in the past); a ram (sprint into
-  something) still waits for the host (s48: jump / fart / oink / punch / throw effects are local).
+- Prediction: the player's pig collides with others where the snapshot shows them (~100 ms in the past).
 - Never tested on a real GPU: real FPS per preset, whether "auto" picks well (GPU-name heuristic), dynamic-resolution feel.
 - Bob's mower parking collider is not in the nav grid (Bob can bump into it; the stuck logic copes).
 - Round: Bob ignores the stash (doesn't take loot back yet); "pumpkin on the well" counts on the well's roof too; solo extra

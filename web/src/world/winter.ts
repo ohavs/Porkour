@@ -90,6 +90,9 @@ export class Winter {
   private trailEnd = new Map<Pig, Print>();
   private followed = new Map<Pig, number>();
   private smashedAt = new Map<Prop, number>();
+  /** Pile snowballs nobody has touched yet: kept still (the hill-top pile sits on a slight slope: they crept off, rolled
+   *  down and smashed every few seconds, all round long). */
+  private parked = new Set<Prop>();
   private dunkAt = new Map<unknown, number>();
 
   constructor(private scene: THREE.Scene, private y: (x: number, z: number) => number) {
@@ -155,6 +158,7 @@ export class Winter {
     m.position.set(x, y - 0.12, z); m.scale.set(0.85, 0.42, 0.75); m.castShadow = true; m.receiveShadow = true;
     this.scene.add(m); statics.push(m);
     this.piles.push({ x, z, y, props });
+    for (const p of props) this.parked.add(p);
   }
   addBoulder(p: Prop) { this.boulders.push({ p, r: WINTER.ballR0, set: WINTER.ballR0, markD: 0, last: new THREE.Vector3().copy(p.synced.currP) }); }
   /** Bob's prize snowman + its three balls (pooled props, hidden until it's knocked over). */
@@ -338,7 +342,14 @@ export class Winter {
       this.smashedAt.delete(p);
       const a = (i / pile.props.length) * Math.PI * 2;
       p.unbank(v1.set(pile.x + Math.cos(a) * 0.32, pile.y + 0.12, pile.z + Math.sin(a) * 0.28), 0);
+      this.parked.add(p);
     });
+    for (const p of this.parked) {
+      if (p.banked) continue;
+      const lv = p.body.linvel(), sp = Math.hypot(lv.x, lv.y, lv.z);
+      if (p.heldBy || now - p.lastKnock < 0.5 || sp > 2) { this.parked.delete(p); continue; }   // someone's using it
+      p.body.setLinvel({ x: 0, y: Math.min(0, lv.y), z: 0 }, false); p.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
+    }
     // rolling snowballs grow on fresh snow
     for (const b of this.boulders) {
       if (b.p.banked || b.r >= WINTER.ballMax) continue;
