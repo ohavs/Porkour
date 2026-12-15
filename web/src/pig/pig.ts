@@ -185,7 +185,19 @@ export class Pig implements Holdable {
   remote: RemotePose | null = null; ctlUntil = 0;
   /** Online, player: this is my pig and I move it myself right away (client-side prediction). */
   predicting = false;
-  private predFart = 0; private predSprint = 0; private predSprintUntil = 0; private predWallow = 0; private standDiff = 0;
+  private predFart = 0; private predPunch = -9;
+  /**
+   * Online player, my predicted pig: a grab / drop / throw / pocket done on my side at once, kept until the host's
+   * snapshot agrees (or `predWait` s pass: it didn't happen there → the host's state again).
+   */
+  predGrab: { h: Holdable; until: number; pocket?: boolean } | null = null;
+  predDrop: { h: Holdable; until: number; pocket?: boolean } | null = null;
+  /** How long a predicted grab / drop waits for the host (a round trip + the interpolation delay; Game sets it). */
+  predWait = 0.8;
+  private predCharge = -1; private predChargeOff = -9;
+  private predSwing: { h: Holdable; t: number; c: number; aimed: boolean } | null = null;
+  /** Game: something I let go of / threw on my side, with its velocity — it flies on my screen until the host's copy catches up. */
+  onPredRelease: ((h: Holdable, v: THREE.Vector3) => void) | null = null; private predSprint = 0; private predSprintUntil = 0; private predWallow = 0; private standDiff = 0;
   private predIgnore: Holdable | null = null;
   /** Player side: hand position (torso space) from the host. */
   private netHand = new THREE.Vector3(); private netHasHand = false;
@@ -265,7 +277,7 @@ export class Pig implements Holdable {
       this.release(false);
       it.bank();
       this.pockets.push(it);
-      G.audio.play('rustle', { pos: this.pos, vol: 0.6, pitch: 1.3 });
+      this.mine(() => G.audio.play('rustle', { pos: this.pos, vol: 0.6, pitch: 1.3 }));
       G.events.push({ type: 'pocketIn', who: this });
       return;
     }
@@ -274,7 +286,7 @@ export class Pig implements Holdable {
     const f = v1.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     pr.unbank(v2.copy(this.pos).addScaledVector(f, 0.55).setY(this.pos.y + (this.standing ? 0.35 : 0)), this.yaw);
     this.grab(pr);
-    G.audio.play('rustle', { pos: this.pos, vol: 0.5, pitch: 1.5 });
+    this.mine(() => G.audio.play('rustle', { pos: this.pos, vol: 0.5, pitch: 1.5 }));
     G.events.push({ type: 'pocketOut', who: this });
   }
   /** Host: everything in my pockets falls out around me (Bob caught me, the grill, a mine). */
@@ -558,7 +570,7 @@ export class Pig implements Holdable {
     this.danceStop(inp);
     if (inp.emote) { this.startDance(inp.emote); inp.standP = false; }
     // --- abilities
-    if (inp.standP && this.mode === 'normal') this.toggleStand();
+    if (inp.standP && this.mode === 'normal') this.mine(() => this.toggleStand());
     if (inp.wallowP && this.mode === 'normal' && this.grounded) this.startWallow();
     if (inp.fartP) this.tryFart();
     this.staminaStep(inp, dt, true);
@@ -668,7 +680,7 @@ export class Pig implements Holdable {
     if (this.jumpBuf > 0 && this.coyote > 0) {
       this.vel.y = this.standing ? PIG.standJump : PIG.jump;
       this.jumpBuf = 0; this.coyote = 0; this.ownJump = true;
-      G.audio.play('whoosh', { pos: this.pos, vol: 0.25, pitch: 1.3 });
+      this.mine(() => G.audio.play('whoosh', { pos: this.pos, vol: 0.25, pitch: 1.3 }));
     }
     // short hop when jump released early
     if (this.ownJump && !inp.jump && this.vel.y > 2) this.vel.y -= 40 * dt;
@@ -690,6 +702,15 @@ export class Pig implements Holdable {
   }
   /** Host: something pushed this pig here (knock, ram, teleport): the host moves it for a moment, the player follows. */
   hostTakes(secs: number) { this.ctlUntil = Math.max(this.ctlUntil, this.now + secs); }
+  /**
+   * Sounds / particles / shakes of my own key press (jump, fart, oink, stand, sprint, swing, throw…). Host: tagged with
+   * this pig, so its player skips the replay; player: my predicted pig plays them at once (even while muted).
+   */
+  mine(fn: () => void) { const b = G.by; G.by = this; try { fn(); } finally { G.by = b; } }
+  /** `mine` for a hit's effects (the thump, Bob's oof): the player's side plays them only when it saw the hit land too. */
+  mineHit(fn: () => void) { const b = G.bySoft; G.bySoft = true; try { this.mine(fn); } finally { G.bySoft = b; } }
+  /** Player: when my side last saw my punch / headbutt land (performance.now ms). */
+  predHitAt = -1e9; private predPunched = true;
 
   /**
    * Two legs = an inverted pendulum (Gang Beasts / Human: Fall Flat feel). The pig's top leans; speeding up leaves it
@@ -798,7 +819,7 @@ export class Pig implements Holdable {
     let hit = false;
     const farmer = G.farmer;
     if (farmer && Math.hypot(farmer.pos.x - hx, farmer.pos.z - hz) < reach && Math.abs(farmer.pos.y + 1 - hy) < 1.4) {
-      if (wpn) { farmer.whacked?.(dir, wpn * (this.boosted('spinach') ? SNACK.strong : 1)); this.weaponHit(); } else farmer.punched?.(dir, k);
+      if (wpn) { farmer.whacked?.(dir, wpn * (this.boosted('spinach') ? SNACK.strong : 1)); this.weaponHit(); } else if (h) farmer.punched?.(dir, k); else this.mineHit(() => farmer.punched?.(dir, k));
       hit = true;
     }
     for (const w of G.wolves) if (w.active && Math.hypot(w.pos.x - hx, w.pos.z - hz) < reach * 0.9) { w.knock(v2.copy(dir).multiplyScalar(wpn ? 9 : 6 * k)); hit = true; }
@@ -814,9 +835,12 @@ export class Pig implements Holdable {
     // farm things that react to a hit (fruit trees shake, beehives get angry…)
     for (const o of G.hittables) if (o.hit(hx, hy, hz, reach, dir, k, this)) hit = true;
     if (hit) {
-      G.audio.play(wpn ? 'metal' : h ? (h.kind === 'prop' ? 'wood|thud' : 'body') : 'punch|body', { pos: this.pos, vol: wpn ? 1 : 0.9, pitch: wpn ? 0.9 : butt ? 0.85 : 1 });
-      G.fx.bits(v1.set(hx, hy + 0.3, hz), { count: 8, color: 0xfff1a8, speed: 3, up: 1.5, life: 0.35, size: 0.12, grow: 0, drag: 3, alpha: 1 });
-      G.shakeFor(this, 0.2);
+      const fx = () => {
+        G.audio.play(wpn ? 'metal' : h ? (h.kind === 'prop' ? 'wood|thud' : 'body') : 'punch|body', { pos: this.pos, vol: wpn ? 1 : 0.9, pitch: wpn ? 0.9 : butt ? 0.85 : 1 });
+        G.fx.bits(v1.set(hx, hy + 0.3, hz), { count: 8, color: 0xfff1a8, speed: 3, up: 1.5, life: 0.35, size: 0.12, grow: 0, drag: 3, alpha: 1 });
+        G.shakeFor(this, 0.2);
+      };
+      if (h) fx(); else this.mineHit(fx);
       G.noise(this.pos, 10);
     }
   }
@@ -897,8 +921,28 @@ export class Pig implements Holdable {
     }
   }
 
+  private mouthPos(out: THREE.Vector3) { return out.copy(this.pos).addScaledVector(this.forward, this.standing ? 0.35 : 0.75).setY(this.pos.y + (this.standing ? 0.55 : 0.25)); }
+  private vomitFx(mouth: THREE.Vector3, d: THREE.Vector3) {
+    G.fx.bits(mouth, { count: 46, color: 0xc9c24a, spread: 0.1, speed: 6.5, up: 0.4, grav: 11, life: 0.9, size: 0.09, grow: 0, alpha: 1, dir: d });
+    G.fx.bits(mouth, { count: 22, color: 0x9bb03a, spread: 0.14, speed: 4.5, up: 0.8, grav: 11, life: 0.8, size: 0.12, grow: 0, alpha: 1, dir: d });
+    G.fx.puff(mouth, { count: 10, color: 0xd8d27a, spread: 0.2, speed: 2.5, up: 0.2, life: 0.9, size: 0.6, grow: 1.2, drag: 3, alpha: 0.6, dir: d });
+    G.audio.play('grunt', { pos: this.pos, vol: 1, pitch: 0.7 });
+    G.audio.play('vomit', { pos: mouth, vol: 1 });
+    G.audio.play('splash', { pos: mouth, vol: 0.8, pitch: 0.75 });
+    G.audio.play('splat', { pos: mouth, vol: 0.7, pitch: 0.8 });
+    G.shakeFor(this, 0.4);
+  }
   /** Drunk enough that Q throws up (beer mode). */
   get queasy() { return this.drunk >= PIG.vomit; }
+  /** The fart's cloud, sound and shake (host, and my predicted pig at once). */
+  private fartFx(butt: THREE.Vector3, f: THREE.Vector3, beans: boolean) {
+    const big = beans ? 1.45 : 1, vis = big * (G.lobby ? 0.55 : 1);   // the lobby camera is close: a smaller cloud
+    G.fx.puff(butt, { count: Math.round(46 * vis), color: 0x9ccf4f, spread: 0.45 * vis, speed: 3.2 * vis, up: -0.8, life: 3.2, size: 1.9 * vis, grow: 2.4, drag: 2.0, alpha: 0.8, dir: v3.copy(f).negate().setY(-0.5) });
+    G.fx.puff(butt, { count: 14, color: 0xe2f58a, spread: 0.2, speed: 6, up: -1, life: 0.7, size: 0.9, grow: 3, drag: 4, alpha: 0.95 });
+    G.audio.play('fart', { pos: this.pos, vol: 1, rand: 0.18, minGap: 0.1, pitch: beans ? 0.75 : 1 });
+    G.shakeFor(this, 0.3 * big);
+  }
+  private buttAt(out: THREE.Vector3) { return out.copy(this.pos).addScaledVector(this.forward, this.standing ? -0.2 : -0.5).setY(this.pos.y + (this.standing ? -0.3 : 0.05)); }
   private tryFart() {
     if (this.now < this.fartReady || this.mode === 'wallow') return;
     if (this.queasy && !this.heldBy) { this.vomit(); return; }
@@ -929,12 +973,8 @@ export class Pig implements Holdable {
       this.body.setLinvel(this.vel, true); this.setVel.copy(this.vel);
     }
     // the cloud
-    const vis = big * (G.lobby ? 0.55 : 1);   // the lobby camera is close: a smaller cloud
-    G.fx.puff(butt, { count: Math.round(46 * vis), color: 0x9ccf4f, spread: 0.45 * vis, speed: 3.2 * vis, up: -0.8, life: 3.2, size: 1.9 * vis, grow: 2.4, drag: 2.0, alpha: 0.8, dir: v3.copy(f).negate().setY(-0.5) });
-    G.fx.puff(butt, { count: 14, color: 0xe2f58a, spread: 0.2, speed: 6, up: -1, life: 0.7, size: 0.9, grow: 3, drag: 4, alpha: 0.95 });
+    this.mine(() => this.fartFx(butt, f, beans));
     G.clouds.push({ x: butt.x, y: butt.y, z: butt.z, r: 3 * big, until: this.now + 6, by: this, born: G.time });
-    G.audio.play('fart', { pos: this.pos, vol: 1, rand: 0.18, minGap: 0.1, pitch: beans ? 0.75 : 1 });
-    G.shakeFor(this, 0.3 * big);
     G.noise(this.pos, 22);
     // blast pushes everything nearby
     for (const h of G.holdables) {
@@ -964,16 +1004,19 @@ export class Pig implements Holdable {
       this.sprintUntil = this.now + 0.12; this.lastRun = this.now;
       if (!(ADMIN.noCooldowns && this === G.localPig)) this.sprintReady -= dt / PIG.stamDrain * (this.boosted('energy') ? SNACK.sprintCd : 1);
       if (this.sprintReady <= 0) { this.sprintReady = 0; this.winded = true; this.sprintUntil = this.now; }
-      if (!was) { if (host) this.startSprint(); else this.setStanding(false); }
+      if (!was) { if (host) this.startSprint(); else { this.setStanding(false); this.mine(() => this.sprintFx()); } }
     } else if (this.now - this.lastRun > 0.5) this.sprintReady = Math.min(1, this.sprintReady + dt / PIG.stamFill);
     if (!host) this.predSprintUntil = this.sprintUntil;
   }
 
   private startSprint() {
     if (this.standing) { this.standing = false; this.setShape('four'); }
+    this.mine(() => this.sprintFx());
+    G.noise(this.pos, 8);
+  }
+  private sprintFx() {
     G.fx.puff(v1.copy(this.pos).setY(this.pos.y - 0.3), { count: 10, color: 0xd8c29a, speed: 2, up: 0.8, life: 0.8, size: 0.8, alpha: 0.6 });
     G.audio.play('grunt', { pos: this.pos, vol: 0.6 });
-    G.noise(this.pos, 8);
   }
 
   /** Full-speed sprint = ram: knocks pigs / critters / props you run into. */
@@ -1000,9 +1043,10 @@ export class Pig implements Holdable {
     });
   }
 
+  private oinkFx() { G.audio.play('oink', { pos: this.pos, vol: 0.9, minGap: 0.25, pitch: this.buzz > 0.2 ? 1.25 + Math.random() * 0.3 : 1 }); }
   private oink() {
     if (this.buzz > 0.2) G.chain?.oinked(this);
-    G.audio.play('oink', { pos: this.pos, vol: 0.9, minGap: 0.25, pitch: this.buzz > 0.2 ? 1.25 + Math.random() * 0.3 : 1 });
+    this.mine(() => this.oinkFx());
     G.noise(this.pos, 15);
   }
 
@@ -1214,16 +1258,8 @@ export class Pig implements Holdable {
     if (this.mode === 'ragdoll') this.getUp();
     this.body.setLinvel(this.vel, true); this.setVel.copy(this.vel);
     this.buzzLvl = Math.max(0, this.buzzLvl - PIG.vomitSober);
-    const mouth = v1.copy(this.pos).addScaledVector(f, this.standing ? 0.35 : 0.75).setY(this.pos.y + (this.standing ? 0.55 : 0.25));
-    const d = v3.copy(f).setY(-0.25).normalize();
-    G.fx.bits(mouth, { count: 46, color: 0xc9c24a, spread: 0.1, speed: 6.5, up: 0.4, grav: 11, life: 0.9, size: 0.09, grow: 0, alpha: 1, dir: d });
-    G.fx.bits(mouth, { count: 22, color: 0x9bb03a, spread: 0.14, speed: 4.5, up: 0.8, grav: 11, life: 0.8, size: 0.12, grow: 0, alpha: 1, dir: d });
-    G.fx.puff(mouth, { count: 10, color: 0xd8d27a, spread: 0.2, speed: 2.5, up: 0.2, life: 0.9, size: 0.6, grow: 1.2, drag: 3, alpha: 0.6, dir: d });
-    G.audio.play('grunt', { pos: this.pos, vol: 1, pitch: 0.7 });
-    G.audio.play('vomit', { pos: mouth, vol: 1 });
-    G.audio.play('splash', { pos: mouth, vol: 0.8, pitch: 0.75 });
-    G.audio.play('splat', { pos: mouth, vol: 0.7, pitch: 0.8 });
-    G.shakeFor(this, 0.4);
+    const mouth = this.mouthPos(v1), d = v3.copy(f).setY(-0.25).normalize();
+    this.mine(() => this.vomitFx(mouth, d));
     G.noise(this.pos, 16);
     // what's in front: splattered and shoved
     for (const h of G.holdables) {
@@ -1246,7 +1282,8 @@ export class Pig implements Holdable {
     const wpn = this.held ? weaponOf(this.held) : 0;
     if (this.standing) this.balanceKick(0.5 + (wpn ? 0.4 : 0));
     else if (!this.held) { const f = this.forward; this.vel.x += f.x * 3; this.vel.z += f.z * 3; }   // headbutt lunge
-    G.audio.play('whoosh', { pos: this.pos, vol: wpn ? 0.6 : 0.35, pitch: wpn ? 0.8 : 1.3 });
+    const play = () => G.audio.play('whoosh', { pos: this.pos, vol: wpn ? 0.6 : 0.35, pitch: wpn ? 0.8 : 1.3 });
+    if (this.held) play(); else this.mine(play);
   }
   /** A weapon wears out on Bob's head: after a few hits it breaks (gone until the next round). */
   private weaponHit() {
@@ -1413,6 +1450,7 @@ export class Pig implements Holdable {
   private throwAimed = false;
   private throwHeld(c: number) {
     const h = this.held; if (!h) return;
+    const free = this.throwsFree(h, false) || this.throwsFree(h, true);
     const v = this.throwVel(c, this.throwAimed, this.input.yaw, this.input.pitch, v1);
     this.throwAimed = false;
     this.release(true);
@@ -1423,7 +1461,8 @@ export class Pig implements Holdable {
     const av = h.body.angvel();
     h.body.setAngvel({ x: av.x + (Math.random() - 0.5) * 4, y: av.y + (Math.random() - 0.5) * 4, z: av.z + (Math.random() - 0.5) * 4 }, true);
     if (h.kind === 'pig') (h as Pig).parts.matchVelocity();
-    G.audio.play('throw|whoosh', { pos: this.pos, vol: 0.4 + c * 0.6, pitch: 1.2 - c * 0.4 });
+    const snd = () => G.audio.play('throw|whoosh', { pos: this.pos, vol: 0.4 + c * 0.6, pitch: 1.2 - c * 0.4 });
+    if (free) this.mine(snd); else snd();
     if (this.standing) this.balanceKick(0.6 + c * 0.9);
     G.noise(this.pos, 6 + c * 8);
   }
@@ -1573,11 +1612,26 @@ export class Pig implements Holdable {
       else if (performance.now() - this.standDiff > 500) { this.setStanding(hostStand); this.standDiff = 0; }
     }
     this.muddyUntil = n[10]; this.burntUntil = n[11];
-    this.punchAt = n[12]; this.chargeStart = n[13]; this.outUntil = n[14] < 0 ? Infinity : n[14]; this.grillAt = n[15];
+    this.punchAt = pred && n[12] >= this.predPunch && n[12] - this.predPunch < 1.2 ? this.predPunch : n[12];
+    // my own wind-up: from my press (the host's starts a round trip later), none right after I let go
+    this.chargeStart = pred && this.predCharge >= 0 ? this.predCharge : pred && this.now - this.predChargeOff < this.predWait + 0.3 ? -1 : n[13]; this.outUntil = n[14] < 0 ? Infinity : n[14]; this.grillAt = n[15];
     if (!pred) { this.wobble = n[16]; this.leanX = n[17]; this.leanZ = n[40] ?? 0; }
     this.escape = n[18] % 100; this.qte = Math.floor(n[18] / 100); this.netNeed = n[19];
-    const was = this.held;
-    this.held = holdableFrom(n[20]);
+    const was = this.held, hostHeld = holdableFrom(n[20]);
+    let held = hostHeld;
+    if (pred) {   // my own grab / drop on my side: kept until the host agrees, or it's clearly not happening there
+      const g = this.predGrab, d = this.predDrop;
+      if (g) {
+        if (hostHeld === g.h || hostHeld || this.now > g.until) { if (hostHeld !== g.h && g.pocket) (g.h as Prop).obj.visible = !(g.h as Prop).banked; this.predGrab = null; }
+        else held = g.h;
+      }
+      if (d) {
+        if (hostHeld !== d.h || this.now > d.until) { if (hostHeld === d.h && d.pocket) (d.h as Prop).obj.visible = !(d.h as Prop).banked; this.predDrop = null; }
+        else held = null;
+      }
+      if (this.predSwing && held !== this.predSwing.h) this.predSwing = null;
+    } else { this.predGrab = this.predDrop = null; this.predSwing = null; this.predCharge = -1; }
+    this.held = held;
     if (was && was !== this.held && (was as { helper?: unknown }).helper === this) (was as { helper?: unknown }).helper = null;
     if (this.held && this.held !== was) { const hp = this.held.body.translation(); this.leash = Math.hypot(hp.x - this.pos.x, hp.z - this.pos.z); }
     if (this.held) {   // heavy loot: the second pig is its helper (the host's prop state says who holds it first)
@@ -1585,7 +1639,7 @@ export class Pig implements Holdable {
       if (h.heldBy && h.heldBy !== this && h.heldBy.held === h && coopOf(h)) h.helper = this; else h.heldBy = this;
     }
     this.parts.netApply(n, 22);
-    this.netHand.set(n[37] ?? 0, n[38] ?? 0, n[39] ?? 0); this.netHasHand = !!this.held;
+    this.netHand.set(n[37] ?? 0, n[38] ?? 0, n[39] ?? 0); this.netHasHand = !!hostHeld && hostHeld === held;
     if (n[41] !== undefined) { this.eatAt = n[41]; this.cigUntil = n[42]; this.puffAt = n[43]; SNACK_IDS.forEach((k, i) => (this.boostUntil[k] = n[44 + i])); }
     const j = 44 + SNACK_IDS.length;
     if (n[j] !== undefined) { this.jailUntil = n[j]; this.frozenUntil = n[j + 1]; this.netFly = n[j + 2] === 1; this.buzzApply(n, j + 3); }
@@ -1600,6 +1654,9 @@ export class Pig implements Holdable {
       // that the host's seat counts (it sat me on a sled it saw first, it stood me up)
       if (!this.predicting || this.now - this.seatT > 1) this.seat = hs; }
     if (n[j + 20] !== undefined) { const c = n[j + 20]; this.pockets.length = 0; for (let k = 0; k < c; k++) { const pr = (G.props as Prop[])[n[j + 21 + k]]; if (pr) this.pockets.push(pr); } }
+    // my own pocketing / taking out, until the host's list agrees
+    if (pred && this.predDrop?.pocket && !this.pockets.includes(this.predDrop.h as Prop)) this.pockets.push(this.predDrop.h as Prop);
+    if (pred && this.predGrab?.pocket) { const k = this.pockets.indexOf(this.predGrab.h as Prop); if (k >= 0) this.pockets.splice(k, 1); }
   }
   /** Player side: the host's pig is flying (admin). */
   netFly = false;
@@ -1646,7 +1703,7 @@ export class Pig implements Holdable {
     if (this.grounded) { this.coyote = 0.1; this.ownJump = false; } else this.coyote -= dt;
     this.jumpBuf = inp.jumpP ? 0.14 : this.jumpBuf - dt;
     const normal = this.mode === 'normal' && this.now >= this.predWallow;
-    if (inp.standP && normal) this.setStanding(!this.standing);
+    if (inp.standP && normal) { this.setStanding(!this.standing); this.mine(() => G.audio.play('grunt', { pos: this.pos, vol: 0.5, pitch: this.standing ? 1.15 : 0.9 })); }
     if (inp.emote && normal) this.setStanding(inp.emote !== DANCE_SPIN);   // a dance: on two legs at once (the host starts it)
     if (normal) this.staminaStep(inp, dt, false); else this.sprintUntil = this.predSprintUntil = 0;
     if (inp.fartP && this.now >= this.fartReady && normal && this.queasy) {   // throwing up: blasted backward
@@ -1654,6 +1711,8 @@ export class Pig implements Holdable {
       const f = this.forward;
       this.vel.y = Math.max(this.vel.y, PIG.vomitUp); this.vel.x -= f.x * PIG.vomitBack; this.vel.z -= f.z * PIG.vomitBack;
       this.ownJump = false;
+      const mouth = this.mouthPos(v1), d = v3.copy(f).setY(-0.25).normalize();
+      this.mine(() => this.vomitFx(mouth, d));
     } else if (inp.fartP && this.now >= this.fartReady && normal) {
       const beans = this.boosted('beans'), big = beans ? 1.45 : 1;
       this.fartReady = this.predFart = this.now + PIG.fartCd * (beans ? SNACK.fartCd : 1);
@@ -1662,10 +1721,25 @@ export class Pig implements Holdable {
       this.vel.y = Math.max(this.vel.y, (this.grounded ? PIG.fartUp : PIG.fartUp * 0.85) * (beans ? SNACK.fartUp : 1));
       this.vel.x += dir.x * PIG.fartFwd * big; this.vel.z += dir.z * PIG.fartFwd * big;
       this.ownJump = false;
+      const butt = this.buttAt(v1), fw = v4.copy(f);
+      this.mine(() => this.fartFx(butt, fw, beans));
     }
+    if (inp.oinkP) this.mine(() => this.oinkFx());
+    // LMB with empty hooves: the punch / headbutt starts here at once (swing, lunge, whoosh; the host decides the hit)
+    if (inp.attackP && normal && !this.held && !this.eating && !this.handle && !this.riding && this.now - this.predPunch >= PIG.punchCd) {
+      this.predPunch = this.punchAt = this.now; this.predPunched = false;
+      if (!this.standing) { const f = this.forward; this.vel.x += f.x * 3; this.vel.z += f.z * 3; }
+      this.mine(() => G.audio.play('whoosh', { pos: this.pos, vol: 0.35, pitch: 1.3 }));
+    }
+    if (!this.predPunched && this.now - this.predPunch > 0.12) { this.predPunched = true; if (normal && !this.held) this.predictPunchHit(); }
     if (inp.wallowP && normal && this.grounded) { this.predWallow = this.now + PIG.wallowDur; this.setStanding(false); }
     // the couch: sit at once on my side (the host does the same with my RMB), held on the cushion
-    if (inp.grabP && normal && this.seat < 0) { const i = SEATS.seatFor(this); if (i >= 0) this.sitDown(i); }
+    let sat = false;
+    if (inp.grabP && normal && this.seat < 0) { const i = SEATS.seatFor(this); if (i >= 0) { this.sitDown(i); sat = true; } }
+    // grab / drop / pocket / throw: on my side at once (the host does the same with the same press a little later)
+    if (inp.grabP && normal && !sat && !this.riding) this.predictGrab();
+    if (inp.pocketP && normal) this.predictPocket();
+    this.predictThrow(inp, normal);
     if (this.seatStep(inp)) { /* on the couch */ }
     else if (this.mode === 'wallow' || this.now < this.predWallow) {
       if (inp.wallow) this.predWallow = Math.max(this.predWallow, this.now + 0.15);
@@ -1675,11 +1749,99 @@ export class Pig implements Holdable {
     this.body.setLinvel(this.vel, true);
     this.body.setRotation(new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw), true);
     // what I hold isn't simulated here: don't bump into it
-    if (this.held !== this.predIgnore) {
+    const ig = this.held ?? (this.predDrop && !this.predDrop.pocket ? this.predDrop.h : null);   // (a thing I just let go of: still in the host's hooves)
+    if (ig !== this.predIgnore) {
       if (this.predIgnore) ignorePair(this.body, this.predIgnore.body, false);
-      if (this.held) ignorePair(this.body, this.held.body, true);
-      this.predIgnore = this.held;
+      if (ig) ignorePair(this.body, ig.body, true);
+      this.predIgnore = ig;
     }
+  }
+  /**
+   * Player: does my empty-hoof punch / headbutt land on my side (Bob, a thing, a wolf where I see them)? Then its thump,
+   * the sparks, my shake and Bob's oof + a flinch play at once — the host decides what it really does.
+   */
+  private predictPunchHit() {
+    const f = this.forward, butt = !this.standing;
+    const reach = butt ? 1.0 : PIG.punchRange, fwd = butt ? 0.75 : 0.7;
+    const hx = this.pos.x + f.x * fwd, hz = this.pos.z + f.z * fwd, hy = this.pos.y + (butt ? 0.05 : 0.3);
+    const farmer = G.farmer as (typeof G.farmer & { flinch?: (d: THREE.Vector3) => void; asleep?: boolean; state?: string }) | null;
+    const onBob = !!farmer && !farmer.asleep && farmer.state !== 'down' && Math.hypot(farmer.pos.x - hx, farmer.pos.z - hz) < reach && Math.abs(farmer.pos.y + 1 - hy) < 1.4;
+    let hit = onBob || G.wolves.some((w) => w.active && Math.hypot(w.pos.x - hx, w.pos.z - hz) < reach * 0.9);
+    if (!hit) for (const o of G.holdables) {
+      if (o === this || o.heldBy) continue;
+      const p = o.body.translation();
+      if (Math.hypot(p.x - hx, p.z - hz) - o.radius > 0.55 || Math.abs(p.y - hy) > 1) continue;
+      hit = true; break;
+    }
+    if (!hit) return;
+    this.predHitAt = performance.now();
+    this.mineHit(() => {
+      G.audio.play('punch|body', { pos: this.pos, vol: 0.9, pitch: butt ? 0.85 : 1 });
+      G.fx.bits(v1.set(hx, hy + 0.3, hz), { count: 8, color: 0xfff1a8, speed: 3, up: 1.5, life: 0.35, size: 0.12, grow: 0, drag: 3, alpha: 1 });
+      G.shakeFor(this, 0.2);
+      if (onBob && farmer) {
+        const at = v1.copy(farmer.pos).setY(farmer.pos.y + 1.7);
+        G.audio.play('punch|body', { pos: farmer.pos, vol: 1 });
+        G.audio.play('bob_oof', { pos: at, vol: 0.9, minGap: 0.35, rand: 0.04 });
+        G.fx.bits(v1.copy(farmer.pos).setY(farmer.pos.y + 1.2), { count: 10, color: 0xfff1a8, speed: 3.5, up: 1.5, life: 0.4, size: 0.14, grow: 0, drag: 3, alpha: 1 });
+        G.fx.shake(0.15);
+        farmer.flinch?.(v2.set(f.x, 0, f.z));
+      }
+    });
+  }
+  /** A light thing the hooves carry freely (what the player's side may grab / drop / throw by itself). */
+  private light(h: Holdable) { return h.kind === 'prop' && h.mass <= this.liftMax && !pushOf(h) && !coopOf(h); }
+  private predictGrab() {
+    if (this.handle || this.predSwing) return;
+    const h = this.held;
+    if (h) { if (this.light(h)) this.predictRelease(h, v1.set(this.vel.x, Math.max(0, this.vel.y), this.vel.z)); return; }
+    if (this.cageLatchNear()) return;
+    const t = HANDS.target(this), th = t?.h;
+    if (th && this.light(th) && (!th.heldBy || th.heldBy === this) && !(th as Prop).banked) {
+      this.held = th; this.predGrab = { h: th, until: this.now + this.predWait }; this.predDrop = null;
+    }
+  }
+  private predictRelease(h: Holdable, v: THREE.Vector3, pocket = false) {
+    this.held = null; this.predGrab = null; this.predSwing = null; this.predCharge = -1; this.chargeStart = -1;
+    this.predDrop = { h, until: this.now + this.predWait, pocket };
+    if (!pocket) this.onPredRelease?.(h, v);
+  }
+  private predictPocket() {
+    if (this.handle) return;
+    const it = this.held;
+    if (it) {
+      if (!pocketable(it) || this.pockets.length >= POCKETS || !this.light(it)) return;
+      this.predictRelease(it, v1.set(0, 0, 0), true);
+      this.pockets.push(it); it.obj.visible = false;
+      this.mine(() => G.audio.play('rustle', { pos: this.pos, vol: 0.6, pitch: 1.3 }));
+      return;
+    }
+    const pr = this.pockets.pop(); if (!pr) return;
+    pr.obj.visible = true; this.held = pr; this.predGrab = { h: pr, until: this.now + this.predWait, pocket: true }; this.predDrop = null;
+    this.mine(() => G.audio.play('rustle', { pos: this.pos, vol: 0.5, pitch: 1.5 }));
+  }
+  /** LMB held with a light thing = wind up, released = the swing, then it leaves my hooves (on my side at once). */
+  private predictThrow(inp: PigInput, normal: boolean) {
+    if (inp.attackP && normal && this.held && !this.eating && !this.handle) this.predCharge = this.chargeStart = this.now;
+    if (inp.attackR && this.held && this.predCharge >= 0) {
+      const h = this.held, quick = this.now - this.predCharge < this.clickT(), c = quick ? 0.3 : this.aimC();
+      this.predCharge = -1; this.predChargeOff = this.now; this.chargeStart = -1;
+      if (this.throwsFree(h, quick)) this.predSwing = { h, t: this.now + PIG.swing, c, aimed: !quick && !G.lobby };
+    }
+    const s = this.predSwing;
+    if (s && this.now >= s.t) {
+      this.predSwing = null;
+      if (this.held === s.h) {
+        const v = this.throwVel(s.c, s.aimed, this.input.yaw, this.input.pitch, v1);
+        this.mine(() => G.audio.play('throw|whoosh', { pos: this.pos, vol: 0.4 + s.c * 0.6, pitch: 1.2 - s.c * 0.4 }));
+        this.predictRelease(s.h, v);
+      }
+    }
+  }
+  /** Does letting go of LMB with this thing throw it (light, not eaten / used / a weapon's whack)? Same rule on both sides. */
+  private throwsFree(h: Holdable, quick: boolean) {
+    const d = (h as Prop).def;
+    return this.light(h) && !(quick && snackOf(h)) && !(G.chain && d?.item) && !(quick && this.buzz > 0.2 && d?.food) && !weaponOf(h);
   }
   /** Player: my pose for the host (it follows it). */
   pose(): number[] {
