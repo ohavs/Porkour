@@ -30,7 +30,7 @@ const svgImg = (svg: string) => {
   return im;
 };
 
-interface Pin { x: number; z: number; kind: 'me' | 'pig' | 'bob' | 'stash' | 'cage' | 'mission' | 'wp'; color?: string; yaw?: number; label?: string }
+interface Pin { x: number; z: number; kind: 'me' | 'pig' | 'bob' | 'stash' | 'cage' | 'mission' | 'wp' | 'thing'; color?: string; yaw?: number; label?: string; ic?: 'wolf' | 'bee' }
 
 export class FarmMap {
   img: HTMLCanvasElement | null = null;
@@ -48,7 +48,7 @@ export class FarmMap {
   private nextMarks = 0; private marks: { x: number; z: number; color: string }[] = [];
   /** My own marker (click the Tab map). */
   wp: Waypoint;
-  private icons = { bob: svgImg(IC.bob), stash: svgImg(IC.stash), cage: svgImg(IC.lock), pig: svgImg(IC.pig), flag: svgImg(flagSvg(30)) };
+  private icons = { bob: svgImg(IC.bob), stash: svgImg(IC.stash), cage: svgImg(IC.lock), pig: svgImg(IC.pig), wolf: svgImg(IC.wolf), bee: svgImg(IC.bee), flag: svgImg(flagSvg(30)) };
 
   constructor(private game: Game, private bounds: { x0: number; x1: number; z0: number; z1: number }) {
     const css = document.createElement('style');
@@ -163,6 +163,14 @@ export class FarmMap {
     // a mission about Bob = his own icon says it (user s37: no pin on top of him)
     for (const mk of this.marks) if (!bobOn || Math.hypot(mk.x - bob.pos.x, mk.z - bob.pos.z) > 2.5) out.push({ x: mk.x, z: mk.z, kind: 'mission', color: mk.color });
     if (bobOn) out.push({ x: bob.pos.x, z: bob.pos.z, kind: 'bob' });
+    // (user s50) the dangers: wolves at night, the apiary + angry swarms
+    for (const w of (G.wolves as { pos: THREE.Vector3; state: string }[])) if (w.state !== 'gone' && w.state !== 'enter') out.push({ x: w.pos.x, z: w.pos.z, kind: 'thing', ic: 'wolf' });
+    const bees = f.bees as { hives: { x: number; z: number }[]; swarms: { on: boolean; show: THREE.Vector3 }[] } | undefined;
+    if (bees?.hives.length) {
+      let x = 0, z = 0; for (const h of bees.hives) { x += h.x; z += h.z; }
+      out.push({ x: x / bees.hives.length, z: z / bees.hives.length, kind: 'thing', ic: 'bee' });
+      for (const sw of bees.swarms) if (sw.on) out.push({ x: sw.show.x, z: sw.show.z, kind: 'thing', ic: 'bee' });
+    }
     if (this.wp.at) out.push({ x: this.wp.at.x, z: this.wp.at.z, kind: 'wp', color: WP_COLOR });
     for (const p of g.pigs) {
       if (p.absent || p === L) continue;
@@ -238,6 +246,7 @@ export class FarmMap {
           else if (p.kind === 'stash') h += `<i class="pi" ${at}">${IC.stash}</i>`;
           else if (p.kind === 'cage') h += `<i class="pi" ${at}">${IC.lock}</i>`;
           else if (p.kind === 'bob') h += `<i class="pi pb" ${at}">${IC.bob}</i>`;
+          else if (p.kind === 'thing') h += `<i class="pi pt" ${at}">${IC[p.ic!]}</i>`;
           else if (p.kind === 'pig') h += `<i class="pp" ${at};background:${p.color}">${IC.pig}</i>`;
           else h += `<i class="pme" ${at};transform:translate(-50%,-50%) rotate(${(Math.PI - (p.yaw ?? 0)).toFixed(3)}rad)"></i>`;
         }
@@ -286,7 +295,7 @@ export class FarmMap {
       return [W / 2 + px, W / 2 + py];
     };
     const ink = '#3b2412';
-    const order: Pin['kind'][] = ['stash', 'cage', 'mission', 'bob', 'pig', 'wp'];
+    const order: Pin['kind'][] = ['stash', 'cage', 'mission', 'thing', 'bob', 'pig', 'wp'];
     const pins = this.pins();
     for (const kind of order) for (const p of pins) {
       if (p.kind !== kind) continue;
@@ -301,6 +310,10 @@ export class FarmMap {
       } else if (kind === 'pig') {
         const r = 10 * dpr; c.fillStyle = p.color!; c.strokeStyle = ink; c.lineWidth = 2.2 * dpr; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
         if (this.icons.pig.complete) c.drawImage(this.icons.pig, x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6);
+      } else if (kind === 'thing') {   // a danger: a red-ringed badge
+        const r = 9 * dpr, im = this.icons[p.ic!]; c.fillStyle = '#fff1dc'; c.strokeStyle = '#c23b2e'; c.lineWidth = 2.4 * dpr;
+        c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
+        if (im.complete) c.drawImage(im, x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6);
       } else {
         const im = kind === 'bob' ? this.icons.bob : kind === 'stash' ? this.icons.stash : this.icons.cage, z = (kind === 'bob' ? 22 : 17) * dpr;
         if (im.complete) c.drawImage(im, x - z / 2, y - z / 2, z, z);
@@ -330,6 +343,8 @@ const CSS = `
 #farmMap .fmMap { cursor: crosshair; }
 #farmMap .fmPins .pi svg { width: 30px; height: 30px; filter: drop-shadow(0 2px 0 rgba(0,0,0,.35)); }
 #farmMap .fmPins .pb svg { width: 38px; height: 38px; }
+#farmMap .fmPins .pt { width: 30px; height: 30px; border-radius: 50%; background: #fff1dc; border: 3px solid #c23b2e; align-items: center; justify-content: center; }
+#farmMap .fmPins .pt svg { width: 22px; height: 22px; }
 #farmMap .fmPins .pp { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #3b2412; align-items: center; justify-content: center; box-sizing: border-box; }
 #farmMap .fmPins .pp svg { width: 22px; height: 22px; }
 #farmMap .fmPins .pme { width: 0; height: 0; border-left: 11px solid transparent; border-right: 11px solid transparent; border-bottom: 26px solid #fff6e6;

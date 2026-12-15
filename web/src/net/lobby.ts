@@ -1,5 +1,6 @@
 import { online, testAccount, type Peer, type RoomInfo } from './online';
 import { ui } from '../game/uiIcons';
+import { IC } from '../game/icons';
 import { askCode } from '../game/gate';
 import { profile, onProfile, googleEnabled, renderGoogleButton, refreshToken, setGuestName, signOut } from './auth';
 import { serverPick, serverUrl } from './config';
@@ -249,7 +250,7 @@ export class Lobby {
         break;
       case 'error':
         // (a friend's room from my own room's lobby: it's gone / full — I stay where I am)
-        if (this.inRoom && !this.isOpen && (m.code === 'notfound' || m.code === 'full')) { g.hud.toast(`⚠ ${t(('net.err.' + m.code) as Key)}`, 3); break; }
+        if (this.inRoom && !this.isOpen && (m.code === 'notfound' || m.code === 'full' || m.code === 'locked')) { g.hud.toast(`⚠ ${t(('net.err.' + m.code) as Key)}`, 3); break; }
         if (this.view === 'joining') this.view = 'browse';
         this.err = m.code; this.render();
         setTimeout(() => { this.err = ''; if (this.view === 'browse') this.render(); }, 4000);
@@ -356,7 +357,7 @@ export class Lobby {
       }).join('');
       body = `<h2>${esc(r.name)}</h2><div class="dim">${t('lobby.farm', { name: t(('farm.' + (asFarm(r.farm) ?? farmId())) as Key) })}</div>
         <div class="lcode">${t('net.code')} <b>${r.code}</b> <button class="chip small icn" data-a="invite">${ui('link', 20)}${t('net.copyInvite')}</button>
-          ${host ? `<label class="lchk"><input type="checkbox" id="lPub" ${r.public ? 'checked' : ''}> ${t('net.public')}</label>` : `<span class="dim">${r.public ? t('net.public') : t('net.private')}</span>`}</div>
+          ${host ? `<label class="lchk"><input type="checkbox" id="lPub" ${r.public ? 'checked' : ''}> ${t('net.public')}</label><label class="lchk" title="${esc(t('net.lockedD'))}"><input type="checkbox" id="lLock" ${r.locked ? 'checked' : ''}> ${IC.lock}${t('net.locked')}</label>` : `<span class="dim">${r.public ? t('net.public') : t('net.private')}${r.locked ? ` · ${t('net.locked')}` : ''}</span>`}</div>
         <div class="lcols"><div class="lcol">${slots}</div>
         <div class="lcol wide"><div id="lChat"></div><div class="lrow"><input class="tin" id="lMsg" dir="auto" maxlength="160" placeholder="${esc(t('net.say'))}"><button class="chip" data-a="say">↵</button></div></div></div>
         <div class="btns">${host ? `<button class="chip big go2 icn" data-a="start">${ui('play', 28)}${t('net.start')}</button>` : `<span class="lw">${t('net.waitHost')}</span>`}
@@ -402,7 +403,10 @@ export class Lobby {
       return p ? `<div class="pslot ${p.id === online.myId ? 'me' : ''}"><i class="dot" style="background:${hex(PLAYER_COLORS[i])}"></i>${this.peerHtml(p, host)}</div>`
         : `<button class="pslot add" data-a="friends" title="${esc(t('fr.invite'))}"><i class="dot" style="background:${hex(PLAYER_COLORS[i])}"></i>${ui('plus', 18)}${ui('people', 20)}</button>`;
     }).join('');
-    return `<div class="ptitle">${t('lobby.room')} <b>${r.code}</b><button class="chip small icn" data-a="invite" title="${esc(t('net.copyInvite'))}">${ui('link', 20)}</button></div>${slots}` +
+    // (user s50) locked = friends get in only with an invitation (invite / an accepted join request / the link)
+    const lock = host ? `<button class="chip small icn plock${r.locked ? ' on' : ''}" data-a="lock" role="switch" aria-checked="${!!r.locked}" title="${esc(t(r.locked ? 'net.lockedD' : 'net.openD'))}">${IC.lock}</button>`
+      : r.locked ? `<span class="plock on" title="${esc(t('net.lockedD'))}">${IC.lock}</span>` : '';
+    return `<div class="ptitle">${t('lobby.room')} <b>${r.code}</b><button class="chip small icn" data-a="invite" title="${esc(t('net.copyInvite'))}">${ui('link', 20)}</button>${lock}</div>${slots}` +
       `<div id="lChat" class="pchat"></div><div class="prow"><input class="tin" id="lMsg" dir="auto" maxlength="160" placeholder="${esc(t('net.say'))}"><button class="chip small" data-a="say">↵</button></div>` +
       `<div class="prow"><input class="tin code" id="pCode" dir="ltr" maxlength="4" placeholder="${esc(t('net.joinFriend'))}"><button class="chip small icn" data-a="joinc">${ui('enter', 18)}</button></div>` +
       (online.peers.size > 1 ? `<button class="chip small icn" data-a="leave">${ui('exit', 18)}${t('lobby.leave')}</button>` : '');
@@ -420,10 +424,12 @@ export class Lobby {
         if (this.joinIn(c)) return;
         online.leave(); const u = new URL(location.href); u.searchParams.set('room', c); u.searchParams.delete('lobby'); location.href = u.toString(); return;
       }
+      if (a === 'lock') { online.setRoom({ locked: !online.room?.locked }); return; }
       if (a === 'invite') { const link = inviteLink(); navigator.clipboard?.writeText(link).then(() => { b.textContent = t('net.copied'); setTimeout(() => (b.textContent = t('net.copyInvite')), 1500); }, () => prompt(t('net.copyInvite'), link)); return; }
     }));
     el.querySelectorAll<HTMLElement>('[data-kick]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); online.kick(+b.dataset.kick!); }));
     el.querySelector<HTMLInputElement>('#lPub')?.addEventListener('change', (e) => online.setRoom({ public: (e.target as HTMLInputElement).checked }));
+    el.querySelector<HTMLInputElement>('#lLock')?.addEventListener('change', (e) => online.setRoom({ locked: (e.target as HTMLInputElement).checked }));
     const pc = el.querySelector<HTMLInputElement>('#pCode');
     pc?.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') (el.querySelector('[data-a=joinc]') as HTMLElement)?.click(); });
     pc?.addEventListener('keyup', (e) => e.stopPropagation());
@@ -450,6 +456,7 @@ export class Lobby {
     q<HTMLInputElement>('#lCode')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.action('join'); });
     q<HTMLInputElement>('#lMsg')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.action('say'); });
     q<HTMLInputElement>('#lPub')?.addEventListener('change', (e) => online.setRoom({ public: (e.target as HTMLInputElement).checked }));
+    q<HTMLInputElement>('#lLock')?.addEventListener('change', (e) => online.setRoom({ locked: (e.target as HTMLInputElement).checked }));
     // typing in the lobby must not move the pig / trigger hotkeys
     this.el.querySelectorAll('input').forEach((i) => i.addEventListener('keydown', (e) => e.stopPropagation()));
   }
@@ -485,7 +492,7 @@ export class Lobby {
 }
 
 /** (+ which server the room is on when it isn't the first one: everyone meets on the same server) */
-export const inviteLink = () => `${location.origin}${location.pathname}?room=${online.room?.code ?? ''}${serverPick() ? `&srv=${serverPick()}` : ''}`;
+export const inviteLink = () => `${location.origin}${location.pathname}?room=${online.room?.code ?? ''}${online.room?.locked && online.roomKey ? `&k=${online.roomKey}` : ''}${serverPick() ? `&srv=${serverPick()}` : ''}`;
 
 /** Leave the online game: reload into the lobby (the world is rebuilt fresh). */
 export function backToLobby() {

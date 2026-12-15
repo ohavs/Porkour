@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RAPIER, world, groups, L, owners, raycast, ignorePair, SEE_THROUGH } from '../core/physics';
 import { Synced } from '../core/synced';
 import { clamp, dampAngle, wrapAngle } from '../core/util';
-import { G, ADMIN, ignored, type Holdable, type Cloud } from '../game/ctx';
+import { G, ADMIN, ignored, clang, type Holdable, type Cloud } from '../game/ctx';
 import type { Pig } from '../pig/pig';
 import type { Cage } from '../world/cage';
 import type { Rect } from '../world/terrain';
@@ -21,6 +21,7 @@ import { GATE, type Gate, type Gates } from '../world/gates';
 import { LOO, looFirst, looEvery, type Outhouse } from '../world/outhouse';
 import { PHONE, type Phones } from '../world/phone';
 import { NAP, type Hammock } from '../world/hammock';
+import { HEIST, type Heist } from '../world/heist';
 import { BED, type Farmhouse } from '../world/farmhouse';
 import { COFFEE, type Porch } from '../world/porch';
 import { YARD } from '../world/yard';
@@ -109,8 +110,10 @@ export interface Chore {
 type State = 'routine' | 'investigate' | 'suspect' | 'chase' | 'search' | 'windup' | 'lunge' | 'recover' | 'carry' | 'dust'
   | 'stagger' | 'down' | 'cough' | 'fist' | 'pant' | 'guard' | 'slapWind' | 'slap' | 'taunt' | 'dance' | 'shoo' | 'sleep' | 'off' | 'tidy'
   | 'aim' | 'shoot' | 'setTrap' | 'market' | 'away' | 'gate' | 'job' | 'loo' | 'inLoo' | 'phone' | 'onPhone' | 'toHammock' | 'hammock'
-  | 'hot' | 'cool' | 'dunk' | 'meal' | 'shower' | 'inShower';
+  | 'hot' | 'cool' | 'dunk' | 'meal' | 'shower' | 'inShower' | 'toCar' | 'drive';
 
+/** States he drops for a car chase (not: asleep / in the loo / shower / hammock — he comes once he's out). */
+const CAR_FROM = new Set<string>(['routine', 'investigate', 'search', 'suspect', 'chase', 'dust', 'dance', 'tidy', 'setTrap', 'gate', 'job', 'loo', 'phone', 'onPhone', 'toHammock', 'meal', 'shower', 'pant', 'fist', 'taunt', 'guard', 'market']);
 /** (s42 audit) Coffee breaks at these game hours; another coffee / shower this long after the last one while a mission
  *  needs it (s). */
 export const BREAKS = { coffee: [9.4, 15.6], coffeeAgain: 120, showerAgain: 150 };
@@ -251,7 +254,7 @@ export class Farmer {
    * Toilet breaks (world/outhouse.ts): when the next one is due, the outhouse he's using, when he comes out, a noise /
    * knock he heard in there (he looks there when he's out), banging on a bolted / fallen-over door, stuck under it.
    */
-  private looNext = looFirst(); loo: Outhouse | null = null; private looUntil = 0; private looHeard: THREE.Vector3 | null = null;
+  private looNext = looFirst(); loo: Outhouse | null = null; private looUntil = 0; private looIn = 0; private looHeard: THREE.Vector3 | null = null;
   private looBanging = false; private looBangStart = 0; private looBang = 0; private looStuck = false; private looHeave = false;
   /**
    * The phone (world/phone.ts): the call he already reacted to, when the call / his "Hello?" ends, when the line went
@@ -270,7 +273,7 @@ export class Farmer {
   private bedRest = false; private bedAt = new THREE.Vector3(); private bedWake = 0; private bedHeard: THREE.Vector3 | null = null;
   /** Lying in his bed right now (host and players). */
   get inBed() { return this.state === 'sleep' && this.bedRest; }
-  private phoneCall = -1; private phoneUntil = 0; private phoneDeadT = 0; private phoneChat = 0; private phoneGlance = 0; private glanceT = -10; private glanceDir = 1;
+  private phoneCall = -1; phoneUntil = 0; private phoneDeadT = 0; private phoneChat = 0; private phoneGlance = 0; private glanceT = -10; private glanceDir = 1;
   /**
    * The coffee break (world/porch.ts): his next sip, whether this sip reached his lips yet; after a spiked cup: what
    * was in it (1 hot sauce / 2 mud) and the spot by the pond where he dunks his head.
@@ -344,6 +347,7 @@ export class Farmer {
     if (this.state === 'onPhone' && s !== 'onPhone') { (G.phones as Phones | null)?.hangUp(); this.lookYaw = 0; }
     if (this.state === 'hammock' && s !== 'hammock') { (G.hammock as Hammock | null)?.climbOut(); this.body.setEnabled(true); this.parts.setEnabled(true); }
     if (this.state === 'meal' && s !== 'meal') this.leaveMeal();
+    if (this.state === 'drive' && s !== 'drive') this.outOfCar();
     if (this.state === 'inShower' && s !== 'inShower') { (G.shower as Shower | null)?.bobLeave(); this.body.setEnabled(true); this.parts.setEnabled(true); this.visual.root.visible = true; }
     this.state = s; this.stateT = this.now;
   }
@@ -418,6 +422,8 @@ export class Farmer {
     this.showered1 = false; this.showered2 = false; this.showerBy = this.now + 45; this.eveHour = SHOWER.eveHour + Math.random() * SHOWER.eveSpread; this.showerHeard = null;
     this.phoneCall = -1;
     if (this.state === 'hammock') { (G.hammock as Hammock | null)?.climbOut(); this.body.setEnabled(true); this.parts.setEnabled(true); }
+    if (this.state === 'drive' || this.state === 'toCar') { (G.heist as Heist | null)?.bobOut(); this.state = 'routine'; this.body.setEnabled(true); this.parts.setEnabled(true); }
+    this.carWant = false;
     this.napped = false; this.napHour = -1; this.napHeard = null; this.afterStun = null; this.setMud(0);
     if (this.level) { this.level = 0; G.events.push({ type: 'alert', why: '0', text: 'down' }); }
     this.parts.snap();
@@ -474,6 +480,7 @@ export class Farmer {
     if (this.state === 'inLoo') { this.looStep(); return; }
     if (this.state === 'inShower') { this.showerStep(); return; }
     if (this.state === 'hammock') { this.napStep(); return; }
+    if (this.state === 'drive') { this.driveStep(); return; }
     if (this.seated) { this.seatStep(dt); return; }
     const p = this.body.translation(); this.pos.set(p.x, p.y - CENTER, p.z);
     const lv = this.body.linvel(); this.vel.set(lv.x, lv.y, lv.z);
@@ -488,6 +495,15 @@ export class Farmer {
     if (this.sheetProp && this.now > this.sheetUntil) {
       const sp = this.sheetProp; this.sheetProp = null;
       if (sp.banked && !sp.smashed) sp.unbank(v1.copy(this.pos).addScaledVector(this.forward, 0.7), this.yaw);
+    }
+    // his jeep's been stolen (world/heist.ts): off to his pickup as soon as he's free
+    if (this.carWant) {
+      const hs = G.heist as Heist | null;
+      if (!hs || hs.phase !== 2) this.carWant = false;
+      else if (!this.carrying && !this.stunUntil && CAR_FROM.has(this.state)) {
+        this.carWant = false; this.stopRiding(); this.dropProp(); this.doing = false; this.path = []; this.target = null; this.hunt = null;
+        this.go('toCar'); this.voice('hey', 1);
+      }
     }
     // stuns: cough / stagger / down end → resume
     if (this.stunUntil && this.now > this.stunUntil) {
@@ -597,6 +613,7 @@ export class Farmer {
       case 'phone': want = this.phoneWalk(dt); break;
       case 'onPhone': want = this.phoneStep(dt); break;
       case 'toHammock': want = this.napWalk(dt); break;
+      case 'toCar': want = this.carWalk(dt); break;
       case 'hot': this.hotStep(); break;
       case 'cool': want = this.coolStep(dt); break;
       case 'dunk': this.dunkStep(dt); break;
@@ -690,6 +707,8 @@ export class Farmer {
       const pr = o as unknown as { bobT?: number };
       const own = G.time - (pr.bobT ?? -10) > 1.2 ? ov.length() : 0;
       if (pr.bobT !== undefined && own <= 2.4) pr.bobT = G.time;
+      // (user s50) anything thrown at him while he's on the phone spoils the call
+      if (this.state === 'onPhone' && own > 2.4 && rel > 2.4) this.disturbCall();
       if (br.def?.fragile && rel > 2.5 && own > 2.5 && !br.banked) { br.smash?.('bob'); this.splatted(ov, br.def.id); return; }
       // a cheese wheel rolled into him (farm 3): bowled over like a skittle
       if ((br.def?.id === 'cheeseWheel' || br.def?.id === 'prizeCheese') && rel > 3.2 && own > 2.4) { this.cheesed(ov, br.def.id === 'prizeCheese'); return; }
@@ -698,6 +717,12 @@ export class Farmer {
       // s41: Bob's bed sheet thrown at him = over his head; a full bucket of water = soaked
       if (br.def?.id === 'sheet' && rel > 2.6 && own > 2.6) { if (this.sheeted(o as unknown as Prop)) return; }
       if (br.def?.id === 'waterBucket' && rel > 3 && own > 3 && (o as unknown as Prop).left > 0.3) { const bk = o as unknown as Prop; bk.setLeft(0); this.doused(null); }
+      // s50: the jeep (pigs at the wheel) into him at speed
+      // (the car itself must be moving: he used to run into his own parked pickup and fall flat; his own pickup never)
+      if ((o as unknown as { kind?: string }).kind === 'car') {
+        if (o === (G.heist as { jeep?: unknown } | null)?.jeep && rel > 4.5 && ov.length() > 3.5) this.carHit(v2.copy(ov));
+        return;
+      }
       // farm 5: a pig sledding into him at speed: bowled over
       if (br.def?.id === 'sled' && rel > 4.5 && (G.pigs as { seat: number }[]).some((p) => p.seat >= 0 && G.sleds?.list.some((x) => x.seat === p.seat && x.pr === (o as unknown)))) { this.sledded(ov); return; }
       if (rel < 6.5 || o.mass < 2) return;
@@ -767,6 +792,11 @@ export class Farmer {
   private sleepStep(dt: number) {
     this.sleepT += dt;
     if (this.phaseNow() === 'day') { this.wake(); return; }
+    // (user s50: "an outhouse mission, 3 minutes and he never went in" — it was night) nature calls at night too, while
+    // an outhouse mission is open: he gets up, shuffles over in the dark, and back to bed after
+    if (this.sleepT > 15 && this.now > this.looNext && !marketHours() && this.looPick()) {
+      this.wake(); this.looNow(false); this.voice('mutter', 0.6); return;
+    }
     if (this.bedRest) { this.bedStep(dt); return; }
     if (Math.random() < dt * 0.3) G.audio.play('snore', { pos: this.zones.door, vol: 0.6, minGap: 2 });
     for (const n of G.noises) {
@@ -942,7 +972,7 @@ export class Farmer {
       }
     }
     // stolen loot lying around where it doesn't belong: he takes it back
-    if (this.state === 'routine' && !this.carrying && this.now > this.looNext + 2 && (this.phaseNow() !== 'night' || this.nightFarm) && !marketHours() && this.looPick()) { this.looNow(false); this.voice('mutter', 0.6); return; }
+    if (this.state === 'routine' && !this.carrying && this.now > this.looNext + 2 && !marketHours() && this.looPick()) { this.looNow(false); this.voice('mutter', 0.6); return; }
     if (this.state === 'routine' && !this.carrying && this.now > this.tidyScan) {
       this.tidyScan = this.now + 0.5;
       const p = this.spotLoot(v);
@@ -1249,7 +1279,8 @@ export class Farmer {
     if (c.anim === 'look') this.lookYaw = Math.sin((this.now - this.choreUntil + c.dur) * 1.6) * 0.75;
     if (c.anim === 'nap' && Math.random() < dt * 0.25) this.voice('snore', 0.5);
     if (c.id === 'paper' && G.porch) { this.coffeeStep(); if (this.state !== 'routine' || !this.doing) return 0; }
-    if (this.now > this.choreUntil && !this.sipping) this.nextChore();
+    const pcS = c.id === 'paper' ? G.porch as Porch | null : null;
+    if (this.now > this.choreUntil && !this.sipping && !(pcS?.spiked && pcS.full && pcS.mugHome())) this.nextChore();
     return 0;
   }
 
@@ -1261,6 +1292,9 @@ export class Farmer {
     const pc = G.porch as Porch;
     if (!pc.phase) { pc.begin(); this.sipNext = this.now + 1.5 + Math.random() * 2; G.events.push({ type: 'bobCoffee' }); }
     if (this.sipSoon && pc.phase === 1) { this.sipNext = this.now; this.sipSoon = false; }
+    // (user s50: "the hot sauce went in but the mission didn't finish" — the break ended before his next sip) spiked =
+    // his next sip comes within 1.5 s, and he doesn't get up before it
+    if (pc.spiked && pc.full && pc.phase === 1 && this.sipNext > this.now + 1.5) this.sipNext = this.now + 1.5;
     if (pc.phase === 1 && this.now > this.sipNext) {
       if (!pc.mugHome()) { this.mugGone(pc); return; }
       pc.startSip(); this.tasted = false;
@@ -1590,7 +1624,7 @@ export class Farmer {
     if (napOk && !this.napped) return nap();
     if (coffee(false)) return false;          // (the chore itself runs next)
     // nature calls: between two chores, off to the outhouse (a breathing window for the pigs)
-    if ((phase !== 'night' || this.nightFarm) && this.now > this.looNext && !marketHours()) {   // (farm 4: the night is its day)
+    if (this.now > this.looNext && !marketHours()) {   // (s50: at night too — he'd go before bed / gets up for it)
       const o = this.looPick();
       if (o) { this.loo = o; this.go('loo'); this.voice('mutter', 0.6); G.events.push({ type: 'bobLoo' }); return true; }
       this.looNext = this.now + 20;
@@ -1788,6 +1822,11 @@ export class Farmer {
     if (sip) this.sipSoon = true;
   }
   private sipSoon = false;
+  /** His coffee was just spiked (porch.ts): on a break = he sips in a moment; not = his next break comes soon. */
+  coffeeSpiked() {
+    if (this.state === 'routine' && this.doing && this.chores[this.choreIdx]?.id === 'paper') return;   // (coffeeStep sees it)
+    this.coffeeAgainAt = Math.min(this.coffeeAgainAt, this.now + 20);
+  }
 
   // ================================================================== his shower (world/shower.ts)
   private showered1 = false; private showered2 = false; private showerBy = 45; private eveHour = SHOWER.eveHour;
@@ -1893,6 +1932,63 @@ export class Farmer {
     if (this.carrying) this.release(false);
     this.stopRiding(); this.doing = false; this.path = []; this.target = null; this.hunt = null; this.napped = true;
     if (inside) this.enterNap(h); else { this.go('toHammock'); G.events.push({ type: 'bobNap' }); }
+  }
+  // ================================================================== his jeep stolen (world/heist.ts)
+  private carWant = false;
+  /** The pigs drove off in his jeep: he heard the engine. */
+  carStolen() { this.carWant = true; if (this.gone && this.state !== 'away') this.wake(); }
+  /** Nobody's in the jeep any more / it's wrecked: out of his pickup, he goes looking there. */
+  carGiveUp() {
+    this.carWant = false;
+    const hs = G.heist as Heist | null;
+    if (this.state === 'drive') { this.go('routine'); if (hs) this.startSearch(hs.jeep.pos.clone(), null, 2); }
+    else if (this.state === 'toCar') this.backToWork();
+  }
+  private carWalk(dt: number) {
+    const hs = G.heist as Heist | null;
+    this.activity = 'bob.toCar';
+    if (!hs || hs.phase !== 2 || this.now - this.stateT > HEIST.walkMax) { this.backToWork(); return 0; }
+    const d = this.moveTo(hs.bobDoor(v1), BOB.run, dt);
+    if (d < 1.2 || (d < 2.6 && this.stuck >= 2)) {
+      this.stuck = 0; this.path = [];
+      this.body.setEnabled(false); this.parts.setEnabled(false); this.vel.set(0, 0, 0);
+      this.go('drive'); hs.bobIn();
+      G.audio.play('clunk', { pos: this.pos, vol: 0.9 });
+      this.voice('grr', 1);
+      return 0;
+    }
+    return BOB.run;
+  }
+  /** At the wheel: he sits in his pickup (the heist drives it); his body rides along, switched off. */
+  private driveStep() {
+    const hs = G.heist as Heist | null;
+    this.activity = 'bob.carChase';
+    if (!hs || hs.bob !== 2) { this.go('routine'); return; }
+    const sp = hs.pickup.seatAt(0, v1);
+    this.body.setTranslation({ x: sp.x, y: sp.y - 0.55 + CENTER, z: sp.z }, false);
+    this.pos.set(sp.x, sp.y - 0.55, sp.z);
+    const lv = hs.pickup.body.linvel(); this.vel.set(lv.x, 0, lv.z);
+    this.yaw = hs.pickup.yaw();
+  }
+  private outOfCar() {
+    const hs = G.heist as Heist | null;
+    if (hs) {
+      hs.bobOut();
+      const d = hs.bobDoor(v1); d.y = Math.max(d.y, G.terrain.height(d.x, d.z));
+      this.body.setTranslation({ x: d.x, y: d.y + CENTER + 0.1, z: d.z }, true);
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      this.pos.copy(d);
+    }
+    this.body.setEnabled(true); this.parts.setEnabled(true); this.visual.root.visible = true;
+  }
+  /** His own stolen jeep (or the pickup) ran him over. */
+  private carHit(dir: THREE.Vector3) {
+    if ((this.hitBy.get('car') ?? -10) > this.now - 1.5) return;
+    this.hitBy.set('car', this.now);
+    G.audio.play('metal', { pos: this.pos, vol: 1.2, pitch: 0.7 });
+    G.events.push({ type: 'carBob' });
+    this.raise('splat');
+    this.bullHit(dir);
   }
   private napWalk(dt: number) {
     const h = G.hammock as Hammock | null;
@@ -2061,6 +2157,18 @@ export class Farmer {
     if (this.now > this.phoneUntil) { ph.hangUp(); this.voice(Math.random() < 0.4 ? 'ha' : 'mutter', 0.7); this.backToWork(); }
     return 0;
   }
+  /**
+   * Hit / rammed / farted on / something thrown at him mid-call (user s50: "disturb his call" — the old "unplug the jack"
+   * wasn't clear): he slams the receiver down ("hangUp"), furious, and looks round for whoever did that.
+   */
+  private disturbCall() {
+    const ph = G.phones as Phones | null;
+    if (this.state !== 'onPhone' || !ph?.off || ph.ring !== 1 || ph.dead) return;
+    ph.hangUp(true); this.yell = 1; this.voice('grr'); this.raise('prank');
+    G.events.push({ type: 'hangUp' });
+    this.backToWork();
+    this.startSearch(this.pos.clone(), null, 2);
+  }
   /** The receiver at his ear (render): his right hand, the earpiece toward his head. */
   onPhoneHand(out: THREE.Vector3, q: THREE.Quaternion) {
     if (this.state !== 'onPhone' || this.asleep) return false;
@@ -2081,11 +2189,21 @@ export class Farmer {
     for (const o of G.loos as Outhouse[]) { if (!o.usable) continue; const d = o.base.distanceTo(this.pos); if (d < bd) { bd = d; best = o; } }
     return best;
   }
+  /** The hammock's timer (user s50): [when, 0] = his nap, [when, 1] = when he wakes; only while a nap mission is open. */
+  napTimer(): [number, number] {
+    if (this.state === 'hammock') return [this.napUntil, 1];
+    if (this.state === 'toHammock' || !G.hammock) return [0, 0];
+    if (!G.missionOpen('hammockFlip') && !(G.missionOpen('mudFace') && !(G as { house?: unknown }).house)) return [0, 0];
+    if (this.napHourPast()) return [0, 0];   // overdue = at his next break: no number
+    return [this.now + ((this.napHour - G.hour + 24) % 24) * G.secsPerHour, 0];
+  }
   /** The outhouse's timer (user s35): [when, 0] = his next visit, [when, 1] = when he comes out; [0, 0] = none. */
   looTimer(o: Outhouse): [number, number] {
     if (this.state === 'inLoo') return this.loo === o ? [this.looUntil, 1] : [0, 0];
     if (this.state === 'loo') return [0, 0];
-    return this.looPick() === o ? [Math.max(this.looNext, this.now + 1), 0] : [0, 0];
+    // (s50: it read 0:01 for minutes) overdue = he goes at the first moment he's free: no number then (the hut's
+    // timer hides) — it only counts down to a real next visit
+    return this.looPick() === o && this.looNext > this.now ? [this.looNext, 0] : [0, 0];
   }
   /** Admin: off to the outhouse now / straight inside. */
   looNow(inside = false) {
@@ -2112,7 +2230,7 @@ export class Farmer {
     this.stopRiding(); this.dropProp(); this.doing = false; this.path = [];
     o.enter();
     this.go('inLoo'); this.loo = o; this.activity = 'bob.inLoo';
-    this.looUntil = this.now + LOO.time * (0.85 + Math.random() * 0.3);
+    this.looIn = this.now; this.looUntil = this.now + LOO.time * (0.85 + Math.random() * 0.3);
     this.looNext = this.now + looEvery();
     this.looHeard = null; this.looBanging = false; this.looStuck = false; this.looHeave = false;
     this.yaw = Math.atan2(-o.front.x, -o.front.z);
@@ -2130,7 +2248,7 @@ export class Farmer {
       const d = Math.hypot(n.x - o.base.x, n.z - o.base.z);
       if (d < Math.min(LOO.hear, n.radius) * ALERT.hear[this.level] * modHear() && d > 0.1) {
         if (!this.looHeard) this.voice('huh', 0.7);
-        this.looHeard = new THREE.Vector3(n.x, n.y, n.z); this.looUntil = Math.min(this.looUntil, this.now + LOO.hurry);
+        this.looHeard = new THREE.Vector3(n.x, n.y, n.z); this.looUntil = this.looCut(LOO.hurry);
       }
     }
     if (o.tipping) return;   // falling over: `looTipped` once it lands
@@ -2196,12 +2314,15 @@ export class Farmer {
     this.parts.matchVelocity();
     G.events.push({ type: 'looFlung' });
   }
+  /** A noise / knock cuts his stay short — but never under `LOO.minStay` from going in (user s50: he came out after 2 s,
+   * nobody could bolt / tip it). */
+  private looCut(hurry: number) { return Math.min(this.looUntil, Math.max(this.now + hurry, this.looIn + LOO.minStay)); }
   /** A pig knocked on / rocked the outhouse while he's in there: he hurries out to see who it was. */
   looKnock(o: Outhouse) {
     if (this.state !== 'inLoo' || this.loo !== o || this.looBanging) return;
     if (!this.looHeard) this.voice('huh', 0.8);
     this.looHeard = o.doorstep.clone().addScaledVector(o.front, 2);
-    this.looUntil = Math.min(this.looUntil, this.now + LOO.hurry);
+    this.looUntil = this.looCut(LOO.hurry);
   }
 
   // ================================================================== market day
@@ -2228,7 +2349,7 @@ export class Farmer {
    * recognise it up close; otherwise it's "a pig over there" — only what it does when he gets there counts. */
   tipOff(p: Pig, at: THREE.Vector3, known = false) {
     if (this.state === 'away') { this.awayTip = at.clone(); this.awayTipPig = p; return; }   // he'll hear about it later
-    if (this.state === 'inLoo') { this.looHeard = at.clone(); this.looUntil = Math.min(this.looUntil, this.now + 1.5); return; }   // he hurries
+    if (this.state === 'inLoo') { this.looHeard = at.clone(); this.looUntil = this.looCut(1.5); return; }   // he hurries
     if (this.state === 'inShower') { this.showerHeard = at.clone(); this.showerUntil = Math.min(this.showerUntil, this.now + 1.5); return; }
     if (this.state === 'off' || this.state === 'down' || this.carrying) return;
     if (this.state === 'sleep') { this.wake(at); return; }
@@ -2288,6 +2409,7 @@ export class Farmer {
       const k = clamp(1.15 - d / (ALERT.gunMax + 3), 0.4, 1);
       p.knock(v3.copy(f).multiplyScalar(ALERT.gunPush * k).setY(5.5 * k), true);
       p.hurt(ALERT.gunDmg * k, 'shot');
+      if (p.shotHit() && !p.gulag && !p.out) p.baconSoon();
       G.audio.play('squeal', { pos: p.pos, vol: 1 });
       G.fx.bits(v2.copy(p.pos).setY(p.pos.y + 0.4), { count: 18, color: 0xffffff, speed: 4, up: 2, life: 0.5, size: 0.07, grow: 0, grav: 8, alpha: 1 });
       G.shakeFor(p, 0.6);
@@ -2410,8 +2532,7 @@ export class Farmer {
     this.hitBy.set('weapon', this.now);
     G.events.push({ type: 'whacked' });
     // the funny metal clang (user s35: a meme sound — `metalpipe` once the user drops it in sfx_user; till then the clank)
-    if (G.audio.has('metalpipe')) G.audio.play('metalpipe', { pos: v1.copy(this.pos).setY(this.pos.y + 1.7), vol: 1, minGap: 0.4 });
-    else G.audio.play('metal', { pos: v1.copy(this.pos).setY(this.pos.y + 1.7), vol: 1, pitch: 0.75 });
+    clang(v1.copy(this.pos).setY(this.pos.y + 1.7));
     this.hit(dmg, dir, true, 1.8);
   }
 
@@ -2524,6 +2645,7 @@ export class Farmer {
   /** `longK`: how much longer he stays down / staggered (user s35: a weapon's whack and a fireball knock him out longer). */
   private hit(dmg: number, dir: THREE.Vector3, blame = true, longK = 1) {
     if (this.state === 'down') return;
+    this.disturbCall();
     this.stopRiding();
     const winded = this.state === 'pant' || this.state === 'cough' || this.state === 'dance' ? 1.5 : 1;
     this.poise += dmg * winded; this.poiseT = this.now;
@@ -2554,6 +2676,8 @@ export class Farmer {
     }
   }
 
+  /** A stun he brought on himself (his own step on a mine on his rounds): no mission counts it. */
+  private selfStun = false;
   private stun(kind: 'down' | 'stagger' | 'cough', secs: number) {
     if (kind !== 'cough' && this.carrying) this.release(false);
     this.stopRiding();
@@ -2568,11 +2692,11 @@ export class Farmer {
       G.audio.play('thud|body', { pos: this.pos, vol: 1, pitch: 0.7 });
       G.audio.play('bob_down', { pos: this.pos, vol: 1 });
       G.fx.shake(0.4);
-      G.events.push({ type: 'knockdown' });
+      G.events.push({ type: 'knockdown', why: this.selfStun ? 'self' : undefined });
       this.raise('down');
       this.poise = 0;
     }
-    if (kind === 'stagger') { G.events.push({ type: 'stagger' }); this.raise('stagger'); }   // poise keeps stacking: more hits now = knock-down
+    if (kind === 'stagger') { G.events.push({ type: 'stagger', why: this.selfStun ? 'self' : undefined }); this.raise('stagger'); }   // poise keeps stacking: more hits now = knock-down
     this.doing = false;
     this.go(kind); this.stunUntil = this.now + secs;
   }
@@ -2683,15 +2807,17 @@ export class Farmer {
   }
 
   /** He stepped on a mine (world/mines.ts): sky-high, then flat on his back (a knock-down); close by: a stagger. */
-  mined(at: THREE.Vector3, onIt: boolean) {
+  mined(at: THREE.Vector3, onIt: boolean, lured = true) {
     if (this.asleep || this.state === 'off' || this.state === 'away') return;
     if (!onIt) { this.startle(at); return; }
     if (this.carrying) this.release(false);
     this.voice('oops', 1);
     this.raise('down');
-    G.events.push({ type: 'mineBob' });
+    // (on his own rounds: no mission counts — the knock-down's own event says 'self')
+    if (lured) G.events.push({ type: 'mineBob' });
     const dir = v2.set(this.pos.x - at.x + (Math.random() - 0.5) * 0.4, 0, this.pos.z - at.z + (Math.random() - 0.5) * 0.4).normalize();
-    if (this.state !== 'down') this.hit(BOB.knockdown + 30, dir.clone(), false);
+    this.selfStun = !lured;
+    try { if (this.state !== 'down') this.hit(BOB.knockdown + 30, dir.clone(), false); } finally { this.selfStun = false; }
     const lv = this.body.linvel();
     this.body.setLinvel({ x: lv.x + dir.x * 2, y: 10, z: lv.z + dir.z * 2 }, true);
     this.parts.matchVelocity?.();
@@ -2825,6 +2951,7 @@ export class Farmer {
 
   private cough() {
     if (this.state === 'down' || this.state === 'stagger') return;
+    this.disturbCall();
     this.stun('cough', BOB.cough);
     G.events.push({ type: 'bobCough' });
     this.raise('cough');
@@ -2962,6 +3089,7 @@ export class Farmer {
       r.rotateOnWorldAxis(v1.set(this.flinchV.z, 0, -this.flinchV.x).normalize(), this.flinchV.length() * 0.5);
     }
     if (this.state === 'hammock' && G.hammock) { (G.hammock as Hammock).bobPose(r.position, r.quaternion); this.vq.copy(r.quaternion); }
+    if (this.state === 'drive' && G.heist) { (G.heist as Heist).bobPose(r.position, r.quaternion); this.vq.copy(r.quaternion); }
     if (this.inBed && (G.house as Farmhouse | null)?.bed) { (G.house as Farmhouse).bedPose(r.position, r.quaternion); this.vq.copy(r.quaternion); }
     const lunch = G.lunch as Lunch | null;
     if (this.state === 'meal' && lunch && (lunch.ph === PH.Sit || lunch.ph === PH.Eat)) {   // on his kitchen chair (lowering onto it)
@@ -2983,7 +3111,7 @@ export class Farmer {
       speed: Math.hypot(this.vel.x, this.vel.z), run: this.chasing || this.state === 'chase' || this.state === 'shoo' || this.state === 'cool', anim, at: this.now - this.stateT,
       t: this.now, dt, angry: this.chasing || this.state === 'carry' || this.state === 'fist' || this.state === 'shoo' ? 1 : this.state === 'suspect' ? 0.5 : 0,
       yell: this.yell, lookYaw: this.lookYaw, carrying: holding, flashlight: fl, limp, flop, rel: this.relQ, hand,
-      weapon: this.weapon, fury: this.state === 'hot' || this.state === 'cool' ? 1 : this.level / 3,
+      weapon: this.state === 'drive' ? 'gun' : this.weapon, fury: this.state === 'hot' || this.state === 'cool' ? 1 : this.level / 3,
       sip: anim === 'sip' ? (this.now - ((G.porch as Porch | null)?.sipT0 ?? 0)) / COFFEE.sip : 0,
       meal: anim === 'eat' ? (this.now - (lunch?.biteT0 ?? -10)) / MEAL.fork : anim === 'dish' ? (this.now - (lunch?.t0 ?? 0)) / MEAL.dish : 0,
       fire: Math.max((G.porch as Porch | null)?.spat === 1 ? 1 : 0, lunch?.spat === 1 ? 1 : 0), soot: Math.min(1, Math.max(0, (this.sootUntil - this.now) / 8)),
@@ -3026,6 +3154,8 @@ export class Farmer {
   private animFor(): FarmerAnim {
     if (this.debugAnim) return this.debugAnim;
     switch (this.state) {
+      case 'drive': return 'ride';
+      case 'toCar': return 'idle';
       case 'routine': return this.riding ? 'ride' : this.doing ? ((G.porch as Porch | null)?.phase === 2 && this.chores[this.choreIdx].id === 'paper' ? 'sip' : this.chores[this.choreIdx].anim) : 'idle';
       case 'search': return 'look';
       case 'suspect': return 'suspect';

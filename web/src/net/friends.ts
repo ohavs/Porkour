@@ -16,7 +16,7 @@ interface Pop { id: number; kind: 'invite' | 'ask' | 'friend'; from: { num: stri
 /**
  * Friends (user 2026-12-14): my name (changeable) + my unique #id, search by name / #id, add, requests, the list with
  * who's online and where (lobby / playing, how full), invite a friend to my room, ask to join theirs. Every request
- * button rests 30 s after use (the server enforces it too) and shows what happened: sent ✓, a countdown, declined ✕.
+ * button rests 10 s after use (the server enforces it too) and shows what happened: sent ✓, a countdown, declined ✕.
  * Popups (top of the screen, also in a round): an invite / a join request / a friend request = ✓ / ✕.
  */
 export class FriendsUI {
@@ -76,7 +76,7 @@ export class FriendsUI {
     const num = String(m.num ?? ''), now = Date.now();
     const rest = (secs: number) => this.notes.set(num, { k: m.k, at: now, until: now + secs * 1000 });
     switch (m.k) {
-      case 'sent': case 'invited': case 'asked': rest(m.s ?? 30); break;
+      case 'sent': case 'invited': case 'asked': rest(m.s ?? 10); break;
       case 'wait': rest(m.s ?? 5); break;
       case 'declined': case 'accepted': case 'offline': case 'full': case 'noroom': case 'here': case 'expired':
         this.notes.set(num, { k: m.k, at: now, until: Math.max(now, this.notes.get(num)?.until ?? 0) });
@@ -169,13 +169,15 @@ export class FriendsUI {
     if (Date.now() - n.at > 60_000 && left <= 0) return '';
     const icon: Record<string, string> = { sent: '✓', invited: '✓', asked: '✓', wait: '⏳', declined: '✕', accepted: '✔', offline: '💤', full: '🚫', noroom: '…', here: '✔', expired: '⌛' };
     const word: Record<string, Key> = { sent: 'fr.n.sent', invited: 'fr.n.sent', asked: 'fr.n.sent', wait: 'fr.n.wait', declined: 'fr.n.declined', accepted: 'fr.n.accepted', offline: 'fr.n.offline', full: 'fr.n.full', noroom: 'fr.n.noroom', here: 'fr.n.here', expired: 'fr.n.expired' };
-    return `<span class="fst ${n.k}" title="${esc(t(word[n.k] ?? 'fr.n.sent'))}">${icon[n.k] ?? ''} ${t(word[n.k] ?? 'fr.n.sent')}${left > 0 ? ` <b dir="ltr">${left}</b>` : ''}</span>`;
+    // (user s50: no words on it — the icon + the seconds left; the word is in the tooltip)
+    if (left <= 0 && (n.k === 'accepted' || n.k === 'here')) return '';
+    return `<span class="fst ${n.k}" title="${esc(t(word[n.k] ?? 'fr.n.sent'))}">${icon[n.k] ?? ''}${left > 0 ? ` <b dir="ltr">${left}</b>` : ''}</span>`;
   }
   private resting(num: string) { return (this.notes.get(num)?.until ?? 0) > Date.now(); }
   private resultRow(r: { num: string; name: string; picture: string; online: boolean; rel: string }) {
-    const btn = r.rel === 'none' ? (this.resting(r.num) ? this.noteHtml(r.num) : `<button class="chip go sm icn" data-add="${r.num}">${ui('plus', 18)}${t('fr.add')}</button>`)
-      : r.rel === 'out' ? `<span class="fst sent">✓ ${t('fr.n.sent')}</span>`
-      : r.rel === 'in' ? `<button class="chip go sm icn" data-acc="${r.num}">${ui('check', 18)}${t('fr.accept')}</button>`
+    const btn = r.rel === 'none' ? (this.resting(r.num) ? this.noteHtml(r.num) : `<button class="chip go sm icn" data-add="${r.num}" title="${esc(t('fr.add'))}">${ui('plus', 18)}${ui('people', 18)}</button>`)
+      : r.rel === 'out' ? `<span class="fst sent" title="${esc(t('fr.n.sent'))}">✓</span>`
+      : r.rel === 'in' ? `<button class="chip go sm icn" data-acc="${r.num}" title="${esc(t('fr.accept'))}">${ui('check', 18)}</button>`
       : r.rel === 'friend' ? `<span class="fst">🤝</span>` : `<span class="dim">(${t('net.you')})</span>`;
     return `<div class="frow2">${avatar(r.picture, r.name)}<i class="fdot ${r.online ? 'on' : ''}"></i><span class="fname">${esc(r.name)}<small dir="ltr">#${r.num}</small></span>${btn}</div>`;
   }
@@ -187,8 +189,8 @@ export class FriendsUI {
     else if (x.online && !inMine) {
       const canInvite = !!mine && (mine.players ?? online.peers.size) < mine.max;
       const canAsk = !!x.room && x.room.players < x.room.max;
-      acts = (canInvite ? `<button class="chip go sm icn" data-inv="${x.num}" title="${esc(t('fr.invite'))}">${ui('plus', 18)}${t('fr.inviteS')}</button>` : '') +
-        (canAsk ? `<button class="chip sm icn" data-ask="${x.num}" title="${esc(t('fr.ask'))}">${ui('enter', 18)}${t('fr.askS')}</button>` : '') + this.noteHtml(x.num);
+      acts = (canInvite ? `<button class="chip go sm icn" data-inv="${x.num}" title="${esc(t('fr.invite'))}">${ui('plus', 18)}${ui('home', 18)}</button>` : '') +
+        (canAsk ? `<button class="chip sm icn" data-ask="${x.num}" title="${esc(t('fr.ask'))}">${ui('enter', 18)}</button>` : '') + this.noteHtml(x.num);
     } else acts = this.noteHtml(x.num);
     const del = this.confirmDel === x.num;
     return `<div class="frow2 ${x.online ? '' : 'dimrow'}">${avatar(x.picture, x.name)}<i class="fdot ${x.online ? 'on' : ''}"></i>` +

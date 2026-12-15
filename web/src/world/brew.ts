@@ -494,9 +494,9 @@ export class Brew extends Chain {
     switch (id) {
       case 'brewBeer':
         if (this.barrelState === 2) return I('beer', 'rmb', 'lever');
-        if (this.barrelState === 1) return I('barrel', 'clock');
+        if (this.barrelState === 1) return I('barrel', 'wait');
         if (this.stage === 3) return I('barrel', 'rmb', 'lever');
-        if (this.stage === 2) return I('fire', 'clock');
+        if (this.stage === 2) return I('fire', 'wait');
         if (this.stage === 1) return I('rmb', 'leaf', 'aim', 'fire');
         if (this.water >= 1.9 && this.malt >= 0.9) return this.fuel <= 0 ? I('rmb', 'fire') : I('rmb', 'stir', 'circle');
         if (this.water < 1.9) return held === 'can' ? I('R', 'pour', 'fire') : I('water', 'rmb', 'lever');

@@ -71,7 +71,7 @@ const $ = (id: string) => document.getElementById(id)!;
 export class Menu {
   menuOpen = false;
   private advanced = false;
-  private page: 'settings' | 'controls' | 'exit' | 'quit' = 'settings';
+  private page: 'settings' | 'audio' | 'controls' | 'exit' | 'quit' = 'settings';
   private menu = $('menu');
   private panel = $('menuPanel');
   private admin = $('admin');
@@ -168,7 +168,7 @@ export class Menu {
     const pageTile = (p: typeof this.page, icon: UiIcon, label: Key) => tile('page:' + p, icon, t(label), this.page === p ? 'on' : '');
     const rail = `<nav class="prail">` +
       (play ? tile('resume', 'play', t('pm.resume'), 'go', t('menu.resume')) : tile('resume', 'close', t('pm.close'))) +
-      pageTile('settings', 'gear', 'menu.settings') + pageTile('controls', 'pad', 'help.title') +
+      pageTile('settings', 'gear', 'menu.settings') + pageTile('audio', 'speaker', 'pm.audio' as Key) + pageTile('controls', 'pad', 'help.title') +
       tile('wardrobe', 'shirt', t('pm.wardrobe'), '', t('menu.wardrobe')) +
       (canAdmin() ? tile('admin', 'wrench', t('pm.admin'), '', t('menu.admin')) : '') +
       `<div class="pspace"></div>` +
@@ -178,7 +178,7 @@ export class Menu {
       tile('page:quit', 'power', t('desk.quit'), 'exit' + (this.page === 'quit' ? ' on' : '')) +   // (user s37: in the browser too)
       `</nav>`;
     const body = this.page === 'controls' ? this.controlsPage() : this.page === 'exit' ? this.exitPage(exitKind!, play)
-      : this.page === 'quit' ? this.quitPage() : this.settingsPage();
+      : this.page === 'quit' ? this.quitPage() : this.page === 'audio' ? this.audioPage() : this.settingsPage();
     this.panel.classList.add('pause');
     this.panel.innerHTML = rail + `<section class="ppage">${body}</section>`;
     this.wireMenu();
@@ -190,15 +190,11 @@ export class Menu {
     const presets: [string, string, string][] = [['auto', t('g.autoS'), bars(0, 22)], ...PRESET_ORDER.map((p, i) => [p, t(('g.' + p) as Key), bars(i + 1, 28)] as [string, string, string])];
     if (G0 === 'custom') presets.push(['custom', t('g.custom'), ui('sliders', 18)]);
     const langs = `<div class="langPick">${Object.entries(LANGS).map(([k, v]) => `<button data-lang="${k}" class="${k === lang() ? 'on' : ''}">${FLAGS[k] ?? ''}${v}</button>`).join('')}</div>`;
-    const muted = this.game.audio.muted;
-    const muteBtn = `<button class="mute${muted ? ' off' : ''}" data-b="mute" title="${t(muted ? 'toast.soundOff' : 'toast.soundOn')}" role="switch" aria-checked="${!muted}">${ui(muted ? 'muted' : 'speaker', 26)}</button>`;
     const tuneName = G0 === 'auto' ? ` · ${t(('g.' + presetOf('auto')) as Key)}` : '';
     return `<h2>${t('menu.settings')}</h2>` +
       row(ui('globe', 26), t('menu.language'), langs) +
       row(ui('monitor', 26), t('menu.quality'), segI('preset', presets, G0)) +
       `<div class="field srow sub"><span></span><button class="chip small icn" data-b="tune" title="${t('g.tuneD').replace(/"/g, '&quot;')}">${ui('gauge', 20)}${t('g.tune')}${tuneName}</button></div>` +
-      `<div class="field srow"><span class="sl">${muteBtn}${t('menu.sound')}</span>${slider('sound', muted ? 0 : SETTINGS.sfx)}</div>` +
-      row(ui('music', 26), t('menu.musicS'), slider('music', SETTINGS.music)) +
       row(ui('mouse', 26), t('menu.mouse'), slider('sens', SETTINGS.sens, 3, 0.1)) +
       row(ui('fps', 26), t('g.showFps'), sw('showFps', !!SETTINGS.fps)) +
       row(ui('full', 26), t('menu.full'), `<button class="chip small icn" data-b="full">${ui('full', 20)}${t(isFull() ? 'menu.fullOff' : 'menu.fullOn')}</button>`) +
@@ -206,11 +202,21 @@ export class Menu {
         `<a class="chip small icn" href="${DESKTOP_DOWNLOAD}" target="_blank" rel="noopener">${ui('download', 20)}${t('desk.download')}</a></div>` : '') +
       `<div class="btns"><button class="chip small icn" data-b="advanced">${ui('sliders', 20)}${t('menu.more')} ${this.advanced ? '▾' : isRtl() ? '◂' : '▸'}</button></div>` +
       (this.advanced ? `<div class="adv">` +
-        f(ui('speaker', 20), t('menu.sfx'), slider('sfx', SETTINGS.sfx)) + f(ui('tree', 20), t('menu.ambience'), slider('ambience', SETTINGS.ambience)) +
         f(ui('updown', 20), t('menu.invert'), sw('invert', SETTINGS.invertY)) +
         f(ui('rumble', 20), t('menu.rumble'), sw('rumble', SETTINGS.rumble !== false)) +
         (desk ? `<div class="field" title="${t('desk.uncappedD').replace(/"/g, '&quot;')}"><span class="sl">${ui('fps', 20)}${t('desk.uncapped')}</span>${sw('uncapped', desk.uncapped())}</div>` : '') +
         this.graphics() + '</div>' : '');
+  }
+
+  /** Audio (user s50: every volume on one page): sound on / off, effects, nature, music. */
+  private audioPage() {
+    const muted = this.game.audio.muted;
+    const muteBtn = `<button class="mute${muted ? ' off' : ''}" data-b="mute" title="${t(muted ? 'toast.soundOff' : 'toast.soundOn')}" role="switch" aria-checked="${!muted}">${ui(muted ? 'muted' : 'speaker', 26)}</button>`;
+    return `<h2>${t('pm.audio' as Key)}</h2>` +
+      `<div class="field srow"><span class="sl">${muteBtn}${t('menu.sound')}</span><span></span></div>` +
+      row(ui('speaker', 26), t('menu.sfx'), slider('sfx', SETTINGS.sfx)) +
+      row(ui('tree', 26), t('menu.ambience'), slider('ambience', SETTINGS.ambience)) +
+      row(ui('music', 26), t('menu.musicS'), slider('music', SETTINGS.music));
   }
 
   /** Controls: a tile per action = its icon + the key / pad button, one word under it (the full sentence in the tooltip). */
@@ -222,9 +228,9 @@ export class Menu {
       ['', JUMP, 'cx.jump', t('key.space'), 'A', 'help.jump'], ['', ICONS.grab, 'ab.grab', t('key.rmb'), 'LT', 'help.grab'],
       ['fist', '', 'cx.hit', t('key.lmb'), 'RT', 'help.punch'], ['', ICONS.sprint, 'ab.sprint', t('key.shift'), 'LB', 'help.sprint'],
       ['', ICONS.fart, 'ab.fart', 'Q', 'B', 'help.fart'], ['', ICONS.wallow, 'ab.wallow', 'C', 'X', 'help.wallow'],
-      ['', ICONS.stand, 'ab.stand', 'E', 'Y', 'help.stand'], ['note', '', 'cx.oink', 'F', 'R3', 'help.oink'],
+      ['', ICONS.stand, 'ab.stand', 'E', 'Y', 'help.stand'], ['gear', '', 'cx.use' as Key, 'F', 'R3', 'help.use' as Key], ['note', '', 'cx.oink', 'T', 'L3', 'help.oink'],
       ['pour', '', 'cx.tilt', 'R', 'RB', 'help.tilt' as Key], ['reach', '', 'cx.reach', t('key.wheel' as Key), 'DUD', 'help.reach' as Key],
-      ['', SVG.view, 'cx.view', 'V', 'VIEW', 'help.view' as Key], ['swirl', '', 'cx.dance', 'B', 'DL', 'key.emote' as Key],
+      ['', SVG.view, 'cx.view', 'U', 'VIEW', 'help.view' as Key], ['swirl', '', 'cx.dance', 'B', 'DL', 'key.emote' as Key],
       ['pass', '', 'cx.pass', 'G', 'DR', 'key.pass' as Key], ['pocket', '', 'cx.pocket' as Key, 'X', 'DR', 'key.pocket' as Key], ['', ui('map', 30), 'cx.map' as Key, 'Tab', 'VIEW', 'key.map' as Key],
       ['', ui('gear', 30), 'menu.settings', 'Esc', 'MENU', 'menu.settings'],
     ];
@@ -424,6 +430,7 @@ export class Menu {
           (g.lunch ? sec('a.lunch') + grid(btn('lunch:chair', 'a.lunchChair'), btn('tp:kitchen', 'a.tpKitchen')) : '') +
           (g.shower ? sec('a.shower' as Key) + grid(btn('shower:in', 'a.showerIn' as Key), btn('shower:cold', 'a.showerCold' as Key)) : '') +
           (g.porch ? sec('a.coffee') + grid(btn('coffee:hot', 'a.coffeeHot'), btn('tp:porch', 'a.tpPorch')) : '') +
+          (g.heist ? sec('a.jeep' as Key) + grid(btn('jeep:key', 'a.jeepKey' as Key), btn('jeep:go', 'a.jeepGo' as Key), btn('jeep:ring', 'a.jeepRing' as Key), btn('jeep:wreck', 'a.jeepWreck' as Key), btn('tp:jeep', 'a.jeepTp' as Key)) : '') +
           (g.yard ? sec('a.yard' as Key) + grid(g.yard.bell ? btn('yard:bell', 'a.yardBell' as Key) : '', g.yard.mail ? btn('yard:flag', 'a.yardFlag' as Key) : '',
             g.yard.line ? btn('yard:sheet', 'a.yardSheet' as Key) : '', g.yard.bucket ? btn('yard:douse', 'a.yardDouse' as Key) : '', g.yard.crows.length ? btn('yard:crow', 'a.yardCrow' as Key) : '') : '') +
           (f.orchard ? sec('a.farm2') + grid(btn('tree:shake', 'a.treeShake'), btn('bees:me', 'a.beesMe'), btn('bringApples', 'a.bringApples')) : '') +

@@ -216,6 +216,7 @@ export class Porch {
       G.audio.play('sizzle', { pos: v1.set(t.x, t.y, t.z), vol: 0.5, pitch: 1.5 });
       G.fx.bits(v1.set(t.x, t.y + this.mug.half, t.z), { count: 10, color: 0xff5a2a, spread: 0.03, speed: 0.8, up: 1.2, life: 0.5, size: 0.04, grow: 0, alpha: 1 });
       G.events.push({ type: 'coffeeSpiked', who: by ?? undefined });
+      (G.farmer as { coffeeSpiked?(): void } | null)?.coffeeSpiked?.();
     }
   }
   /** A muddy hoof in his coffee (host). */
@@ -227,6 +228,7 @@ export class Porch {
     G.audio.play('splat', { pos: t, vol: 0.6, pitch: 1.5 });
     G.fx.bits(v1.copy(t).setY(t.y + this.mug.half), { count: 8, color: 0x6b4a2b, speed: 1, up: 1, life: 0.45, size: 0.05, grow: 0, alpha: 1 });
     G.events.push({ type: 'coffeeSpiked', who: p, why: 'mud' });
+    (G.farmer as { coffeeSpiked?(): void } | null)?.coffeeSpiked?.();
   }
 
   // ================================================================== fixed step (host)
@@ -246,7 +248,7 @@ export class Porch {
       this.mug.body.setNextKinematicRotation(q1);
     }
     // a muddy hoof in it
-    for (const p of G.pigs as Pig[]) if (p.input.grabP && this.mudNear(p)) { this.mudIt(p); break; }
+    for (const p of G.pigs as Pig[]) if (p.input.useP && this.mudNear(p)) { this.mudIt(p); break; }
   }
   /** New round: a fresh cup on the table, the bottle full (props reset first). */
   reset() {

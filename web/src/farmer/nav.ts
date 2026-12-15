@@ -144,12 +144,30 @@ export class Nav {
   }
   /** Mark a (rotated) box as blocked: big furniture nav can't see (dynamic props), so paths go round it. */
   blockBox(cx: number, cz: number, hx: number, hz: number, yaw: number) {
-    const c = Math.cos(yaw), sn = Math.sin(yaw), R = Math.hypot(hx, hz);
+    const c = Math.cos(yaw), sn = Math.sin(yaw), R = Math.hypot(hx, hz), set: number[] = [];
     for (let z = cz - R; z <= cz + R; z += this.cell * 0.5) for (let x = cx - R; x <= cx + R; x += this.cell * 0.5) {
       const dx = x - cx, dz = z - cz, lx = dx * c - dz * sn, lz = dx * sn + dz * c;
       if (Math.abs(lx) > hx || Math.abs(lz) > hz) continue;
-      const k = this.idx(x, z); if (k >= 0) this.blocked[k] = 1;
+      const k = this.idx(x, z); if (k >= 0 && !this.blocked[k]) { this.blocked[k] = 1; set.push(k); }
     }
+    return set;   // (the cells it newly blocked: a caller can undo them)
+  }
+  /** Free cells reachable (4-way) from (x, z) inside the square of half-size r round (cx, cz). */
+  reachIn(x: number, z: number, cx: number, cz: number, r: number) {
+    const seen = new Set<number>(), s0 = this.idx(x, z);
+    if (s0 < 0 || this.blocked[s0]) return seen;
+    const i0 = Math.floor((cx - r - this.x0) / this.cell), i1 = Math.floor((cx + r - this.x0) / this.cell);
+    const j0 = Math.floor((cz - r - this.z0) / this.cell), j1 = Math.floor((cz + r - this.z0) / this.cell);
+    const q = [s0]; seen.add(s0);
+    while (q.length) {
+      const k = q.pop()!, i = k % this.w, j = (k / this.w) | 0;
+      for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
+        if (a < i0 || a > i1 || b < j0 || b > j1 || a < 0 || b < 0 || a >= this.w || b >= this.h) continue;
+        const n = b * this.w + a; if (this.blocked[n] || seen.has(n)) continue;
+        seen.add(n); q.push(n);
+      }
+    }
+    return seen;
   }
   free(x: number, z: number) { const k = this.idx(x, z); return k >= 0 && !this.blocked[k]; }
   center(k: number, out = new THREE.Vector3()) {
@@ -255,4 +273,24 @@ export class Nav {
     }
     return out;
   }
+}
+
+/**
+ * Steering round obstacles for anything that walks / flies straight at a goal (the dog, the bull, bee swarms): the
+ * goal itself while there's a clear line to it, else the next waypoint of a path on the nav grid (re-planned every
+ * 0.7 s or when the goal moves > 1.5 m).
+ */
+export class NavFollow {
+  private path: THREE.Vector3[] | null = null; private i = 0; private t = 0; private to = new THREE.Vector3();
+  goal(nav: Pick<Nav, 'los' | 'path'> | null | undefined, now: number, p: { x: number; y: number; z: number }, T: THREE.Vector3, iters = 8000): THREE.Vector3 {
+    if (!nav || Math.hypot(T.x - p.x, T.z - p.z) < 1.5 || nav.los(p.x, p.z, T.x, T.z)) { this.path = null; return T; }
+    if (!this.path || now > this.t || Math.hypot(this.to.x - T.x, this.to.z - T.z) > 1.5) {
+      this.path = nav.path(new THREE.Vector3(p.x, p.y, p.z), T, iters); this.i = 0; this.t = now + 0.7; this.to.copy(T);
+    }
+    const P = this.path;
+    if (!P?.length) return T;
+    while (this.i < P.length - 1 && Math.hypot(P[this.i].x - p.x, P[this.i].z - p.z) < 0.9) this.i++;
+    return P[this.i];
+  }
+  clear() { this.path = null; }
 }

@@ -76,11 +76,11 @@ export type MissionId = 'quota' | 'knockBob' | 'staggerBob' | 'fartBob' | 'mugPo
   // s32: his shower (the water heater out back, his towel)
   | 'coldShower' | 'towelSteal'
   // s41: the yard (door bell, mailbox, laundry line, scarecrow, the well's bucket)
-  | 'dingDong' | 'mailLure' | 'sheetBob' | 'bucketBob' | 'scarecrowDown' | 'laundryPond';
+  | 'dingDong' | 'mailLure' | 'sheetBob' | 'bucketBob' | 'scarecrowDown' | 'laundryPond' | 'carHeist';
 /** Chain-mode challenges (done buzzed): the cannabis farm's pool and the beer farm's pool. */
 const HIGH_POOL: MissionId[] = ['beamWalk', 'visions', 'munchies', 'hugBob', 'cloudGaze', 'couchSesh'];
 const DRUNK_POOL: MissionId[] = ['beamWalk', 'visions', 'hugBob', 'tableDance', 'serenade', 'cloudGaze'];
-const REQ_POOL: MissionId[] = ['knockBob', 'fartBob', 'mugPond', 'hensOut', 'pumpkinWell', 'lambStash', 'sheepOut', 'hayPond', 'loseBob', 'whackBob',
+const REQ_POOL: MissionId[] = ['carHeist', 'knockBob', 'fartBob', 'mugPond', 'hensOut', 'pumpkinWell', 'lambStash', 'sheepOut', 'hayPond', 'loseBob', 'whackBob',
   'smashPots', 'eggBob', 'gnomePond', 'undiesWell', 'pieSteal', 'mudPorch', 'cowsOut', 'gateBreak',
   'shakeTrees', 'appleBob', 'ciderPress', 'beeBob', 'honeySteal', 'goldApple',
   'bullBob', 'bullOut', 'cowTip', 'cheeseBob', 'prizeCheese', 'spillMilk', 'milkSlip',
@@ -154,6 +154,11 @@ const CSS = `
 #guide.on { opacity:1; } #guide.pop { animation: guidePop .45s cubic-bezier(.3,1.6,.6,1); }
 #guide .ic { width:32px; height:32px; } #guide .nx { display:flex; align-items:center; }
 #guide svg.arr { width:22px; height:22px; }
+#bobNews { position:absolute; left:50%; top:64px; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:5px 14px 5px 10px; border-radius:16px;
+  background: rgba(30,16,6,.7); box-shadow: 0 0 0 2px var(--gc, #ffd166), 0 0 14px rgba(0,0,0,.25); font-size:18px; color:#fff6e6; white-space:nowrap;
+  opacity:0; transition: opacity .35s; pointer-events:none; z-index:4; }
+#bobNews.on { opacity:1; animation: guidePop .45s cubic-bezier(.3,1.6,.6,1); }
+#bobNews .ic { width:30px; height:30px; } #bobNews svg.arr { width:20px; height:20px; }
 @keyframes guidePop { from { transform: translateX(-50%) scale(.6); } to { transform: translateX(-50%) scale(1); } }
 #missions { position:absolute; right:16px; top:76px; width: 250px; padding: 0; font-size: 15px; }   /* (user s35: on the right, no big box: the round minimap + the mission texts) */
 #missions .mh { display:flex; justify-content:right; align-items:center; font-family: Title; font-size: 18px; color: var(--gold); }
@@ -253,6 +258,7 @@ export class Round {
     this.pHead = el('div', '', 'mh'); this.miniSlot = el('div', '', 'mslot'); this.pBody = el('div', '', 'mb');
     this.panel.append(this.pHead, this.miniSlot, this.pBody);
     this.guide = el('div', 'guide', 'txt'); hud.appendChild(this.guide);
+    this.news = el('div', 'bobNews', 'txt'); hud.appendChild(this.news);
     this.mark = el('div', 'stashmark', 'txt wpt'); hud.appendChild(this.mark);
     this.mark2 = el('div', 'stashmark2', 'txt wpt'); hud.appendChild(this.mark2);
     this.res = el('div', 'results'); document.body.appendChild(this.res);
@@ -260,7 +266,7 @@ export class Round {
 
   private css: HTMLStyleElement;
   /** Another farm in this page (s40): this round's HUD goes (the new farm's round makes its own). */
-  dispose() { for (const e of [this.css, this.panel, this.guide, this.mark, this.mark2, this.res]) e.remove(); }
+  dispose() { for (const e of [this.css, this.panel, this.guide, this.news, this.mark, this.mark2, this.res]) e.remove(); }
 
   get timeLeft() { return Math.max(0, this.secs - this.elapsed); }
   inStash(p: { x: number; z: number }, margin = 0) { return Math.hypot(p.x - this.stash.x, p.z - this.stash.z) < ROUND.stashR + margin; }
@@ -314,6 +320,7 @@ export class Round {
       // s41: the yard
       ...(this.game.yard?.bell ? ['dingDong'] as MissionId[] : []), ...(this.game.yard?.mail ? ['mailLure'] as MissionId[] : []),
       ...(this.game.yard?.line ? ['sheetBob', ...(!G.snowy ? ['laundryPond'] as MissionId[] : [])] as MissionId[] : []),
+      ...(this.game.heist ? ['carHeist'] as MissionId[] : []),
       ...(this.game.yard?.bucket ? ['bucketBob'] as MissionId[] : []), ...(this.game.yard?.crows.length ? ['scarecrowDown'] as MissionId[] : [])];
     const ch = this.game.farm.chain;
     if (ch) {   // chain modes: the chain's own goals + challenges done buzzed (no random pranks)
@@ -329,8 +336,10 @@ export class Round {
     const own = this.game.farm.featured ?? [];
     // a farm with its own pranks: one of the two required ones is always one of them
     const first = own.length ? pick(own.filter((m) => REQ_POOL.includes(m)), 1) : [];
-    const req = [...first, ...pick(REQ_POOL.filter((m) => can.includes(m) && !first.includes(m)), 2 - first.length)];
-    const bonus = pick(BONUS_POOL.filter((m) => can.includes(m) && !req.includes(m)), BONUS_N);
+    // (user s50: at most ONE mission a round that waits for Bob to be somewhere at a set time — loo, nap, shower,
+    //  lunch, phone call, coffee break, bed)
+    const req = [...first, ...pickCapped(REQ_POOL.filter((m) => can.includes(m) && !first.includes(m)), 2 - first.length, first)];
+    const bonus = pickCapped(BONUS_POOL.filter((m) => can.includes(m) && !req.includes(m)), BONUS_N, req);
     this.missions = [{ id: 'quota', req: true, done: false, n: 0 }, ...req.map((id) => ({ id, req: true, done: false, n: 0 })), ...bonus.map((id) => ({ id, req: false, done: false, n: 0 }))];
     this.handOut();
   }
@@ -377,6 +386,7 @@ export class Round {
     if (type === 'bobDisco') this.done('discoBob');
     if (type === 'bedTumble') this.done('bedTumble');
     if (type === 'chairPull') this.done('chairPull');
+    if (type === 'carHeist') this.done('carHeist');
     if (type === 'coldShower') this.done('coldShower');
     if (type === 'dingDong') this.done('dingDong');
     if (type === 'mailGone') this.done('mailLure');
@@ -388,10 +398,10 @@ export class Round {
     if (type === 'lunchSpit') this.done('lunchSpike');
     if (type === 'bath') this.done('bubbleBath');
     if (type === 'treeShaken') this.count('shakeTrees');
-    if (type === 'pressed') this.count('ciderPress');
+    if (type === 'pressLoaded') this.count('ciderPress');
     if (type === 'bobStung') this.done('beeBob');
-    if (type === 'knockdown') { this.done('knockBob'); this.done('staggerBob'); }
-    if (type === 'stagger') this.done('staggerBob');
+    if (type === 'knockdown' && why !== 'self') { this.done('knockBob'); this.done('staggerBob'); }
+    if (type === 'stagger' && why !== 'self') this.done('staggerBob');
     if (type === 'bobCough') this.done('fartBob');
     if (type === 'wolfScared' && why !== 'bob') this.done('wolfScare');
     if (type === 'bobGaveUp') this.done('loseBob');
@@ -660,6 +670,7 @@ export class Round {
     this.ring.scale.setScalar(hot ? 1 + Math.sin(tt * 7) * 0.03 : 1);
     this.renderPanel();
     this.renderGuide();
+    this.renderBobNews();
     this.renderMark(camera);
     this.renderResults();
     this.useGadget();
@@ -684,34 +695,34 @@ export class Round {
     const L = this.game.local, ch = this.game.farm.chain;
     if (ch) { const h = ch.stepIcons(x.id, L); if (h) return h; }
     if (x.id === 'mudPorch') return L.muddy > 0 ? IC.house : kc('C') + IC.mud;
-    if (x.id === 'couchSesh') return IC.leaf + IC.rmb + IC.couch;
+    if (x.id === 'couchSesh') return IC.leaf + kc('F') + IC.couch;
     // s22
     if (x.id === 'wallJump') return kc('Q') + IC.cloud + IC.feet;
     if (x.id === 'danceBob') return kc('B') + IC.note + IC.bob;
-    if (x.id === 'bedNap') return IC.rmb + IC.zzz;
+    if (x.id === 'bedNap') return kc('F') + IC.zzz;
     if (x.id === 'bedTumble') return IC.zzz + IC.fist + IC.bob;
     if (x.id === 'fridgeRaid') return IC.rmb + IC.can;
     if (x.id === 'yardSale') return IC.rmb + IC.couch + IC.walk;
     if (x.id === 'sofaSwim') return IC.couch + IC.water;
-    if (x.id === 'toiletFlush') return IC.rmb + IC.loo;
+    if (x.id === 'toiletFlush') return kc('F') + IC.loo;
     if (x.id === 'radioLure') return IC.fist + IC.note + IC.bob;
-    if (x.id === 'discoBob') return IC.rmb + IC.note + IC.bob;
-    if (x.id === 'floodSlip') return IC.rmb + IC.water + IC.bob;
+    if (x.id === 'discoBob') return kc('F') + IC.note + IC.bob;
+    if (x.id === 'floodSlip') return kc('F') + IC.water + IC.bob;
     if (x.id === 'fireball') return kc('Q') + IC.flame;
     if (x.id === 'fireballBob') return kc('Q') + IC.flame + IC.bob;
-    if (x.id === 'pieBob') return L.held?.kind === 'prop' && (L.held as { def?: { id?: string } }).def?.id === 'ovenPie' ? IC.lmb + IC.throw + IC.bob : IC.rmb + IC.oven;
-    if (x.id === 'bubbleBath') return IC.rmb + IC.water;
+    if (x.id === 'pieBob') return L.held?.kind === 'prop' && (L.held as { def?: { id?: string } }).def?.id === 'ovenPie' ? IC.lmb + IC.throw + IC.bob : kc('F') + IC.oven;
+    if (x.id === 'bubbleBath') return kc('F') + IC.water;
     if (x.id === 'highUp') return kc('Q') + IC.cloud + IC.house;
     if (x.id === 'bobSoak') return IC.fist + IC.bob + IC.water;
     if (x.id === 'cheeseRiver') return IC.grab + IC.water;
     if (x.id === 'peakClimb') return IC.feet + IC.stars;
-    if (x.id === 'coldShower') return (G.farmer?.state === 'inShower' ? IC.circle : IC.water + IC.bob + IC.clock) + IC.gear;
+    if (x.id === 'coldShower') return (G.farmer?.state === 'inShower' ? IC.circle : IC.water + IC.bob + IC.wait) + IC.gear;
     if (x.id === 'towelSteal') return IC.rmb + IC.pocket + IC.water + IC.bob;
-    if (x.id === 'sledBob') return this.game.local.riding ? kc('Q') + IC.cloud + IC.bob : IC.rmb + IC.sled;
+    if (x.id === 'sledBob') return this.game.local.riding ? kc('Q') + IC.cloud + IC.bob : kc('F') + IC.sled;
     if (x.id === 'chairPull') return IC.rmb + IC.chair + IC.bob;
     // s41: the yard
-    if (x.id === 'dingDong') return IC.rmb + IC.bell + IC.hidden;
-    if (x.id === 'mailLure') return IC.rmb + IC.mail + IC.bob;
+    if (x.id === 'dingDong') return kc('F') + IC.bell + IC.hidden;
+    if (x.id === 'mailLure') return kc('F') + IC.mail + IC.bob;
     if (x.id === 'sheetBob') return L.held?.kind === 'prop' && (L.held as Prop).def?.id === 'sheet' ? IC.lmb + IC.throw + IC.bob : IC.rmb + IC.shirt;
     if (x.id === 'bucketBob') return L.held === this.game.yard?.bucket ? kc('R') + IC.pour + IC.bob : IC.rmb + IC.bucket;
     if (x.id === 'scarecrowDown') return IC.fist + IC.scarecrow;
@@ -719,13 +730,15 @@ export class Round {
     if (x.id === 'lunchSteal') return IC.rmb + IC.plate + IC.stash;
     if (x.id === 'lunchSpike') {
       const lu = this.game.lunch;
+      if (lu?.spiked) return IC.wait + IC.plate;
       if (lu && L.held === lu.sauce) return kc('R') + IC.pour + IC.plate;
-      return IC.rmb + (L.muddy > 0 ? IC.mud : IC.chili) + IC.plate;
+      return L.muddy > 0 ? kc('F') + IC.mud + IC.plate : IC.rmb + IC.chili + IC.plate;
     }
     if (x.id === 'coffeeSpike') {
       const pc = this.game.porch;
+      if (pc?.full && pc.spiked) return IC.wait + IC.mug;   // spiked: wait for his sip
       if (pc?.sauce && L.held === pc.sauce) return kc('R') + IC.pour + IC.mug;
-      if (L.muddy > 0) return IC.rmb + IC.mud + IC.mug;
+      if (L.muddy > 0) return kc('F') + IC.mud + IC.mug;
       return IC.rmb + IC.chili + IC.mug;
     }
     return this.mHowRest(x, L);
@@ -743,13 +756,22 @@ export class Round {
     if (ch && ['hugBob', 'cloudGaze', 'munchies', 'visions', 'tableDance', 'serenade', 'everyoneHigh'].includes(id) && !(L.high > 0.3 || L.drunk > 0.3))
       return I(ch.kind === 1 ? 'joint' : 'beer');
     switch (id) {
-      case 'hugBob': return I('rmb', 'heart', 'bob');
+      case 'hugBob': return I('F', 'heart', 'bob');
+      case 'carHeist': {   // key (his bedroom) → F at the jeep → everyone in → the rings
+        const hs = this.game.heist; if (!hs) return '';
+        const st = hs.stepNow(L);
+        if (st === 0) return I('rmb', 'key', 'car');
+        if (st === 1) return I('F', 'key', 'car');
+        if (st === 2) return I('F', 'car') + `<b>${hs.riders().length}/${hs.needed().length}</b>`;
+        if (st === 3) return I('car', 'ring') + `<b>${hs.ring}/${hs.rings.length}</b>`;
+        return I('car');
+      }
       case 'cloudGaze': return I('C', 'dead', 'cloud');
       case 'munchies': return I('rmb', 'can', 'lmb', 'eat');
       case 'visions': return I('eye', 'swirl', 'feet');
       case 'beamWalk': return I('beam', 'A', 'D');
       case 'tableDance': return L.standing ? I('feet', 'note') : I('E', 'note');
-      case 'serenade': return I('F', 'note', 'bob');
+      case 'serenade': return I('T', 'note', 'bob');
       case 'everyoneHigh': return I('joint', 'pass', 'two');
       case 'knockBob': return I('sprint', 'bob');
       case 'staggerBob': return mine || held?.kind === 'prop' ? I('lmb', 'throw', 'bob') : I('rmb', 'grab', 'throw', 'bob');
@@ -758,7 +780,7 @@ export class Round {
       case 'whackBob': return (held as Prop | null)?.def?.weapon ? I('lmb', 'whack', 'bob') : I('rmb', 'whack');
       case 'mineBob': return I('bob', 'walk', 'bang');
       case 'beeBob': return I('fist', 'bee', 'walk', 'bob');
-      case 'wolfScare': return G.wolves?.some((w: { active: boolean }) => w.active) ? I('Q', 'cloud', 'wolf') : I('clock', 'wolf');
+      case 'wolfScare': return G.wolves?.some((w: { active: boolean }) => w.active) ? I('Q', 'cloud', 'wolf') : I('wait', 'wolf');
       case 'gateBreak': return I('sprint', 'gate');
       case 'hensOut': case 'sheepOut': case 'cowsOut': {   // the pen's gate first, then walk round behind them
         const P = g.farm.places, r = id === 'hensOut' ? P.coop : id === 'sheepOut' ? P.sheepPen : P.pasture;
@@ -774,17 +796,17 @@ export class Round {
       case 'spillMilk': return I('fist', 'splash');
       case 'milkSlip': return I('fist', 'splash', 'bob');
       case 'lanternsOut': return I('fist', 'light');
-      case 'catapultBob': return g.farm.pumpkins?.cat?.bobInZone() ? I('rmb', 'aim', 'bob') : I('bob', 'walk', 'aim');
-      case 'pigLaunch': return I('pig', 'rmb', 'aim');
+      case 'catapultBob': return g.farm.pumpkins?.cat?.bobInZone() ? I('F', 'aim', 'bob') : I('bob', 'walk', 'aim');
+      case 'pigLaunch': return I('pig', 'F', 'aim');
       case 'snowmanDown': return I('fist', 'snow');
       case 'bobIce': return I('bob', 'walk', 'snow');
       case 'iceHole': return held?.kind === 'prop' ? I('walk', 'water') : I('rmb', 'grab', 'water');
-      case 'looLock': return st === 'inLoo' ? I('rmb', 'lock', 'loo') : I('clock', 'loo');
-      case 'looTip': return st === 'inLoo' ? I('sprint', 'loo') : I('clock', 'loo');
-      case 'hangUp': return st === 'onPhone' || st === 'phone' ? I('rmb', 'plug') : I('clock', 'phone');
-      case 'prankCall': return g.phones?.ringing ? I('rmb', 'phone', 'F') : I('rmb', 'coin', 'phone');
-      case 'hammockFlip': return st === 'hammock' ? I('sprint', 'zzz') : I('clock', 'zzz');
-      case 'mudFace': return L.muddy > 0 ? I('rmb', 'mud', 'bob', 'zzz') : I('C', 'mud');
+      case 'looLock': return st === 'inLoo' ? I('rmb', 'lock', 'loo') : I('wait', 'loo');
+      case 'looTip': return st === 'inLoo' ? I('sprint', 'loo') : I('wait', 'loo');
+      case 'hangUp': return st === 'onPhone' || st === 'phone' ? I('sprint', 'bob') + I('Q', 'cloud') : I('wait', 'phone');
+      case 'prankCall': return g.phones?.ringing ? I('rmb', 'phone', 'F', 'pig') : I('rmb', 'coin', 'phone');
+      case 'hammockFlip': return st === 'hammock' ? I('sprint', 'zzz') : I('wait', 'zzz');
+      case 'mudFace': return L.muddy > 0 ? I('F', 'mud', 'bob', 'zzz') : I('C', 'mud');
     }
     // the rest: take the thing (two pigs for a heavy one) → where it goes
     if (d?.to) {
@@ -850,8 +872,9 @@ export class Round {
         case 'snowmanDown': mark(i, g.farm.winter?.snowmanSpots()[0]?.markPos); return;
         case 'iceHole': if (L.held?.kind === 'prop') { mark(i, this.wherePos('hole', new THREE.Vector3()), 0.6); return; } mark(i, g.farm.winter?.holeSpot?.markPos); return;
         case 'bobIce': atBob(i); return;
+        case 'carHeist': { const hs = g.heist; if (hs) mark(i, hs.markPos(new THREE.Vector3()), 0.3); return; }
         case 'looLock': case 'looTip': { const o = near(G.loos as Outhouse[], (x) => x.base); mark(i, o?.markPos); return; }
-        case 'hangUp': { const ph = g.phones; mark(i, ph?.off && ph.ring === 1 ? ph.jackMark : ph?.phoneMark); return; }
+        case 'hangUp': { const ph = g.phones; if (ph?.off && ph.ring === 1) atBob(i); else mark(i, ph?.phoneMark); return; }
         case 'prankCall': mark(i, g.phones?.payMark); return;
         case 'bedTumble': mark(i, g.farm.house?.markPos); return;
         case 'hammockFlip': case 'mudFace': mark(i, m.id === 'mudFace' && (g.farmer?.inBed || !g.hammock) ? g.farm.house?.markPos : g.hammock?.markPos); return;
@@ -895,6 +918,7 @@ export class Round {
         case 'towelSteal': { const tw = g.shower?.towel; if (tw && !tw.banked && !tw.heldBy) mark(i, tw.obj.position, 0.3); return; }
         case 'lunchSpike': {   // hot sauce in hand (or a muddy pig): his plate; else the bottle on his table
           const lu = g.lunch; if (!lu) return;
+          if (lu.spiked) { atBob(i); return; }   // done my part: now he has to take a bite
           const sauce = !lu.sauce.banked && lu.sauce.left > 0.01 ? lu.sauce : null;
           if (L.held === sauce || L.muddy > 0 || !sauce) { if (!lu.plate.banked) mark(i, lu.plate.obj.position, 0.4); return; }
           mark(i, sauce.obj.position, sauce.half);
@@ -903,6 +927,7 @@ export class Round {
         case 'coffeeSpike': {   // hot sauce in hand (or a muddy pig): his mug; else the bottle by the grill
           const pc = g.porch; if (!pc) return;
           const sauce = pc.sauce && !pc.sauce.banked && pc.sauce.left > 0.01 ? pc.sauce : null;
+          if (pc.full && pc.spiked) { atBob(i); return; }   // done my part: now he has to drink it
           if (L.held === sauce || L.muddy > 0 || g.pigs.some((p) => p.held === sauce) || !sauce) { if (pc.full && !pc.spiked) mark(i, pc.mugPos, 0.5); return; }
           mark(i, sauce.obj.position, sauce.half);
           return;
@@ -1028,13 +1053,53 @@ export class Round {
     if (this.finishN !== this.shownN) { this.shownN = this.finishN; if (this.finishN) this.game.hud.toast(`🏁 ${this.finishN}`, 0.9); }
   }
 
+  private news!: HTMLElement; private newsKey = ''; private newsUntil = 0;
+  /**
+   * (user s50: "Bob was in the outhouse — I only knew from a row of icons; write it at the top, with the mission's colour
+   * arrow, for a few seconds") Bob just went into one of his breaks an open mission needs: a line at the top.
+   */
+  private renderBobNews() {
+    const f = G.farmer as { state: string; doing: boolean; chores: { id: string }[]; choreIdx: number; inBed: boolean } | null;
+    let key = '', txt: Key | null = null, ic: IconId = 'work', ids: MissionId[] = [];
+    if (f && ADMIN.bob && (this.phase === 'play' || this.phase === 'escape')) {
+      const st = f.state;
+      if (st === 'inLoo') { txt = 'bob.inLoo'; ic = 'loo'; ids = ['looLock', 'looTip']; }
+      else if (st === 'inShower') { txt = 'bob.inShower'; ic = 'water'; ids = ['coldShower', 'towelSteal']; }
+      else if (st === 'drive') { txt = 'bob.carChase'; ic = 'car'; ids = ['carHeist']; }
+      else if (st === 'hammock') { txt = 'bob.nap'; ic = 'zzz'; ids = ['hammockFlip', 'mudFace']; }
+      else if (st === 'onPhone') { txt = 'bob.onPhone'; ic = 'phone'; ids = ['hangUp', 'prankCall']; }
+      else if (st === 'meal') { txt = 'bob.lunch'; ic = 'plate'; ids = ['chairPull', 'lunchSteal', 'lunchSpike']; }
+      else if (st === 'routine' && f.doing && f.chores[f.choreIdx]?.id === 'paper' && G.porch) { txt = 'bob.coffee'; ic = 'mug'; ids = ['coffeeSpike', 'mugPond']; }
+      else if (f.inBed) { txt = 'bob.sleep'; ic = 'zzz'; ids = ['bedTumble', 'mudFace', 'piggyBank']; }
+      key = txt ?? '';
+    }
+    const i = this.missions.findIndex((m) => ids.includes(m.id) && !m.done);
+    if (i < 0) key = '';
+    const now = performance.now() / 1000;
+    if (key !== this.newsKey) {
+      this.newsKey = key;
+      if (key && txt) {
+        this.newsUntil = now + 5;
+        this.news.style.setProperty('--gc', missionColor(i));
+        this.news.innerHTML = `${arrowSvg(missionColor(i), 20).replace('<svg', '<svg class="arr"')}${IC[ic]}<span>${t(txt)}</span>`;
+        this.news.classList.remove('on'); void this.news.offsetWidth; this.news.classList.add('on');
+      }
+    }
+    if (this.news.classList.contains('on') && (now > this.newsUntil || !key)) this.news.classList.remove('on');
+  }
+  private heldWas: unknown = null;
   private renderGuide() {
     const now = performance.now() / 1000, L = this.game.local;
+    // (user s50: "the item isn't on the pig any more and the bubble stays"): letting go of / throwing what I held ends
+    // its bubble at once (the step it falls back to, "grab it", is no news)
+    const heldNow = L && !L.out ? L.held : null, dropped = !!this.heldWas && heldNow !== this.heldWas;
+    this.heldWas = heldNow;
+    if (dropped) { this.focus = null; this.nearT = now + 3; }
     if (this.phase === 'play' || this.phase === 'escape') this.missions.forEach((m) => {
       if (m.id === 'quota') return;
       const h = this.mHow(m), wasH = this.howWas.get(m.id), wasN = this.nWas.get(m.id);
       // its next step just changed (watered → wait; harvested → into the barrow…) or it counted up: show what's next
-      if (!m.done && h && ((wasH !== undefined && wasH !== h) || (wasN !== undefined && wasN !== m.n))) this.focus = { id: m.id, until: now + 9 };
+      if (!m.done && h && ((wasH !== undefined && wasH !== h && !dropped) || (wasN !== undefined && wasN !== m.n))) this.focus = { id: m.id, until: now + 9 };
       this.howWas.set(m.id, h); this.nWas.set(m.id, m.n);
     });
     const tg = L && !L.out ? this.targetFor(L.held) : null;
@@ -1152,6 +1217,20 @@ export class Round {
 }
 
 function el(tag: string, id: string, cls = '') { const e = document.createElement(tag); e.id = id; if (cls) e.className = cls; return e; }
+/** Missions that wait for Bob's break somewhere (he must come to it, at its own time): one a round at most. */
+export const TIMED = new Set<MissionId>(['looLock', 'looTip', 'hammockFlip', 'mudFace', 'coldShower', 'towelSteal', 'chairPull',
+  'lunchSteal', 'lunchSpike', 'hangUp', 'coffeeSpike', 'bedTumble']);
+/** `pick` that keeps the round to one TIMED mission (counting the ones already in `have`). */
+function pickCapped(arr: MissionId[], n: number, have: MissionId[]): MissionId[] {
+  let timed = have.some((m) => TIMED.has(m));
+  const out: MissionId[] = [];
+  for (const m of pick(arr, arr.length)) {
+    if (out.length >= n) break;
+    if (TIMED.has(m)) { if (timed) continue; timed = true; }
+    out.push(m);
+  }
+  return out;
+}
 function pick<T>(arr: T[], n: number): T[] {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }

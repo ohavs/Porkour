@@ -228,7 +228,7 @@ export class Lounge {
   private zap() { this.channel = (this.channel + 1) % CHANNELS; G.audio.play('clunk', { pos: this.tvAt, vol: 0.6, pitch: 1.4 }); G.audio.play('static', { pos: this.tvAt, vol: 0.25, minGap: 0.2 }); }
   step() {
     if (G.net === 'client') return;
-    for (const p of G.pigs as Pig[]) if (p.input.grabP && p.seat < 0 && !p.held && this.seatFor(p) < 0 && this.tvNear(p)) { this.zap(); p.touch(v1.copy(this.tvAt).setY(this.tvAt.y + 0.8)); break; }
+    for (const p of G.pigs as Pig[]) if (p.input.useP && p.seat < 0 && !p.held && this.seatFor(p) < 0 && this.tvNear(p)) { this.zap(); p.touch(v1.copy(this.tvAt).setY(this.tvAt.y + 0.8)); break; }
   }
   private drawTV() {
     drawChannel(this.tvCanvas, this.channel, G.time);

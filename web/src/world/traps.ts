@@ -7,13 +7,13 @@ import { lever, type Handle } from './hands';
 
 /** Where a trap holds a pig: low on its back end (a hind leg), pig body space. */
 const LEG = new THREE.Vector3(0.1, -0.18, -0.32);
-export const TRAP = { slots: 4, r: 0.5, escape: 10, escapeMuddy: 6, sprungFor: 20, pry: 1.1 };
+export const TRAP = { slots: 4, r: 0.5, escape: 6, escapeMuddy: 4, sprungFor: 20, pry: 1.1 };
 const v1 = new THREE.Vector3();
 
 /**
  * One bear trap (Quaternius Survival, CC0). Armed: the first pig that steps on it is snapped by a hind leg — a joint
  * holds the leg at the trap, the rest of the pig flails (ragdoll). It is a Carrier like Bob's hand or a wolf's jaw:
- * mash Space to wriggle out, or a teammate pries the jaws open (grab the top jaw, pull it up: world/hands.ts). The SNAP
+ * click (LMB) to wriggle out, or a teammate pries the jaws open (grab the top jaw, pull it up: world/hands.ts). The SNAP
  * is loud and Bob knows where.
  * A sprung trap lies there for a while, then Bob has collected it (gone). Throwing things on a trap sets it off.
  */

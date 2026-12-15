@@ -51,7 +51,7 @@ const PRESS = ['jumpP', 'sprintP', 'fartP', 'standP', 'wallowP', 'grabP', 'grabR
 const rb = (e: NetEnt) => (e.body && typeof (e.body as { translation?: unknown }).translation === 'function' ? e.body : undefined);
 export function entities(game: Game): NetEnt[] {
   const extra = [game.farm.orchard, game.farm.bees, game.farm.dairy, game.farm.pumpkins, game.farm.winter, game.farm.chain, game.farm.chain?.visions].filter((x) => !!x);   // farm 2's orchard + beehives, farm 3's dairy (same farm on every browser)
-  return [...game.pigs, game.farmer!, game.farm.cage, game.round, game.traps, ...game.gates.list, ...game.loos, ...(game.phones ? [game.phones] : []), ...(game.hammock ? [game.hammock] : []), ...(game.porch ? [game.porch] : []), ...(game.lunch ? [game.lunch] : []), ...(game.shower ? [game.shower] : []), ...(game.yard ? [game.yard] : []), game.mines, ...(game.gulag ? [game.gulag] : []), ...(game.lounge ? [game.lounge] : []), game.interiors, ...extra, ...game.farm.critters, ...game.farm.props] as unknown as NetEnt[];
+  return [...game.pigs, game.farmer!, game.farm.cage, game.round, game.traps, ...game.gates.list, ...game.loos, ...(game.phones ? [game.phones] : []), ...(game.hammock ? [game.hammock] : []), ...(game.porch ? [game.porch] : []), ...(game.lunch ? [game.lunch] : []), ...(game.shower ? [game.shower] : []), ...(game.yard ? [game.yard] : []), ...(game.heist ? [game.heist, game.heist.jeep, game.heist.pickup] : []), game.mines, ...(game.gulag ? [game.gulag] : []), ...(game.lounge ? [game.lounge] : []), game.interiors, ...extra, ...game.farm.critters, ...game.farm.props] as unknown as NetEnt[];
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -102,7 +102,7 @@ export class NetHost {
       if (performance.now() - r.at > 500) { inp.mx = inp.mz = 0; HELD.forEach((k) => (inp[k] = false)); }
       PRESS.forEach((k, i) => (inp[k] = !!(r.presses & (1 << i))));
       inp.emote = (r.presses >> 12) & 7; inp.passP = !!(r.presses & (1 << 15));   // (the press word's top bits: an emote, the couch's pass)
-      inp.pocketP = !!(r.presses2 & 1); inp.dirP = (r.presses2 >> 1) & 7;
+      inp.pocketP = !!(r.presses2 & 1); inp.dirP = (r.presses2 >> 1) & 7; inp.useP = !!(r.presses2 & 16);
       r.presses = 0; r.presses2 = 0;
       return inp;
     }
@@ -429,6 +429,7 @@ export class NetClient {
     if (inp.emote) this.pending = (this.pending & ~(7 << 12)) | ((inp.emote & 7) << 12);
     if (inp.passP) this.pending |= 1 << 15;
     if (inp.pocketP) this.pending2 |= 1;
+    if (inp.useP) this.pending2 |= 16;
     if (inp.dirP) this.pending2 = (this.pending2 & ~(7 << 1)) | ((inp.dirP & 7) << 1);
     let held = 0; HELD.forEach((k, i) => { if (inp[k]) held |= 1 << i; });
     const mx = Math.round(inp.mx * 127), mz = Math.round(inp.mz * 127);

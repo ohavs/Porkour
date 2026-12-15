@@ -16,7 +16,7 @@ const rng = new Rng(777);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 const H = 0.9, R = 0.3;   // capsule height / radius
 
-export const WOLF = { walk: 2.4, run: 5.6, chaseRange: 22, bite: 1.05, escapeNeed: 10, escapeNeedMuddy: 6, fleeTime: 7, max: 3 };
+export const WOLF = { walk: 2.4, run: 5.6, chaseRange: 22, bite: 1.05, escapeNeed: 6, escapeNeedMuddy: 4, fleeTime: 7, max: 3 };
 
 type State = 'enter' | 'prowl' | 'chase' | 'drag' | 'flee' | 'leave' | 'howl' | 'gone';
 

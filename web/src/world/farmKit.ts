@@ -174,16 +174,31 @@ export function farmKit(scene: THREE.Scene, t: Terrain, out: FarmBuild, F: Rect,
     const yaw = Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2;
     const probe = fitted(model, { height: h });
     const seg = Math.max(0.5, sizeOf(probe).x);
-    const n = Math.max(1, Math.round(len / seg));
+    // ground height along it: where it crosses a terrace step / a steep bank, shorter panels (each set on the lower
+    // end and stretched up to the higher one: no floating / buried panels) and a collider per piece at its own height
+    const at = (f: number) => y(x0 + (x1 - x0) * f, z0 + (z1 - z0) * f);
+    let n = Math.max(1, Math.round(len / seg));
+    const rough = (k: number) => { for (let i = 0; i < k; i++) if (Math.abs(at(i / k) - at((i + 1) / k)) > 0.3) return true; return false; };
+    while (rough(n) && len / n > seg * 0.4) n *= 2;
     for (let i = 0; i < n; i++) {
       const f = (i + 0.5) / n, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f;
+      const ya = at(i / n), yb = at((i + 1) / n), ym = y(x, z), lo = Math.min(ya, yb, ym), hi = Math.max(ya, yb, ym);
       const m = i === 0 ? probe : fitted(model, { height: h });
       m.scale.x = len / n / seg;
-      m.position.set(x, y(x, z) - 0.05, z); m.rotation.y = yaw; scene.add(m); out.statics.push(m);
+      if (hi - lo > 0.12) m.scale.y *= (h + hi - lo) / h;
+      m.position.set(x, (hi - lo > 0.12 ? lo : ym) - 0.05, z); m.rotation.y = yaw; scene.add(m); out.statics.push(m);
     }
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const b = staticBox(V3(cx, y(cx, cz) + 0.6, cz), V3(len / 2, 0.65, 0.12), yaw);
-    if (model === 'kenney/fence_simple' || model === 'halloween/fence') SEE_THROUGH.add(b.collider(0).handle);   // rails / iron bars: Bob sees through
+    const pieces: [number, number][] = [];
+    { const k = Math.max(1, Math.ceil(len / 3)); let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i <= k * 2; i++) { const v = at(i / (k * 2)); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      if (hi - lo < 0.3) pieces.push([0, 1]); else for (let i = 0; i < k; i++) pieces.push([i / k, (i + 1) / k]); }
+    for (const [fa, fb] of pieces) {
+      let lo = Infinity, hi = -Infinity;
+      for (let j = 0; j <= 4; j++) { const v = at(fa + (fb - fa) * j / 4); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      const cx = x0 + (x1 - x0) * (fa + fb) / 2, cz = z0 + (z1 - z0) * (fa + fb) / 2, pl = len * (fb - fa);
+      const b = staticBox(V3(cx, (lo + hi) / 2 + 0.6, cz), V3(pl / 2, 0.65 + (hi - lo) / 2, 0.12), yaw);
+      if (model === 'kenney/fence_simple' || model === 'halloween/fence') SEE_THROUGH.add(b.collider(0).handle);   // rails / iron bars: Bob sees through
+    }
   };
   /** A fenced pen with a gap on one side; `gateId` = a real hinged gate in the gap (gates.ts). */
   const pen = (r: Rect, gate: 'n' | 's' | 'e' | 'w', gw = 2.4, model?: string, gateId?: string, o: { lockable?: boolean; start?: GateState } = {}) => {

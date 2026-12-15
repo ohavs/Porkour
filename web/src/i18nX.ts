@@ -12,7 +12,7 @@ export const EN_X = {
   'm.bonusLeft': 'bonus left', 'pw.mud': 'Mud', 'pw.lock': 'Pick', 'pw.dest': 'Goes here', 'pw.grow': 'Growing…', 'pw.holdOpen': 'Hold: open', 'pw.pocket': 'Pocket',
   // admin panel (tabs + powers + punishments)
   'at.me': 'Me', 'at.players': 'Players', 'at.bob': 'Bob', 'at.world': 'World', 'at.farm': 'Farm', 'at.items': 'Items',
-  'a.fp': 'First person (V)', 'a.powers': 'Powers', 'a.fly': 'Fly (Space up · C down · Shift fast)', 'a.ghost': 'Ghost (Bob, dog, animals ignore me)',
+  'a.fp': 'First person (U)', 'a.powers': 'Powers', 'a.fly': 'Fly (Space up · C down · Shift fast)', 'a.ghost': 'Ghost (Bob, dog, animals ignore me)',
   'a.respawn': 'Back to the sty', 'a.jail': 'Jail', 'a.unjail': 'Free', 'a.freezeP': 'Freeze', 'a.unfreeze': 'Thaw',
   'a.launch': 'Launch', 'a.bring': 'Bring here', 'a.goto': 'Go to', 'a.jailSecs': 'Jail time (s)', 'a.freeJail': 'Free everyone',
   'a.jailOthers': 'Jail everyone else', 'a.knockP': 'Knock over', 'a.ghostP': 'Ghost',
@@ -39,7 +39,7 @@ export const EN_X = {
   'e.smokeAlarm': 'Smoke alarm!',
   // hands (session 18): tip / pour, reach, new items, admin
   'help.tilt': 'Tip what you hold (pour)', 'help.reach': 'Reach further / back', 'key.wheel': 'Wheel',
-  'help.view': 'First / third person', 'btn.view': 'First / third person (V)',
+  'pm.audio': 'Audio', 'net.locked': 'Locked', 'net.lockedD': 'Locked: friends get in only with your invite (or your invite link). Click to open it', 'net.openD': 'Open: anyone with the code can join. Click to lock it (invite only)', 'net.err.locked': 'That room is locked: ask for an invite.', 'help.view': 'First / third person', 'btn.view': 'First / third person (U)',
   'item.paper': 'Rolling paper', 'item.filter': 'Filter tip', 'item.cookPot': 'Pot', 'item.mixBowl': 'Mixing bowl', 'item.tray': 'Baking tray',
   'item.coin': 'Coin', 'item.plug': 'Phone plug', 'item.handset': 'Handset',
   'a.grant': 'Give this player the admin mode', 'a.ungrant': 'Take the admin mode back',
@@ -199,6 +199,9 @@ export const EN_X = {
   'shop.title': 'Shop', 'wr.title': 'Wardrobe', 'shop.all': 'All',
   'shop.owned': 'Owned',
   'shop.more': 'More in the shop',
+  'key.use': 'Use it (switch on, ring, sit…)', 'cx.use': 'Use', 'help.use': 'Use what is in front of you: switch it on, ring the bell, sit down…',
+  'a.jeep': "Bob's jeep", 'a.jeepKey': 'Car key in my hooves', 'a.jeepGo': 'Everyone in: start', 'a.jeepRing': 'Jeep to the next ring', 'a.jeepWreck': 'Wreck the jeep', 'a.jeepTp': 'Teleport: the jeep',
+  'm.carHeist': "Steal Bob's jeep (the key's in his bedroom), all aboard, drive through every ring", 'item.carKey': "Bob's car key", 'bob.toCar': 'Bob is running to his pickup', 'bob.carChase': 'Bob is chasing you in his pickup!', 'e.carWreck': 'The jeep is wrecked!',
 };
 
 export const ES_X: Record<keyof typeof EN_X, string> = {
@@ -210,7 +213,7 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'pw.two': 'Hacen falta 2', 'pw.far': 'Muy lejos', 'pw.light': 'Encender', 'pw.lick': 'Lamer', 'pw.turn': 'Girar', 'pw.holdTurn': 'Mantén: girar',
   'm.bonusLeft': 'quedan extras', 'pw.mud': 'Barro', 'pw.lock': 'Forzar', 'pw.dest': 'Va aquí', 'pw.grow': 'Creciendo…', 'pw.holdOpen': 'Mantén: abrir', 'pw.pocket': 'Bolsillo',
   'at.me': 'Yo', 'at.players': 'Jugadores', 'at.bob': 'Bob', 'at.world': 'Mundo', 'at.farm': 'Granja', 'at.items': 'Objetos',
-  'a.fp': 'Primera persona (V)', 'a.powers': 'Poderes', 'a.fly': 'Volar (Espacio sube · C baja · Mayús rápido)', 'a.ghost': 'Fantasma (Bob, el perro y los animales me ignoran)',
+  'a.fp': 'Primera persona (U)', 'a.powers': 'Poderes', 'a.fly': 'Volar (Espacio sube · C baja · Mayús rápido)', 'a.ghost': 'Fantasma (Bob, el perro y los animales me ignoran)',
   'a.respawn': 'Volver a la pocilga', 'a.jail': 'Cárcel', 'a.unjail': 'Liberar', 'a.freezeP': 'Congelar', 'a.unfreeze': 'Descongelar',
   'a.launch': 'Lanzar', 'a.bring': 'Traer aquí', 'a.goto': 'Ir hasta', 'a.jailSecs': 'Tiempo de cárcel (s)', 'a.freeJail': 'Liberar a todos',
   'a.jailOthers': 'Encarcelar a los demás', 'a.knockP': 'Tumbar', 'a.ghostP': 'Fantasma',
@@ -235,7 +238,7 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'a.shed': 'Cobertizo', 'a.field': 'Campo', 'a.beam': 'Tronco del estanque',
   'e.smokeAlarm': '¡Alarma de humo!',
   'help.tilt': 'Inclinar lo que llevas (verter)', 'help.reach': 'Estirarse más / volver', 'key.wheel': 'Rueda',
-  'help.view': 'Primera / tercera persona', 'btn.view': 'Primera / tercera persona (V)',
+  'pm.audio': 'Audio', 'net.locked': 'Cerrada', 'net.lockedD': 'Cerrada: tus amigos solo entran con tu invitación (o tu enlace). Haz clic para abrirla', 'net.openD': 'Abierta: cualquiera con el código puede entrar. Haz clic para cerrarla (solo con invitación)', 'net.err.locked': 'Esa sala está cerrada: pide una invitación.', 'help.view': 'Primera / tercera persona', 'btn.view': 'Primera / tercera persona (U)',
   'item.paper': 'Papel de liar', 'item.filter': 'Filtro', 'item.cookPot': 'Olla', 'item.mixBowl': 'Bol de mezclar', 'item.tray': 'Bandeja de horno',
   'item.coin': 'Moneda', 'item.plug': 'Clavija del teléfono', 'item.handset': 'Auricular',
   'a.grant': 'Darle el modo admin a este jugador', 'a.ungrant': 'Quitarle el modo admin',
@@ -390,4 +393,7 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'shop.title': 'Tienda', 'wr.title': 'Vestuario', 'shop.all': 'Todo',
   'shop.owned': 'Tuyo',
   'shop.more': 'Más en la tienda',
+  'key.use': 'Úsalo (encender, tocar, sentarse…)', 'cx.use': 'Usar', 'help.use': 'Usa lo que tienes delante: encender, tocar el timbre, sentarse…',
+  'a.jeep': 'El jeep de Bob', 'a.jeepKey': 'La llave en mis pezuñas', 'a.jeepGo': 'Todos dentro: arrancar', 'a.jeepRing': 'Jeep al siguiente aro', 'a.jeepWreck': 'Destrozar el jeep', 'a.jeepTp': 'Teletransporte: el jeep',
+  'm.carHeist': 'Roba el jeep de Bob (la llave está en su dormitorio), todos dentro, pasa por todos los aros', 'item.carKey': 'La llave del coche de Bob', 'bob.toCar': 'Bob corre a su camioneta', 'bob.carChase': '¡Bob te persigue en su camioneta!', 'e.carWreck': '¡El jeep está destrozado!',
 };

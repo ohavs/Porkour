@@ -8,7 +8,7 @@ import type { Kit } from './farmKit';
 import { Chain, buildShed, buildBeam, need, fillable, Pump } from './chain';
 import { plantGeometry, plantMaterial, makeSpoon } from './chainProps';
 import { HANDS, crank, lever, slider, type Socket, type Handle } from './hands';
-import { staticBox, staticCylinder, RAPIER } from '../core/physics';
+import { staticBox, staticCylinder, RAPIER, world, groups, L as LY } from '../core/physics';
 import { Wheelbarrow } from './barrow';
 import { fitted } from '../core/assets';
 import { toonMat } from '../render/toon';
@@ -322,6 +322,12 @@ export class Weed extends Chain {
     for (const x of [-0.19, 0.19]) box(belt, 0.04, 0.1, len + 0.1, steel, x, 0.03, 0);
     for (const z of [-len / 2, len / 2]) { const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.36, 10), steel); rl.rotation.z = Math.PI / 2; rl.position.set(0, 0, z); belt.add(rl); }
     for (let k = 0; k < 7; k++) { const sl = box(belt, 0.28, 0.05, 0.03, wood, 0, 0.045, 0); this.slats.push(sl); }
+    { // a collider under the belt (from past the grate up to the hopper): things lean on it instead of passing through
+      const a = A.clone().lerp(B, 0.3), c = a.clone().add(B).multiplyScalar(0.5), hl = a.distanceTo(B) / 2, up = V3(0, 1, 0).applyQuaternion(belt.quaternion);
+      c.addScaledVector(up, -0.03);
+      const bb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(c.x, c.y, c.z).setRotation(belt.quaternion));
+      world.createCollider(RAPIER.ColliderDesc.cuboid(0.21, 0.05, hl).setCollisionGroups(groups(LY.STATIC)), bb);
+    }
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.84, 8), dk); post.position.copy(L(1.48, 0.42, -2.66)); scene.add(post);
     this.beltRun = len;
     HANDS.socket({ icon: 'gear', p: iC.clone(), q: qs, on: null, r: 0.48, dock: false, ghost: false,   // (a bud in the hooves clicks in; dropped ones: the grate, beltStep)
@@ -848,7 +854,7 @@ export class Weed extends Chain {
     const held = this.item(me.held), has = (item: string, full = false) => this.props.some((p) => !p.banked && p.def.item === item && (!full || p.left > 0.05));
     // (buds: into the wheelbarrow, push it to the intake by the grinder, R = lift the handles and dump them in)
     const toWeed = () => has('weed', true) ? I('rmb', 'leaf') : this.buds > 0 ? I('rmb', 'gear', 'circle') : held === 'bud' ? I('aim', 'gear')
-      : this.cargo > 0 ? (held === 'barrow' ? (me.standing ? I('aim', 'gear', 'R', 'pour') : I('E', 'aim', 'gear', 'R', 'pour')) : I('rmb', 'cart', 'aim', 'gear')) : has('bud') ? I('rmb', 'leaf', 'aim', 'cart') : this.plants.some((x) => x.g >= 1) ? I('rmb', 'sickle', 'lmb') : this.growLeft() > 0 ? I('clock') + `<b>${Math.ceil(this.growLeft())}s</b>` : I('R', 'can', 'pour');
+      : this.cargo > 0 ? (held === 'barrow' ? (me.standing ? I('aim', 'gear', 'R', 'pour') : I('E', 'aim', 'gear', 'R', 'pour')) : I('rmb', 'cart', 'aim', 'gear')) : has('bud') ? I('rmb', 'leaf', 'aim', 'cart') : this.plants.some((x) => x.g >= 1) ? I('rmb', 'sickle', 'lmb') : this.growLeft() > 0 ? I('wait') + `<b>${Math.ceil(this.growLeft())}s</b>` : I('R', 'can', 'pour');
     switch (id) {
       case 'rollJoint': {
         if (held === 'joint') { const i = this.joints.indexOf(me.held as Prop); return !this.sealed[i] ? I('lmb', 'tongue') : this.lit[i] < G.time ? I('lighter', 'lmb', 'aim', 'joint') : I('lmb', 'joint'); }

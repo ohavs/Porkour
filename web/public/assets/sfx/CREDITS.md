@@ -103,6 +103,7 @@ GPL-2.0-or-later (Battle for Wesnoth). Replace the GPL files before any closed-s
 | metal1.ogg | 0 A.D. by Wildfire Games, CC BY-SA 3.0 |
 | metal2.ogg | 0 A.D. by Wildfire Games, CC BY-SA 3.0 |
 | metal3.ogg | 0 A.D. by Wildfire Games, CC BY-SA 3.0 |
+| metalpipe.ogg | User-supplied (sfx_user/metalpipe.mp3) |
 | metal4.ogg | 0 A.D. by Wildfire Games, CC BY-SA 3.0 |
 | milk.ogg | Klaraschick (freesound 415312) via VoxeLibre, CC0 |
 | moo1.ogg | VoxeLibre mobs_mc, CC0 |
