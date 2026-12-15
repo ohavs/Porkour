@@ -3,6 +3,7 @@ import { G, ADMIN } from './ctx';
 import { t, type Key } from '../i18n';
 import { fitted } from '../core/assets';
 import { toonMat } from '../render/toon';
+import { LAUNDRY_IDS } from '../world/yard';
 import { PROPS, type Prop } from '../world/props';
 import type { Critter } from '../world/animals';
 import type { Gate } from '../world/gates';
@@ -70,7 +71,9 @@ export type MissionId = 'quota' | 'knockBob' | 'staggerBob' | 'fartBob' | 'mugPo
   // s27: Bob's lunch in his kitchen (pull his chair, steal his plate, spike his food)
   | 'chairPull' | 'lunchSteal' | 'lunchSpike'
   // s32: his shower (the water heater out back, his towel)
-  | 'coldShower' | 'towelSteal';
+  | 'coldShower' | 'towelSteal'
+  // s41: the yard (door bell, mailbox, laundry line, scarecrow, the well's bucket)
+  | 'dingDong' | 'mailLure' | 'sheetBob' | 'bucketBob' | 'scarecrowDown' | 'laundryPond';
 /** Chain-mode challenges (done buzzed): the cannabis farm's pool and the beer farm's pool. */
 const HIGH_POOL: MissionId[] = ['beamWalk', 'visions', 'munchies', 'hugBob', 'cloudGaze', 'couchSesh'];
 const DRUNK_POOL: MissionId[] = ['beamWalk', 'visions', 'hugBob', 'tableDance', 'serenade', 'cloudGaze'];
@@ -80,9 +83,10 @@ const REQ_POOL: MissionId[] = ['knockBob', 'fartBob', 'mugPond', 'hensOut', 'pum
   'bullBob', 'bullOut', 'cowTip', 'cheeseBob', 'prizeCheese', 'spillMilk', 'milkSlip',
   'lanternsOut', 'catapultBob', 'pigLaunch', 'giantPumpkin', 'pumpkinSmash',
   'snowballBob', 'bigSnowball', 'snowmanDown', 'bobIce', 'iceHole', 'bigPresent', 'sledBob', 'looLock', 'looTip', 'prankCall', 'hammockFlip', 'coffeeSpike',
-  'wallJump', 'cheeseRiver', 'peakClimb', 'danceBob', 'fridgeRaid', 'yardSale', 'radioLure', 'pieBob', 'discoBob', 'floodSlip', 'fireballBob', 'piggyBank', 'coldShower'];
+  'wallJump', 'cheeseRiver', 'peakClimb', 'danceBob', 'fridgeRaid', 'yardSale', 'radioLure', 'pieBob', 'discoBob', 'floodSlip', 'fireballBob', 'piggyBank', 'coldShower',
+  'dingDong', 'mailLure', 'sheetBob', 'bucketBob'];
 const BONUS_POOL: MissionId[] = ['mineBob', 'catBath', 'wolfScare', 'staggerBob', 'henPond', 'melonSmash', 'mazeTrophy', 'safeSteal', 'hangUp', 'tvSteal', 'clockSteal', 'mudFace',
-  'bobSoak', 'highUp', 'bedNap', 'sofaSwim', 'toiletFlush', 'bubbleBath', 'fireball', 'bedTumble', 'chairPull', 'lunchSteal', 'lunchSpike', 'towelSteal', ...REQ_POOL];
+  'bobSoak', 'highUp', 'bedNap', 'sofaSwim', 'toiletFlush', 'bubbleBath', 'fireball', 'bedTumble', 'chairPull', 'lunchSteal', 'lunchSpike', 'towelSteal', 'scarecrowDown', 'laundryPond', ...REQ_POOL];
 /** Bonus pranks per round (user: "add more missions"; was 2). */
 const BONUS_N = 3;
 interface Mission { id: MissionId; req: boolean; done: boolean; n: number }
@@ -113,6 +117,8 @@ const MDEF: Partial<Record<MissionId, { props?: string[]; critters?: string[]; t
   piggyBank: { props: ['piggyBank'], to: 'stash' },
   // his plate (user s30: "I took it, didn't know where to — banked it, the mission stayed"): to the stash like loot
   lunchSteal: { props: ['bobLunch'], to: 'stash' },
+  // s41: the yard
+  sheetBob: { props: ['sheet'], to: 'bob' }, bucketBob: { props: ['waterBucket'], to: 'bob' }, laundryPond: { props: LAUNDRY_IDS, to: 'pond' },
 };
 type Phase = 'play' | 'escape' | 'end';
 /** Seconds all pigs stand in the sty before the round ends (walk out = cancel, keep playing for the bonus). */
@@ -300,7 +306,11 @@ export class Round {
       // s27: his lunch in the kitchen (once a round: bonus only)
       ...(this.game.lunch ? ['chairPull', 'lunchSteal', 'lunchSpike'] as MissionId[] : []),
       // s32: his shower — while he's in it (morning + evening): the heater out back, his towel on the washer
-      ...(this.game.shower ? ['coldShower'] as MissionId[] : []), ...(this.game.shower?.towel ? ['towelSteal'] as MissionId[] : [])];
+      ...(this.game.shower ? ['coldShower'] as MissionId[] : []), ...(this.game.shower?.towel ? ['towelSteal'] as MissionId[] : []),
+      // s41: the yard
+      ...(this.game.yard?.bell ? ['dingDong'] as MissionId[] : []), ...(this.game.yard?.mail ? ['mailLure'] as MissionId[] : []),
+      ...(this.game.yard?.line ? ['sheetBob', ...(!G.snowy ? ['laundryPond'] as MissionId[] : [])] as MissionId[] : []),
+      ...(this.game.yard?.bucket ? ['bucketBob'] as MissionId[] : []), ...(this.game.yard?.crows.length ? ['scarecrowDown'] as MissionId[] : [])];
     const ch = this.game.farm.chain;
     if (ch) {   // chain modes: the chain's own goals + challenges done buzzed (no random pranks)
       const c3 = pick((ch.kind === 1 ? HIGH_POOL : DRUNK_POOL).filter((m) => m !== 'couchSesh' || this.game.lounge), 3);
@@ -364,6 +374,11 @@ export class Round {
     if (type === 'bedTumble') this.done('bedTumble');
     if (type === 'chairPull') this.done('chairPull');
     if (type === 'coldShower') this.done('coldShower');
+    if (type === 'dingDong') this.done('dingDong');
+    if (type === 'mailGone') this.done('mailLure');
+    if (type === 'sheetBob') this.done('sheetBob');
+    if (type === 'bucketBob') this.done('bucketBob');
+    if (type === 'scarecrowDown') this.done('scarecrowDown');
     if (type === 'towelGone') this.done('towelSteal');
     if (type === 'lunchGone') this.done('lunchSteal');
     if (type === 'lunchSpit') this.done('lunchSpike');
@@ -437,6 +452,7 @@ export class Round {
     // pranks that are places / states
     const inWater = this.game.farm.inWater;
     if (this.wants('mugPond')) this.check('mugPond', props.some((p) => (p.def === PROPS.mug || p.def === PROPS.coffeeMug) && !p.banked && inWater(p.synced.currP.x, p.synced.currP.z)));
+    if (this.wants('laundryPond')) this.check('laundryPond', props.some((p) => LAUNDRY_IDS.includes(p.def?.id ?? '') && !p.banked && !p.heldBy && inWater(p.synced.currP.x, p.synced.currP.z)));
     if (this.wants('catBath')) this.check('catBath', critters.some((c) => c.def.kind === 'cat' && inWater(c.pos.x, c.pos.z)));
     if (this.wants('lambStash')) this.check('lambStash', critters.some((c) => c.def.kind === 'sheep' && this.inStash(c.pos, 0.3)));
     if (this.wants('hensOut')) this.check('hensOut', critters.filter((c) => c.def.kind === 'hen' && !inRect(P.coop, c.pos)).length >= 3);
@@ -689,6 +705,13 @@ export class Round {
     if (x.id === 'towelSteal') return IC.rmb + IC.pocket + IC.water + IC.bob;
     if (x.id === 'sledBob') return this.game.local.riding ? kc('Q') + IC.cloud + IC.bob : IC.rmb + IC.sled;
     if (x.id === 'chairPull') return IC.rmb + IC.chair + IC.bob;
+    // s41: the yard
+    if (x.id === 'dingDong') return IC.rmb + IC.bell + IC.hidden;
+    if (x.id === 'mailLure') return IC.rmb + IC.mail + IC.bob;
+    if (x.id === 'sheetBob') return L.held?.kind === 'prop' && (L.held as Prop).def?.id === 'sheet' ? IC.lmb + IC.throw + IC.bob : IC.rmb + IC.shirt;
+    if (x.id === 'bucketBob') return L.held === this.game.yard?.bucket ? kc('R') + IC.pour + IC.bob : IC.rmb + IC.bucket;
+    if (x.id === 'scarecrowDown') return IC.fist + IC.scarecrow;
+    if (x.id === 'laundryPond') return IC.rmb + IC.shirt + IC.water;
     if (x.id === 'lunchSteal') return IC.rmb + IC.plate + IC.stash;
     if (x.id === 'lunchSpike') {
       const lu = this.game.lunch;
@@ -791,6 +814,13 @@ export class Round {
           if (st) { let x = L.pos.x; for (const [r0, r1] of st.ramps) if (x > r0 - 3 && x < r1 + 3) x = r1 + 6; mark(i, new THREE.Vector3(x, G.terrain.base(x, st.z - 2), st.z - 0.5)); }
           return;
         }
+        // s41: the yard
+        case 'dingDong': mark(i, g.yard?.bellMark); return;
+        case 'mailLure': mark(i, g.yard?.mailMark); return;
+        case 'sheetBob': { const sh = g.yard?.cloths.find((c) => c.pr.def.id === 'sheet')?.pr; if (sh && !sh.banked) mark(i, sh.obj.position, 0.6); return; }
+        case 'bucketBob': { const bk = g.yard?.bucket; if (bk && !bk.banked) mark(i, bk.obj.position, 0.4); return; }
+        case 'scarecrowDown': { const c = near(g.yard?.crows.filter((x) => x.up) ?? [], (x) => x.markPos); mark(i, c?.markPos); return; }
+        case 'laundryPond': mark(i, g.yard?.lineMark); return;
         case 'chairPull': { const lu = g.lunch; if (lu && !lu.chair.banked) mark(i, lu.chair.obj.position, lu.chair.half); return; }
         case 'lunchSteal': { const lu = g.lunch; if (lu && !lu.plate.banked) mark(i, lu.plate.obj.position, 0.4); return; }
         case 'coldShower': { const sh = g.shower; if (sh) mark(i, sh.valveAt, 0.4); return; }
