@@ -1397,6 +1397,7 @@ export class Game {
     this.heavy.render();
     this.hammock?.render();
     this.farm.house?.render(dt, this.mode === 'play' ? this.local : null, this.fpNow(), !!this.farmer && !this.farmer.asleep && this.farmer.state !== 'off');
+    if (this.farm.cottages) for (const c of this.farm.cottages) c.render(this.mode === 'play' ? this.local : null, this.fpNow());
     this.porch?.render(dt);
     this.lunch?.render(dt);
     this.shower?.render(dt);

@@ -14,6 +14,7 @@ import { drawChannel } from './lounge';
 import type { Loop } from '../core/audio';
 import { raycast, L, world } from '../core/physics';
 import type { Farmhouse } from './farmhouse';
+import type { Cottage } from './cottage';
 
 /**
  * Furniture inside the buildings (user: "the maps are full, but the insides of buildings feel empty: furniture and lots
@@ -181,13 +182,14 @@ export class Interiors {
   /** Furnished rooms (for the admin teleports / tests): centre + kind. */
   rooms: { x: number; z: number; model: string; pieces: number }[] = [];
 
-  constructor(private scene: THREE.Scene, private props: Prop[], nav: Nav, buildings: { model: string; x: number; z: number; yaw: number; sx: number; sz: number }[], start: THREE.Vector3, house: Farmhouse | null = null) {
+  constructor(private scene: THREE.Scene, private props: Prop[], nav: Nav, buildings: { model: string; x: number; z: number; yaw: number; sx: number; sz: number; cottage?: Cottage }[], start: THREE.Vector3, house: Farmhouse | null = null) {
     if (!buildings.length) return;
     const reach = this.flood(nav, start);
     world.updateSceneQueries();   // (the buildings' colliders were just made: rays find them only after this)
     for (const b of buildings) {
       if (/ChickenCoop|Well|WaterTower|Silo$|Windmill|TowerWindmill/.test(b.model)) continue;
       if (b.model === 'farmhouse') { if (house) this.furnishHouse(house); continue; }
+      if (b.cottage) { this.furnishHouse(b.cottage); continue; }   // (s46) the village cottages: fixed spots too
       this.furnish(nav, reach, b);
     }
     G.hittables.push({ hit: (x, y, z, r) => this.hitLamp(x, y, z, r) || this.hitRadio(x, y, z, r) });
@@ -327,7 +329,7 @@ export class Interiors {
    * stand out from the wall by half their depth, a row goes side by side along a wall (the kitchen counter), a table
    * gets chairs round it, small things go on top of a tagged piece (his lamp + piggy bank on the nightstands).
    */
-  private furnishHouse(h: Farmhouse) {
+  private furnishHouse(h: Farmhouse | Cottage) {
     this.cur = { x: h.x, z: h.z, r: Math.max(h.w, h.d) / 2 + 1.5 };
     const y = h.y0, tags = new Map<string, { pr: Prop; top: number; lx: number; lz: number; ly: number }>();
     let n = 0;
@@ -377,9 +379,14 @@ export class Interiors {
           const p = h.toWorld(lx, lz, v2);
           this.props.push(new Prop(this.scene, PROPS[it.prop], v1.set(p.x, y + t.top + 0.02, p.z), h.yaw + t.ly + 0.4));
         }
+      } else if ('loose' in it) {
+        // (s46) a loose prop on the floor (barrels, churns, hay…)
+        if (!PROPS[it.loose]) continue;
+        const p = h.toWorld(it.x, it.z, v2);
+        this.props.push(new Prop(this.scene, PROPS[it.loose], v1.set(p.x, y + 0.05, p.z), h.yaw + it.yaw));
       } else put(it.id, it.x, it.z, it.yaw, it.wall, it.tag);
     }
-    this.rooms.push({ x: h.x, z: h.z, model: 'farmhouse', pieces: n });
+    this.rooms.push({ x: h.x, z: h.z, model: 'kind' in h && h.kind !== 'farmhouse' ? 'cottage:' + h.kind : 'farmhouse', pieces: n });
   }
   /** A table with chairs round it (house) / stools (barn), in the free middle. */
   private group(id: string, free: (x: number, z: number) => boolean, fits: (x: number, z: number, w: number, d: number, yaw: number) => boolean,

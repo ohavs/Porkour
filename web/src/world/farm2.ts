@@ -15,7 +15,7 @@ import type { MissionId } from '../game/round';
 
 /** Models only farm 2 uses (preloaded when farm 2 is played). Quaternius Medieval Village + Nature (CC0). */
 export const FARM2_MODELS = [
-  ...['Mill', 'Stable', 'Sawmill', 'Gazebo', 'Bell_Tower', 'Cart', 'Bench_1', 'Cauldron'].map((n) => 'village/' + n),
+  ...['Mill', 'Gazebo', 'Bell_Tower', 'Cart', 'Bench_1', 'Cauldron'].map((n) => 'village/' + n),
   ...['Willow_1', 'Willow_2', 'TreeStump', 'Grass_Wispy_Tall', 'Grass_Common_Tall', 'Bush_Common_Flowers'].map((n) => 'nature/' + n),
 ];
 
@@ -105,6 +105,9 @@ export function buildFarm2(scene: THREE.Scene): FarmDef {
   // Bob's walk-in farmhouse (s26; was a closed village house): the ground under it is flattened first
   const HOUSE = { x: -4, z: -85.5, yaw: 0, style: 'orchard' as const };
   terrain.pad(HOUSE.x, HOUSE.z, HOUSE.yaw, 14, 17, 3);
+  // (s46) the walk-in cider house + stable (were closed village models)
+  const CIDER = { x: -40, z: -9, yaw: Math.PI / 2, kind: 'cider' as const }, STABLE = { x: 47, z: -94, yaw: 0, kind: 'stable' as const };
+  terrain.pad(CIDER.x, CIDER.z, CIDER.yaw, 10, 9, 2.5); terrain.pad(STABLE.x, STABLE.z, STABLE.yaw, 11, 9, 2.5);
 
   const build = (t: Terrain, daynight: DayNight): FarmBuild => {
     const garden = { x0: -32, x1: -16, z0: -98, z1: -86 };
@@ -133,9 +136,9 @@ export function buildFarm2(scene: THREE.Scene): FarmDef {
     // ---------------------------------------------------------------- buildings
     kit.farmhouse(HOUSE, daynight);                                       // Bob's walk-in farmhouse (s26)
     building('farm/Barn', -18, 0, 8.5, Math.PI / 2);
-    building('village/Sawmill', -40, -9, 7.5, Math.PI / 2);              // the cider house
+    kit.cottage(CIDER, 'cider house');
     spinner(building('village/Mill', -48, -66, 15, 0.6), 'Mill_Blades', 0.7);
-    building('village/Stable', 47, -94, 6.5, Math.PI);
+    kit.cottage(STABLE, 'stable');
     building('farm/ChickenCoop', -11, -29, 3.4, Math.PI / 2);
     building('farm/Well', 6, -44, 3.2);
     building('farm/OpenBarn', -24, -30, 6, 0);                           // hay shed

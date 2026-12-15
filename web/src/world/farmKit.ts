@@ -25,6 +25,7 @@ import { G } from '../game/ctx';
 import { instanceStatic } from '../render/batch';
 import { Waterworks } from './waterworks';
 import { Farmhouse, HOUSE, type FarmhouseOpts } from './farmhouse';
+import { Cottage, type CottageOpts } from './cottage';
 
 /** Named spots of a farm the game logic needs (pranks, Bob's trips, the dog's patrol, admin teleports). */
 export interface Places {
@@ -77,8 +78,10 @@ export interface FarmBuild {
   hammock?: Hammock;
   /** Bob's walk-in farmhouse (built from code: rooms, his bed, the roof hides while my pig is inside). */
   house?: Farmhouse;
+  /** (s46) the walk-in village cottages (their roofs hide while my pig is inside). */
+  cottages?: Cottage[];
   /** Every building placed by the kit (model, centre, turn, its model size before turning): interiors.ts looks inside. */
-  buildings?: { model: string; x: number; z: number; yaw: number; sx: number; sz: number; sy: number }[];
+  buildings?: { model: string; x: number; z: number; yaw: number; sx: number; sz: number; sy: number; cottage?: Cottage }[];
   /** The yard's everyday things (mailbox, laundry line, scarecrows, picnic benches): spots for world/yard.ts. */
   yard?: import('./yard').YardSpots;
   /** Water troughs (Bob cools his mouth in one after a spiked coffee). */
@@ -305,6 +308,21 @@ export function farmKit(scene: THREE.Scene, t: Terrain, out: FarmBuild, F: Rect,
     (out.buildings ??= []).push({ model: 'farmhouse', x: o.x, z: o.z, yaw: o.yaw, sx: h.w, sz: h.d, sy: HOUSE.H });
     return h;
   };
+  /**
+   * A walk-in village cottage (s46: the cider house, the stable, the cheese house, the creamery — they were closed
+   * models). Flatten its ground first (`Terrain.pad` before the ground is built). Furnished by interiors.ts.
+   */
+  const cottage = (o: CottageOpts, tp?: string) => {
+    const h = new Cottage(scene, o, y);
+    (out.cottages ??= []).push(h);
+    const c = Math.abs(Math.cos(o.yaw)), s = Math.abs(Math.sin(o.yaw)), W = h.w + 1, D = h.d + 2.4;
+    const hx = (c * W + s * D) / 2, hz = (s * W + c * D) / 2;
+    const r = { x0: o.x - hx, x1: o.x + hx, z0: o.z - hz, z1: o.z + hz };
+    t.noGrass(r); blocked.push({ x0: r.x0 - 1.5, x1: r.x1 + 1.5, z0: r.z0 - 1.5, z1: r.z1 + 1.5 });
+    if (tp) out.places.tp.push([tp, h.doorIn.x, h.doorIn.z]);
+    (out.buildings ??= []).push({ model: 'cottage', x: o.x, z: o.z, yaw: o.yaw, sx: h.w, sz: h.d, sy: 2.7, cottage: h });
+    return h;
+  };
   /** Last step: one draw call per repeated static part instead of hundreds (same look). */
   const finish = () => {
     water.finish();
@@ -314,6 +332,6 @@ export function farmKit(scene: THREE.Scene, t: Terrain, out: FarmBuild, F: Rect,
     console.log(`static meshes instanced: ${n}`);
     return out;
   };
-  return { rng, blocked, y, forest, water, building, decor, fence, pen, prop, critter, spinner, free, tree, outerFence, hedgeRing, surroundings, scatter, farmhouse, finish };
+  return { rng, blocked, y, forest, water, building, decor, fence, pen, prop, critter, spinner, free, tree, outerFence, hedgeRing, surroundings, scatter, farmhouse, cottage, finish };
 }
 export type Kit = ReturnType<typeof farmKit>;

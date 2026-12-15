@@ -52,8 +52,8 @@ const STYLES: Record<HouseStyleId, Style> = {
 };
 
 // ================================================================== canvas textures (cartoon, drawn once per page)
-const hex = (c: number, k = 1) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
-function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D, w: number, h: number) => void) {
+export const hex = (c: number, k = 1) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
+export function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D, w: number, h: number) => void) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   draw(cv.getContext('2d')!, w, h);
   const t = new THREE.CanvasTexture(cv);
@@ -61,7 +61,7 @@ function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D, w: 
   return t;
 }
 /** A seeded random (the textures look the same on every machine). */
-const rnd = (seed: number) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+export const rnd = (seed: number) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 /** Lap siding, 1 × 1 m: 5 boards, each lit from above with a shadow line under its lap. */
 const sidingTex = (c0: number) => canvasTex(128, 256, (c, w, h) => {
   const r = rnd(7), n = 5, bh = h / n;
@@ -87,7 +87,7 @@ const logTex = (c0: number) => canvasTex(128, 256, (c, w, h) => {
   }
 });
 /** Shingles, 1 × 1 m (v = up the slope): 4 rows of rounded tabs, each a little different. */
-const shingleTex = (c0: number) => canvasTex(256, 256, (c, w, h) => {
+export const shingleTex = (c0: number) => canvasTex(256, 256, (c, w, h) => {
   const r = rnd(5), rows = 4, rh = h / rows, tabs = 6, tw = w / tabs;
   c.fillStyle = hex(c0, 0.55); c.fillRect(0, 0, w, h);
   // canvas top = the upper end of the tile (v = 1): draw the upper rows first, the lower ones overlap them
@@ -104,7 +104,7 @@ const shingleTex = (c0: number) => canvasTex(256, 256, (c, w, h) => {
   }
 });
 /** Floor planks, 2 × 2 m: 0.2 m planks along u, joints here and there. */
-const plankTex = (c0: number) => canvasTex(256, 256, (c, w, h) => {
+export const plankTex = (c0: number) => canvasTex(256, 256, (c, w, h) => {
   const r = rnd(3), n = 10, ph = h / n;
   for (let i = 0; i < n; i++) {
     let x = -r() * 120;
@@ -126,7 +126,7 @@ const checkerTex = (a: number, b: number) => canvasTex(128, 128, (c, w, h) => {
   c.strokeRect(1, h / 2 + 1, w / 2 - 2, h / 2 - 2); c.strokeRect(w / 2 + 1, h / 2 + 1, w / 2 - 2, h / 2 - 2);
 });
 /** Rough stones in mortar, 1 × 1 m. */
-const stoneTex = (c0: number) => canvasTex(256, 256, (c, w, h) => {
+export const stoneTex = (c0: number) => canvasTex(256, 256, (c, w, h) => {
   const r = rnd(9);
   c.fillStyle = hex(c0, 0.55); c.fillRect(0, 0, w, h);
   const rows = 6, rh = h / rows;
@@ -181,10 +181,10 @@ const louverTex = (c0: number) => canvasTex(64, 128, (c, w, h) => {
 
 // ================================================================== geometry: quads / boxes merged per material
 const tA = new THREE.Vector3(), tB = new THREE.Vector3(), tN = new THREE.Vector3();
-const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** Tile size of a textured material (m per texture repeat), for world-scaled UVs. */
-const tiled = (m: THREE.Material, s: number, sv = s) => { m.userData.s = s; m.userData.sv = sv; return m; };
-class Mesher {
+export const tiled = (m: THREE.Material, s: number, sv = s) => { m.userData.s = s; m.userData.sv = sv; return m; };
+export class Mesher {
   private by = new Map<THREE.Material, { p: number[]; n: number[]; uv: number[] }>();
   private buf(m: THREE.Material) { let b = this.by.get(m); if (!b) this.by.set(m, b = { p: [], n: [], uv: [] }); return b; }
   /** A flat quad, turned so its normal points along `want`; UVs world-scaled by the material's tile size (or given). */
@@ -240,7 +240,7 @@ class Mesher {
   }
 }
 const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), S4 = new THREE.Vector3(), P4 = new THREE.Vector3();
-const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
+export const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
   M4.compose(P4.set(x, y, z), Q4.setFromEuler(new THREE.Euler(rx, ry, rz)), S4.set(sx, sy, sz));
 
 // ================================================================== the piggy bank (loot on Bob's nightstand)
@@ -269,7 +269,8 @@ export type HouseItem =
   | { row: string[]; x: number; z: number; yaw: number; dir: [number, number] }
   | { rug: string; x: number; z: number; yaw: number; width: number }
   | { table: string; x: number; z: number; yaw: number; chairs: string[] }
-  | { top: string; id?: string; prop?: string; dx?: number };
+  | { top: string; id?: string; prop?: string; dx?: number }
+  | { loose: string; x: number; z: number; yaw: number };
 interface Hole { c: number; w: number; y0: number; y1: number; kind: 'door' | 'window' | 'inner' }
 interface Room { id: 'living' | 'kitchen' | 'bed' | 'bath'; x0: number; x1: number; z0: number; z1: number }
 

@@ -14,7 +14,7 @@ import type { MissionId } from '../game/round';
 
 /** Models only farm 3 uses (preloaded when farm 3 is played). Quaternius Medieval Village + Nature (CC0). */
 export const FARM3_MODELS = [
-  ...['House_1', 'Blacksmith', 'Bench_1', 'Bench_2', 'Cart', 'Cauldron'].map((n) => 'village/' + n),
+  ...['Bench_1', 'Bench_2', 'Cart', 'Cauldron'].map((n) => 'village/' + n),
   ...['Willow_1', 'Willow_2', 'TreeStump', 'Grass_Wispy_Tall', 'Grass_Common_Tall'].map((n) => 'nature/' + n),
 ];
 
@@ -99,6 +99,9 @@ export function buildFarm3(scene: THREE.Scene): FarmDef {
   // Bob's walk-in farmhouse (s26; was a closed village house): the ground under it is flattened first
   const HOUSE = { x: -2, z: -88.5, yaw: 0, style: 'dairy' as const };
   terrain.pad(HOUSE.x, HOUSE.z, HOUSE.yaw, 14, 17, 3);
+  // (s46) the walk-in cheese house + creamery (were closed village models)
+  const CHEESE = { x: -22, z: -36, yaw: 0, kind: 'cheese' as const }, CREAM = { x: -35, z: -37, yaw: 0, kind: 'creamery' as const };
+  terrain.pad(CHEESE.x, CHEESE.z, CHEESE.yaw, 9, 9, 2.5); terrain.pad(CREAM.x, CREAM.z, CREAM.yaw, 9, 9, 2.5);
 
   const build = (t: Terrain, daynight: DayNight): FarmBuild => {
     const garden = { x0: -20, x1: -10, z0: -100, z1: -90 };
@@ -129,8 +132,8 @@ export function buildFarm3(scene: THREE.Scene): FarmDef {
     kit.farmhouse(HOUSE, daynight);                                       // Bob's walk-in farmhouse (s26)
     building('farm/BigBarn', 17, -9, 8.5, -Math.PI / 2);                  // the dairy barn (milking)
     building('farm/Silo_House', 28, 2, 10, Math.PI / 2);
-    building('village/House_1', -22, -36, 7.5, 0);                       // the cheese house
-    building('village/Blacksmith', -36, -37, 6.2, 0);                     // the creamery (cheese vat)
+    kit.cottage(CHEESE, 'cheese house');
+    kit.cottage(CREAM, 'creamery');
     spinner(building('farm/TowerWindmill', -52, -48, 12, Math.PI / 2), 'TowerWindmill_Blades', 0.8);
     building('farm/ChickenCoop', -11, -27, 3.4, Math.PI / 2);
     building('farm/Well', 6, -40, 3.2);
@@ -163,10 +166,10 @@ export function buildFarm3(scene: THREE.Scene): FarmDef {
     for (const [x, z] of [[10.4, -11.2], [11.1, -11.6], [10.6, -12.2], [11.4, -12.6]] as const) prop('milkChurn', x, z, rng.range(0, 6));
     decor('village/Cart', 5.4, 8.6, { height: 2.2, yaw: -0.4, collide: 'box' });                     // the milk cart by the gate
     for (const [x, z] of [[4.4, 5.6], [5.2, 5.2]] as const) prop('milkChurn', x, z, rng.range(0, 6));
-    for (const [x, z] of [[-33.6, -31.4], [-32.8, -30.8]] as const) prop('milkChurn', x, z, rng.range(0, 6));
-    decor('village/Cauldron', -35.5, -32.2, { height: 1.1, collide: 'box' });                       // the cheese vat
-    decor('village/Bench_2', -22, -30.6, { height: 0.9, yaw: 0, collide: 'box' });                   // cheese table
-    prop('cheese', -23, -30.5, 0, 0.9); prop('cheese', -21.2, -30.7, 0.3, 0.9);
+    for (const [x, z] of [[-32.4, -32.0], [-31.6, -31.3]] as const) prop('milkChurn', x, z, rng.range(0, 6));
+    decor('village/Cauldron', -38.0, -32.0, { height: 1.1, collide: 'box' });                       // the cheese vat (beside the creamery's door, s46)
+    decor('village/Bench_2', -24.7, -31.1, { height: 0.9, yaw: 0, collide: 'box' });                 // cheese table (beside the door, s46)
+    prop('cheese', -25.4, -31.0, 0, 0.9); prop('cheese', -24.0, -31.2, 0.3, 0.9);
     prop('cheeseWheel', -18.2, -31.2, Math.PI / 2); prop('cheeseWheel', -17.4, -30, Math.PI / 2 + 0.3);
 
     // ---------------------------------------------------------------- cheese hill: wheels drying on top + the prize cheese
