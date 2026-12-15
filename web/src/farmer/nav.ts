@@ -124,6 +124,15 @@ export class Nav {
     if (i < 0 || j < 0 || i >= this.w || j >= this.h) return -1;
     return j * this.w + i;
   }
+  /** Mark a (rotated) box as blocked: big furniture nav can't see (dynamic props), so paths go round it. */
+  blockBox(cx: number, cz: number, hx: number, hz: number, yaw: number) {
+    const c = Math.cos(yaw), sn = Math.sin(yaw), R = Math.hypot(hx, hz);
+    for (let z = cz - R; z <= cz + R; z += this.cell * 0.5) for (let x = cx - R; x <= cx + R; x += this.cell * 0.5) {
+      const dx = x - cx, dz = z - cz, lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      if (Math.abs(lx) > hx || Math.abs(lz) > hz) continue;
+      const k = this.idx(x, z); if (k >= 0) this.blocked[k] = 1;
+    }
+  }
   free(x: number, z: number) { const k = this.idx(x, z); return k >= 0 && !this.blocked[k]; }
   center(k: number, out = new THREE.Vector3()) {
     const i = k % this.w, j = (k / this.w) | 0;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Prop } from '../world/props';
+import { G } from './ctx';
 
 /**
  * Pockets (user s29: "loot pockets — pick up and keep cigarettes and other things"). A pig keeps up to `POCKETS` small
@@ -9,6 +10,8 @@ import type { Prop } from '../world/props';
  * The logic lives in pig.ts (host); this file = the rules + the HUD thumbnails.
  */
 export const POCKETS = 3;
+/** In some pig's pocket (banked = hidden, but not gone: a restock must not pull it out). */
+export const inPocket = (pr: Prop) => (G.pigs as { pockets: Prop[] }[]).some((p) => p.pockets.includes(pr));
 /** Small enough to pocket: a light, small, loose prop (no furniture, no wheelbarrow, no shop gadget, nothing in a socket). */
 export function pocketable(h: unknown): h is Prop {
   const p = h as Prop;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RAPIER } from '../core/physics';
 import { G } from '../game/ctx';
+import { inPocket } from '../game/pockets';
 import { toonMat } from '../render/toon';
 import type { Loop } from '../core/audio';
 import type { Pig } from '../pig/pig';
@@ -175,6 +176,9 @@ export class Lunch {
   /** Lunch starts: his chair, a little settled since (< 0.35 m, upright), counts as in its spot there. */
   begin(props: Prop[]) {
     if (this.chairOk(this.chairHome, 0.35)) { this.homeChair(); this.pickStand(props); }
+    // (s42 audit: the plate in the stash = "pull his chair" / "spike his food" could never be done again: no plate, no
+    // sitting down) a mission that needs his lunch: a fresh plate — not while stealing it is still on the list
+    if (!this.onTable() && !this.plate.heldBy && !inPocket(this.plate) && (G.missionOpen('chairPull') || G.missionOpen('lunchSpike')) && !G.missionOpen('lunchSteal')) { this.plate.reset(); this.setPlate(); }
   }
   /** There's food on his plate. */
   get full() { return this.plate.left > 0; }
@@ -186,6 +190,24 @@ export class Lunch {
     if (v1.set(0, 1, 0).applyQuaternion(q1.set(r.x, r.y, r.z, r.w)).y < 0.7) return false;
     const s = this.placeSpot(v2);
     return Math.hypot(t.x - s.x, t.z - s.z) < MEAL.plateR && Math.abs(t.y - this.plate.half - s.y) < 0.25;
+  }
+  /** The plate is on his table top (anywhere on it, upright, nobody holding it). */
+  onTable() {
+    const p = this.plate, tb = this.table;
+    if (p.banked || p.heldBy || tb.banked) return false;
+    const r = p.body.rotation();
+    if (v1.set(0, 1, 0).applyQuaternion(q1.set(r.x, r.y, r.z, r.w)).y < 0.7) return false;
+    const u = p.body.translation(), t = tb.body.translation(), q = tb.body.rotation();
+    v1.set(u.x - t.x, u.y - t.y, u.z - t.z).applyQuaternion(q1.set(q.x, q.y, q.z, q.w).invert());
+    return Math.abs(v1.x) < tb.size.x / 2 + 0.05 && Math.abs(v1.z) < tb.size.z / 2 + 0.05 && Math.abs(v1.y - p.half - tb.size.y / 2) < 0.2;
+  }
+  /** Put the plate at his place (he slid it over / laid the table). */
+  setPlate() {
+    const s = this.placeSpot(v2), p = this.plate;
+    p.body.setTranslation({ x: s.x, y: s.y + p.half + 0.01, z: s.z }, true);
+    const a = Math.atan2(this.chairFwd.x, this.chairFwd.z);
+    p.body.setRotation({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) }, true);
+    p.body.setLinvel({ x: 0, y: 0, z: 0 }, true); p.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
   /** His chair is upright, not carried off, within `r` of `at` (its spot / where he sat on it). */
   chairOk(at: THREE.Vector3, r: number) {

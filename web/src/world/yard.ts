@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RAPIER, world, owners, groups, L } from '../core/physics';
+import { RAPIER, world, owners, groups, L, ignorePair } from '../core/physics';
 import { G } from '../game/ctx';
 import { toonMat } from '../render/toon';
 import { rigidSkin } from '../render/batch';
@@ -132,6 +132,7 @@ interface BobLike {
   doorAnswered?(at: THREE.Vector3, wise: boolean): void;
   searchAround?(at: THREE.Vector3, n?: number): void;
   resume?(): void;
+  hearBell?(j: BobJob, door: THREE.Vector3): boolean;
 }
 
 export class Yard {
@@ -315,6 +316,10 @@ export class Yard {
     this.bellSound();
     G.events.push({ type: 'bellRung', who: by ?? undefined });
     this.bellWanted = true;
+    // (s42 audit: only a Bob in his plain routine came — busy / asleep = a dead bell most of the round) he comes now from
+    // anything that can wait, and wakes up in his bed for it; else the jobs poll tries for 8 s as before
+    const bob = this.bob();
+    if (bob?.hearBell && G.net !== 'client') { const j = this.bellJob(bob); if (j && bob.hearBell(j, this.bell.door)) this.bellWanted = false; }
   }
   private bellSound() {
     const at = v1.copy(this.bell!.rope).setY(this.bell!.rope.y + 1);
@@ -361,7 +366,11 @@ export class Yard {
     }
     this.lidOpen = now < this.lidT;
     // laundry on the line sways in the breeze (it rides there, kinematic, until a hoof takes it off)
+    const bobB = (G.farmer as { body?: RAPIER.RigidBody } | null)?.body;
     for (const c of this.cloths) {
+      // (s42 audit: Bob walked into the washing on the line and stood stuck there — farm 3's nap path) on the line =
+      // he brushes through it; once it's off the line it's a thing again (the sheet thrown at him has to land)
+      if (bobB) ignorePair(bobB, c.pr.body, c.pr.dockedIn === c.sock);
       if (c.pr.dockedIn !== c.sock) continue;
       const a = Math.sin(now * 1.9 + c.i * 0.7) * 0.22 + 0.12;
       q1.setFromAxisAngle(X, a);
@@ -391,16 +400,9 @@ export class Yard {
   /** Bob's jobs here: answer the door, fetch his mail, rehang the laundry, stand the scarecrow up. */
   private jobFor(bob: BobLike): BobJob | null {
     const now = G.time;
-    const b = this.bell;
-    if (b && this.bellWanted) {
+    if (this.bell && this.bellWanted) {
       this.bellWanted = false;
-      if (now - this.ringT < 8 && bob.pos.distanceTo(b.door) < YARD.bellHear) {
-        const wise = now - this.answeredT < YARD.wiseFor;
-        return { at: b.door.clone(), look: b.look.clone(), dur: YARD.doorLook, activity: 'bob.door',
-          still: () => true,
-          done: () => { this.answeredT = G.time; },
-          then: () => bob.doorAnswered?.(b.door, wise) };
-      }
+      if (now - this.ringT < 8 && bob.pos.distanceTo(this.bell.door) < YARD.bellHear) return this.bellJob(bob);
     }
     const m = this.mail;
     if (m && this.flag && this.mailNext && now > this.mailNext) {
@@ -429,13 +431,23 @@ export class Yard {
     }
     return null;
   }
+  /** Answering the door: to the stoop, a look round, then whoever he sees (or a grumble: ding-dong-ditched). */
+  private bellJob(bob: BobLike): BobJob | null {
+    const b = this.bell; if (!b) return null;
+    const wise = G.time - this.answeredT < YARD.wiseFor;
+    return { at: b.door.clone(), look: b.look.clone(), dur: YARD.doorLook, activity: 'bob.door',
+      still: () => true,
+      done: () => { this.answeredT = G.time; },
+      then: () => bob.doorAnswered?.(b.door, wise) };
+  }
   /** He opened the mailbox: his letters are gone (true) = furious, he looks round; else he takes them in. */
   private mailChecked() {
     const m = this.mail!;
     this.flag = false; this.lidT = G.time + 2;
     G.audio.play('clunk', { pos: m.door, vol: 0.6, pitch: 1.4 });
     if (this.letters < YARD.letters) { G.events.push({ type: 'mailGone' }); return true; }
-    this.letters = 0;
+    // (s42: the flag knocked up by accident while "take his mail" is open — he leaves them in, the mission stays doable)
+    if (!G.missionOpen('mailLure')) this.letters = 0;
     return false;
   }
   /** Everything he can reach back on the line (it pops onto its peg). */

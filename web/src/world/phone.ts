@@ -301,10 +301,12 @@ export class Phones {
   }
   stepHost() {
     if (!this.wall) return;
-    const now = G.time, bob = G.farmer as { phoneFree?(): boolean } | null;
-    // a real call now and then (when Bob can take it)
+    const now = G.time, bob = G.farmer as { phoneFree?(): boolean; chores?: { id: string }[] } | null;
+    // a real call now and then (when Bob can take it) — nobody rings a farmer at night (s42 audit: calls at 23:00 and
+    // 3:30 kept him out of his bed = "tip him out of his bed" / mud on his face in bed had no chance); a night farm (no bed) still gets them
+    const late = (G.hour >= 22 || G.hour < 6) && !!bob?.chores?.some((c) => c.id === 'bed');
     if (now > this.nextCall && !this.ring && !this.off && !this.dialAt) {
-      if (this.plugged && bob?.phoneFree?.()) { this.startRing(1, -1); this.nextCall = now + rand(PHONE.every); }
+      if (this.plugged && !late && bob?.phoneFree?.()) { this.startRing(1, -1); this.nextCall = now + rand(PHONE.every); }
       else this.nextCall = now + PHONE.retry;
     }
     // ringing: two bursts, a pause… until he picks up or the caller gives up
@@ -334,7 +336,10 @@ export class Phones {
   /** Bob notices the jack hanging out (a farm job: he plugs it back in). */
   private jobFor(bob: BobLike): BobJob | null {
     if (!this.wall || this.plugged || this.off || G.time - this.unplugT < PHONE.fixAfter) return null;
-    if (!bob.looksAt(v1.copy(this.wall.jack).setY(this.wall.jack.y + 0.4), PHONE.notice)) return null;
+    // (s42 audit: unplugged and he never looked at the jack = no more calls = "cut him off" / "prank call" stuck) while
+    // one of them is open he finds out his line's dead a while later and plugs it back in
+    const need = (G.missionOpen('hangUp') || G.missionOpen('prankCall')) && G.time - this.unplugT > 40;
+    if (!need && !bob.looksAt(v1.copy(this.wall.jack).setY(this.wall.jack.y + 0.4), PHONE.notice)) return null;
     return this.jobOf();
   }
   jobOf(): BobJob {

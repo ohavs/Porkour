@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RAPIER, staticBox, staticCylinder, ignorePair } from '../core/physics';
 import { G } from '../game/ctx';
+import { inPocket } from '../game/pockets';
 import { toonMat } from '../render/toon';
 import { rigidSkin } from '../render/batch';
 import type { Pig } from '../pig/pig';
@@ -162,6 +163,9 @@ export class Porch {
     this.phase = 1;
     if (!this.full) { this.full = true; this.setSpiked(0); }
     this.spat = 0;
+    // (s42 audit: the mug stolen / in the pond = "spike his coffee" could never be done again) a mission that needs his
+    // coffee: he brings a fresh cup — unless a pig is busy with that very mug (holding it, taking it to the pond)
+    if (!this.mugHome() && !this.mug.heldBy && !inPocket(this.mug) && G.missionOpen('coffeeSpike') && !G.missionOpen('mugPond') && G.net !== 'client') this.mug.reset();
     if (this.mugHome() && this.mug.dockedIn !== this.socket) HANDS.dock(this.socket, this.mug);
   }
   /** The paper comes down, he lifts the mug off the table. */

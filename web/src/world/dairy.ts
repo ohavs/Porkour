@@ -34,7 +34,7 @@ const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 const inRect = (r: Rect, p: { x: number; z: number }) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1;
 const angDiff = (a: number, b: number) => { const d = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return Number.isFinite(d) ? d : 0; };   // (never a `while` wrap: an infinite angle = a frozen game)
 
-interface Puddle { x: number; z: number; t0: number; mesh: THREE.Mesh }
+interface Puddle { x: number; z: number; t0: number; mesh: THREE.Mesh; bob?: boolean }
 
 export class Dairy implements CritterBrain {
   bull: Critter | null = null;
@@ -291,7 +291,7 @@ export class Dairy implements CritterBrain {
     if (!live.length) return;
     const inMilk = (q: { x: number; z: number }) => live.some((pd) => Math.hypot(q.x - pd.x, q.z - pd.z) < MILK.r * 0.85);
     const f = G.farmer;
-    if (f && Math.hypot(f.vel.x, f.vel.z) > MILK.bobSlip && inMilk(f.pos) && f.slip()) G.audio.play('splash', { pos: f.pos, vol: 0.8, pitch: 1.2 });
+    if (f && Math.hypot(f.vel.x, f.vel.z) > MILK.bobSlip && live.some((pd) => !pd.bob && Math.hypot(f.pos.x - pd.x, f.pos.z - pd.z) < MILK.r * 0.85) && f.slip()) G.audio.play('splash', { pos: f.pos, vol: 0.8, pitch: 1.2 });
     for (const pig of G.pigs as Pig[]) {
       if (pig.out || pig.cage || pig.heldBy || pig.mode === 'ragdoll' || now < (this.slipAt.get(pig) ?? 0)) continue;
       const sp = Math.hypot(pig.vel.x, pig.vel.z);
@@ -307,19 +307,20 @@ export class Dairy implements CritterBrain {
   private spill(ch: Prop, i: number, x: number, z: number) {
     this.spilled[i] = true; ch.worth = 5;
     const slot = this.puddles.reduce((a, b) => (b.t0 < a.t0 ? b : a));
-    slot.x = x; slot.z = z; slot.t0 = G.time;
+    // (s42: one Bob knocked over himself walking by = no prank: it doesn't count and he steps round his own mess)
+    slot.x = x; slot.z = z; slot.t0 = G.time; slot.bob = G.time - ch.bobT < 3;
     const at = v1.set(x, G.terrain.height(x, z) + 0.2, z);
     G.audio.play('splash', { pos: at, vol: 1 });
     G.audio.play('metal', { pos: at, vol: 0.6, pitch: 0.8 });
     G.fx.bits(at, { count: 18, color: 0xffffff, spread: 0.3, speed: 2.5, up: 2.5, grav: 10, life: 0.7, size: 0.1, grow: 0, alpha: 1 });
     G.noise(at, 9);
-    G.events.push({ type: 'milkSpilled' });
+    if (!slot.bob) G.events.push({ type: 'milkSpilled' });
   }
 
   /** Admin: spill milk right here. */
   spillAt(x: number, z: number) {
     const slot = this.puddles.reduce((a, b) => (b.t0 < a.t0 ? b : a));
-    slot.x = x; slot.z = z; slot.t0 = G.time;
+    slot.x = x; slot.z = z; slot.t0 = G.time; slot.bob = false;
     G.audio.play('splash', { pos: v1.set(x, G.terrain.height(x, z), z), vol: 1 });
   }
   /** Admin: the bull comes for this pig right now. */

@@ -23,6 +23,7 @@ import { PHONE, type Phones } from '../world/phone';
 import { NAP, type Hammock } from '../world/hammock';
 import { BED, type Farmhouse } from '../world/farmhouse';
 import { COFFEE, type Porch } from '../world/porch';
+import { YARD } from '../world/yard';
 import { MEAL, PH, type Lunch } from '../world/lunch';
 import { SHOWER, type Shower } from '../world/shower';
 
@@ -110,6 +111,10 @@ type State = 'routine' | 'investigate' | 'suspect' | 'chase' | 'search' | 'windu
   | 'aim' | 'shoot' | 'setTrap' | 'market' | 'away' | 'gate' | 'job' | 'loo' | 'inLoo' | 'phone' | 'onPhone' | 'toHammock' | 'hammock'
   | 'hot' | 'cool' | 'dunk' | 'meal' | 'shower' | 'inShower';
 
+/** (s42 audit) Coffee breaks at these game hours; another coffee / shower this long after the last one while a mission
+ *  needs it (s). */
+export const BREAKS = { coffee: [9.4, 15.6], coffeeAgain: 120, showerAgain: 150 };
+
 /** A farm thing Bob fixes once he notices it (farm 4: a jack-o'-lantern that went out). Sources live in `G.jobs`. */
 export interface BobJob {
   at: THREE.Vector3; look: THREE.Vector3; dur: number;
@@ -180,6 +185,11 @@ export class Farmer {
   activity = 'chore.walk';
   mower: Mower;
   private choreUntil = 0;
+  /** (s42 audit) A chore cut short (a call, a noise, a chase…) carries on for what was left, not from scratch: the whole
+   *  day stalled on its first two chores and his breaks between chores (nap, coffee) never came. */
+  private resumeIdx = -1; private resumeLeft = 0; private breakT = 0;
+  /** Coffee breaks on the porch (the `paper` chore) at these hours, and again while "spike his coffee" is open. */
+  private coffeeK = 0; private coffeeAgainAt = 0; private showerAgainAt = 0;
   private path: THREE.Vector3[] = [];
   private pathGoal = new THREE.Vector3(1e9, 0, 0);
   private pathAt = -10;
@@ -338,6 +348,8 @@ export class Farmer {
     this.state = s; this.stateT = this.now;
   }
   /** Day chores, evening flashlight round, bed at night — but on alert (2+) he keeps patrolling all night. */
+  /** A farm whose round is the night (farm 4: no bed chore): his breaks run all night. */
+  private get nightFarm() { return !this.chores.some((c) => c.id === 'bed'); }
   private phaseNow(): ChorePhase {
     const h = G.hour, p: ChorePhase = h >= 5.5 && h < 20 ? 'day' : h >= 20 && h < 22.5 ? 'evening' : 'night';
     return p === 'night' && this.level >= 2 ? 'evening' : p;
@@ -399,9 +411,10 @@ export class Farmer {
     this.gateJob = null; this.lockNext = 0;
     if (this.gone) { this.body.setEnabled(true); this.parts.setEnabled(true); this.visual.root.visible = true; }
     if (this.bedRest) this.bedWeight(false);
-    this.bedRest = false; this.bedWake = 0; this.bedHeard = null;
+    this.bedRest = false; this.bedWake = 0; this.bedHeard = null; this.bellJob = null;
     this.loo = null; this.looNext = this.now + looFirst(); this.looHeard = null;
     if (this.state === 'inShower') { (G.shower as Shower | null)?.bobLeave(); this.state = 'routine'; }
+    this.resumeIdx = -1; this.coffeeK = 0; this.coffeeAgainAt = 0; this.showerAgainAt = 0;
     this.showered1 = false; this.showered2 = false; this.showerBy = this.now + 45; this.eveHour = SHOWER.eveHour + Math.random() * SHOWER.eveSpread; this.showerHeard = null;
     this.phoneCall = -1;
     if (this.state === 'hammock') { (G.hammock as Hammock | null)?.climbOut(); this.body.setEnabled(true); this.parts.setEnabled(true); }
@@ -669,14 +682,20 @@ export class Farmer {
       const ov = o.synced.preVel, rel = v2.copy(ov).sub(this.vel).length();
       // eggs / melons / pots thrown at him: SPLAT (a prank; he's furious but it barely hurts)
       const br = o as unknown as { def?: { fragile?: number; id?: string }; smash?: (how: string) => void; banked?: boolean };
-      if (br.def?.fragile && rel > 2.5 && !br.banked) { br.smash?.('bob'); this.splatted(ov, br.def.id); return; }
+      // (s42 audit: relative speed counted Bob WALKING into a pot / the sheet on the grass / the full bucket as a throw —
+      // eggBob / sheetBob / bucketBob ticked by themselves) the thing itself must be flying / rolling at him
+      // …and not one he bumped himself a moment ago (he kicks a pot over, it tumbles back into his legs)
+      const pr = o as unknown as { bobT?: number };
+      const own = G.time - (pr.bobT ?? -10) > 1.2 ? ov.length() : 0;
+      if (pr.bobT !== undefined && own <= 2.4) pr.bobT = G.time;
+      if (br.def?.fragile && rel > 2.5 && own > 2.5 && !br.banked) { br.smash?.('bob'); this.splatted(ov, br.def.id); return; }
       // a cheese wheel rolled into him (farm 3): bowled over like a skittle
-      if ((br.def?.id === 'cheeseWheel' || br.def?.id === 'prizeCheese') && rel > 3.2) { this.cheesed(ov, br.def.id === 'prizeCheese'); return; }
+      if ((br.def?.id === 'cheeseWheel' || br.def?.id === 'prizeCheese') && rel > 3.2 && own > 2.4) { this.cheesed(ov, br.def.id === 'prizeCheese'); return; }
       // a snowball rolled up big (farm 5)
-      if (br.def?.id === 'snowboulder' && rel > 2.4) { this.snowballed(ov, o.radius); return; }
+      if (br.def?.id === 'snowboulder' && rel > 2.4 && own > 1.6) { this.snowballed(ov, o.radius); return; }
       // s41: Bob's bed sheet thrown at him = over his head; a full bucket of water = soaked
-      if (br.def?.id === 'sheet' && rel > 2.6) { if (this.sheeted(o as unknown as Prop)) return; }
-      if (br.def?.id === 'waterBucket' && rel > 3 && (o as unknown as Prop).left > 0.3) { const bk = o as unknown as Prop; bk.setLeft(0); this.doused(null); }
+      if (br.def?.id === 'sheet' && rel > 2.6 && own > 2.6) { if (this.sheeted(o as unknown as Prop)) return; }
+      if (br.def?.id === 'waterBucket' && rel > 3 && own > 3 && (o as unknown as Prop).left > 0.3) { const bk = o as unknown as Prop; bk.setLeft(0); this.doused(null); }
       // farm 5: a pig sledding into him at speed: bowled over
       if (br.def?.id === 'sled' && rel > 4.5 && (G.pigs as { seat: number }[]).some((p) => p.seat >= 0 && G.sleds?.list.some((x) => x.seat === p.seat && x.pr === (o as unknown)))) { this.sledded(ov); return; }
       if (rel < 6.5 || o.mass < 2) return;
@@ -777,7 +796,11 @@ export class Farmer {
         this.bedHeard = new THREE.Vector3(n.x, n.y, n.z);
       }
     }
-    if (this.bedWake && this.now > this.bedWake) { const at = this.bedHeard; this.bedHeard = null; this.wake(at ?? undefined); }
+    if (this.bedWake && this.now > this.bedWake) {
+      const at = this.bedHeard, bell = this.bellJob; this.bedHeard = null; this.bellJob = null;
+      this.wake(bell ? undefined : at ?? undefined);
+      if (bell) this.jobNow(bell);   // in his slippers to the front door
+    }
   }
   /** His bed was shoved / tipped / dragged off with him in it: he rolls out onto the floor, then he's after whoever did it. */
   private bedTumble(h: Farmhouse) {
@@ -917,7 +940,7 @@ export class Farmer {
       }
     }
     // stolen loot lying around where it doesn't belong: he takes it back
-    if (this.state === 'routine' && !this.carrying && this.now > this.looNext + 2 && this.phaseNow() !== 'night' && !marketHours() && this.looPick()) { this.looNow(false); this.voice('mutter', 0.6); return; }
+    if (this.state === 'routine' && !this.carrying && this.now > this.looNext + 2 && (this.phaseNow() !== 'night' || this.nightFarm) && !marketHours() && this.looPick()) { this.looNow(false); this.voice('mutter', 0.6); return; }
     if (this.state === 'routine' && !this.carrying && this.now > this.tidyScan) {
       this.tidyScan = this.now + 0.5;
       const p = this.spotLoot(v);
@@ -1182,7 +1205,7 @@ export class Farmer {
   forceDanceNear = false;
   /** A record playing (interiors' gramophone): he dances `secs` facing it, blind, then back to work. */
   danceFor(secs: number, at?: THREE.Vector3) {
-    if (G.mod === 'grumpy') { this.backToWork(); return; }
+    // (s42: even grumpy Bob can't help it — the record is the prank; discoBob stays doable on a grumpy day)
     this.dance(secs);
     if (at) this.danceFace = { pos: at.clone() };
   }
@@ -1192,7 +1215,9 @@ export class Farmer {
   private routine(dt: number) {
     if (marketHours() && !this.marketDone && !this.carrying) { this.stopRiding(); this.doing = false; this.path = []; this.go('market'); this.voice('mutter', 0.6); return 0; }
     if (this.wantTrap()) { this.stopRiding(); this.doing = false; this.path = []; this.go('setTrap'); this.voice('mutter'); return 0; }
-    if (this.showerWanted()) { this.stopRiding(); this.doing = false; this.path = []; this.go('shower'); this.voice('mutter', 0.6); G.events.push({ type: 'bobShower' }); return 0; }
+    if (this.showerWanted()) { this.stopRiding(); this.doing = false; this.path = []; this.showerAgainAt = this.now + BREAKS.showerAgain; this.go('shower'); this.voice('mutter', 0.6); G.events.push({ type: 'bobShower' }); return 0; }
+    if (this.doing) { this.resumeIdx = this.choreIdx; this.resumeLeft = this.choreUntil - this.now; }
+    else if (!this.riding && this.now > this.breakT && this.resumeIdx < 0) { this.breakT = this.now + 1; if (this.takeBreak()) return 0; }   // walking between chores: a break that's due
     const phase = this.phaseNow();
     let c = this.chores[this.choreIdx];
     if ((c.phase ?? 'day') !== phase && !(this.doing && c.id === 'mow')) {
@@ -1210,7 +1235,11 @@ export class Farmer {
       if (d < 0.5 || (d < 2.2 && this.stuck >= 2)) {
         this.stuck = 0;
         if (c.id === 'bed') { this.sleep(); return 0; }
-        this.doing = true; this.choreUntil = this.now + c.dur;
+        this.doing = true; this.choreUntil = this.now + this.choreDur(c);
+        if (c.id === 'paper') {   // his coffee break began: that slot is used
+          while (this.coffeeK < BREAKS.coffee.length && G.hour >= BREAKS.coffee[this.coffeeK]) this.coffeeK++;
+          this.coffeeAgainAt = this.now + BREAKS.coffeeAgain;
+        }
       }
       return BOB.walk;
     }
@@ -1345,7 +1374,8 @@ export class Farmer {
     const arrive = (at: THREE.Vector3, sp: number, near = 0.45) => {
       const d = this.moveTo(at, sp, dt);
       // close enough — or wedged against the furniture near it for a while (he sits / cooks from where he got to)
-      if (d < near || (d < 1.6 && this.stuck >= 2) || (d < 1.2 && this.now - L.t0 > 6 && Math.hypot(this.vel.x, this.vel.z) < 0.3)) { this.stuck = 0; return true; }
+      if (d < near || (d < 1.6 && this.stuck >= 2) || (d < 1.2 && this.now - L.t0 > 6 && Math.hypot(this.vel.x, this.vel.z) < 0.3)
+        || this.now - L.t0 > 35) { this.stuck = 0; return true; }   // (s42: never an endless walk in the kitchen)
       return false;
     };
     switch (L.ph) {
@@ -1362,7 +1392,9 @@ export class Farmer {
       case PH.Dish:
         this.face(L.placeSpot(v2), dt, 8);
         if (this.now - L.t0 > MEAL.dish) {
-          if (!L.plateHome()) { this.lunchGone(L); return 0; }
+          // (s42 audit) still on the table, just nudged: he slides it over to his place as he dishes up — only a plate
+          // that's gone (taken, on the floor) is "gone"
+          if (!L.plateHome()) { if (L.onTable()) L.setPlate(); else { this.lunchGone(L); return 0; } }
           L.dishUp();
           G.audio.play('squish', { pos: L.placeSpot(v2), vol: 0.5, pitch: 1.4 });
           this.sitDown(L);
@@ -1387,7 +1419,7 @@ export class Farmer {
   private mealPass(L: Lunch, on: boolean) {
     if (on === this.passing) return;
     this.passing = on;
-    for (const pr of [L.chair, L.table, L.plate]) ignorePair(this.body, pr.body, on);
+    for (const pr of [L.chair, L.table, L.plate]) ignorePair(this.body, pr.body, on || pr !== L.plate);   // (his table + chairs: never shoved, see game.ts)
   }
   /** Down onto his chair (he doesn't look: if it isn't there, he finds out the hard way). */
   private sitDown(L: Lunch) {
@@ -1508,28 +1540,61 @@ export class Farmer {
   }
   private nextChore() {
     const phase = this.phaseNow();
-    this.doing = false; this.path = []; this.lookYaw = 0;
+    this.doing = false; this.path = []; this.lookYaw = 0; this.resumeIdx = -1;
     const n = this.chores.length;
     for (let k = 1; k <= n; k++) { const i = (this.choreIdx + k) % n; if ((this.chores[i].phase ?? 'day') === phase) { this.choreIdx = i; break; } }
-    // nature calls: between two chores, off to the outhouse (a breathing window for the pigs)
-    if (phase !== 'night' && this.now > this.looNext && !this.carrying && !marketHours()) {
-      const o = this.looPick();
-      if (o) { this.loo = o; this.go('loo'); this.voice('mutter', 0.6); G.events.push({ type: 'bobLoo' }); return; }
-      this.looNext = this.now + 20;
-    }
-    // lunch in the kitchen (once a round, before his nap)
-    const mealAgain = this.mealDone && this.now > this.mealAgainAt && ['chairPull', 'lunchSteal', 'lunchSpike'].some((id) => G.missionOpen(id));
-    if (phase !== 'night' && (!this.mealDone || mealAgain) && this.mealHourPast() && !this.carrying && !marketHours() && (G.lunch as Lunch | null)?.usable) {
-      this.mealDone = true; this.mealAgainAt = this.now + 150; this.startMeal(); return;
-    }
-    // after lunch: a nap in the hammock (once a round)
-    // (user s35: a mission that needs his nap / his lunch must stay doable: while one is open he does it again later)
-    const napAgain = this.napped && (G.missionOpen('hammockFlip') || (G.missionOpen('mudFace') && !(G as { house?: unknown }).house));
-    if (phase === 'day' && (!this.napped || napAgain) && G.hour >= this.napHour && !this.carrying && (G.hammock as Hammock | null)?.usable) {
-      this.napped = true; this.napHour = G.hour + 3.5; this.go('toHammock'); this.voice('yawn', 0.8); G.events.push({ type: 'bobNap' }); return;
-    }
+    if (this.takeBreak()) return;
     if (phase === 'day' && G.mod !== 'grumpy' && Math.random() < BOB.danceChance) this.dance(BOB.danceTime);
     else if (Math.random() < 0.4) this.voice('mutter', 0.5);
+  }
+
+  /** Between two chores (or walking to the next one): the outhouse, lunch, the hammock, a coffee break — whichever is due.
+   *  true = he's off to it (a new state); a coffee break just makes the porch his next chore. */
+  private takeBreak(): boolean {
+    if (this.carrying || this.state !== 'routine') return false;
+    const phase = this.phaseNow();
+    // (s42 order: a break's first time beats another one's repeat — with many missions open, the loo / lunch repeats
+    //  used to eat the whole day and his coffee never came)
+    const lunchOk = this.mealHourPast() && (phase !== 'night' || this.mealHour >= 15) && !marketHours() && !!(G.lunch as Lunch | null)?.usable;
+    const mealAgain = this.mealDone && this.now > this.mealAgainAt && (G.hour < 20 || this.nightFarm) && ['chairPull', 'lunchSteal', 'lunchSpike'].some((id) => G.missionOpen(id));
+    const napOk = phase === 'day' && G.hour >= this.napHour && !!(G.hammock as Hammock | null)?.usable;
+    // (user s35: a mission that needs his nap / his lunch must stay doable: while one is open he does it again later)
+    const napAgain = this.napped && (G.missionOpen('hammockFlip') || (G.missionOpen('mudFace') && !(G as { house?: unknown }).house));
+    const meal = () => { this.mealDone = true; this.mealAgainAt = this.now + 150; this.startMeal(); return true; };
+    const nap = () => { this.napped = true; this.napHour = G.hour + 3.5; this.go('toHammock'); this.voice('yawn', 0.8); G.events.push({ type: 'bobNap' }); return true; };
+    // coffee on the porch (the `paper` chore): at set hours, and again a while later while a mission needs it
+    const pi = G.porch ? this.chores.findIndex((c) => c.id === 'paper') : -1;
+    const coffeeOk = pi >= 0 && phase === 'day' && !(this.choreIdx === pi && this.doing) && !marketHours();
+    if (coffeeOk) while (this.coffeeK < BREAKS.coffee.length && G.hour >= BREAKS.coffee[this.coffeeK] + 3) this.coffeeK++;   // (that one's long past)
+    const coffee = (again: boolean) => {
+      if (!coffeeOk) return false;
+      const due = again ? G.missionOpen('coffeeSpike') && this.now > this.coffeeAgainAt && G.hour >= BREAKS.coffee[0]
+        : this.coffeeK < BREAKS.coffee.length && G.hour >= BREAKS.coffee[this.coffeeK];
+      if (!due) return false;
+      // (the slot counts once he really sits down: a phone call on the way used to lose it)
+      if (this.choreIdx !== pi) { this.choreIdx = pi; this.doing = false; this.path = []; this.resumeIdx = -1; }
+      return true;
+    };
+    // lunch in the kitchen (once a round, before his nap), then the nap in the hammock (once a round)
+    if (lunchOk && !this.mealDone) return meal();
+    if (napOk && !this.napped) return nap();
+    if (coffee(false)) return false;          // (the chore itself runs next)
+    // nature calls: between two chores, off to the outhouse (a breathing window for the pigs)
+    if ((phase !== 'night' || this.nightFarm) && this.now > this.looNext && !marketHours()) {   // (farm 4: the night is its day)
+      const o = this.looPick();
+      if (o) { this.loo = o; this.go('loo'); this.voice('mutter', 0.6); G.events.push({ type: 'bobLoo' }); return true; }
+      this.looNext = this.now + 20;
+    }
+    if (lunchOk && mealAgain) return meal();
+    if (napOk && napAgain) return nap();
+    coffee(true);
+    return false;
+  }
+  /** How long a chore takes this time (what was left of it, if it was cut short). */
+  private choreDur(c: Chore) {
+    const left = this.resumeIdx === this.choreIdx ? this.resumeLeft : c.dur;
+    this.resumeIdx = -1;
+    return Math.max(0.5, Math.min(c.dur, left));
   }
 
   /** Lawn mowing: walk to the mower, ride serpentine rows over the lawn, park. */
@@ -1540,7 +1605,7 @@ export class Farmer {
         this.stuck = 0;
         this.mower.mount(this.visual.root); this.riding = true;
         this.mowPath = Mower.lawnPath(this.nav, this.zones.lawn); this.mowIdx = 0;
-        this.doing = true; this.choreUntil = this.now + c.dur;
+        this.doing = true; this.choreUntil = this.now + this.choreDur(c);
       }
       return BOB.walk;
     }
@@ -1572,7 +1637,7 @@ export class Farmer {
     if (!w || !w.active || w.state === 'flee' || w.state === 'leave' || this.now - this.stateT > 10) { if (w) this.shooed.set(w, this.now); this.backToWork(); return 0; }
     const d = this.moveTo(w.pos, BOB.run * 0.9, dt, 0.5);
     if (Math.random() < dt * 0.7) this.voice('hey');
-    if (d < 4.5) { w.scare(); this.shooed.set(w, this.now); this.go('fist'); this.target = null; this.stateT = this.now - BOB.fistGiveUp + 1.2; }
+    if (d < 4.5) { w.scare(true); this.shooed.set(w, this.now); this.go('fist'); this.target = null; this.stateT = this.now - BOB.fistGiveUp + 1.2; }
     return BOB.run * 0.9;
   }
 
@@ -1720,9 +1785,14 @@ export class Farmer {
   /** His morning shower as the round starts (the pigs' head start), an evening wash before the night round. */
   private showerWanted() {
     const sh = G.shower as Shower | null;
-    if (!sh?.usable || this.carrying || G.mod === 'grumpy' && this.showered1) return false;
+    if (!sh?.usable || this.carrying || G.mod === 'grumpy' && this.showered1 && !G.missionOpen('coldShower') && !G.missionOpen('towelSteal')) return false;
     if (!this.showered1 && this.now < this.showerBy) return true;
-    return !this.showered2 && G.hour >= this.eveHour && G.hour < this.eveHour + 1.5;
+    if (!this.showered2 && G.hour >= this.eveHour && G.hour < this.eveHour + 1.5) return true;
+    // (s42 audit: only at the round's start + ~19:00 — "turn his shower cold" / "steal his towel" missed both = never)
+    // (a night farm — no bed: farm 4's round IS the night — any hour)
+    const awake = !this.nightFarm ? this.phaseNow() === 'day' && G.hour >= 9 : true;
+    return this.showered1 && this.now > this.showerAgainAt && awake && !marketHours()
+      && (G.missionOpen('coldShower') || G.missionOpen('towelSteal'));
   }
   /** Admin: off to the shower now / straight in. */
   showerNow(inside = false) {
@@ -1817,7 +1887,7 @@ export class Farmer {
   private napWalk(dt: number) {
     const h = G.hammock as Hammock | null;
     this.activity = 'bob.toNap';
-    if (!h || !h.usable) { this.backToWork(); return 0; }
+    if (!h || !h.usable || this.now - this.stateT > 45) { this.backToWork(); return 0; }   // (s42: can't get there = no endless walk)
     const d = this.moveTo(h.getIn, BOB.walk * 0.9, dt);
     if (d < 0.6 || (d < 2 && this.stuck >= 2)) { this.stuck = 0; this.enterNap(h); return 0; }
     return BOB.walk * 0.9;
@@ -2023,6 +2093,7 @@ export class Farmer {
     const o = this.loo;
     if (!o || !o.usable) { this.loo = null; this.looNext = this.now + 25; this.backToWork(); return 0; }
     this.activity = 'bob.loo';
+    if (this.now - this.stateT > 45) { this.loo = null; this.looNext = this.now + 25; this.backToWork(); return 0; }   // (can't get there)
     const d = this.moveTo(o.doorstep, BOB.walk * 1.2, dt);
     if (d < 0.6 || (d < 2.2 && this.stuck >= 2)) { this.stuck = 0; this.enterLoo(o); return 0; }
     return BOB.walk * 1.2;
@@ -2720,6 +2791,18 @@ export class Farmer {
     this.voice('grr', 0.9);
     if (wise) this.startSearch(at.clone(), null, 2); else this.backToWork();
   }
+  /** The yard's door bell (s42 audit): he comes from anything that can wait, or wakes up in his bed for it. */
+  hearBell(j: BobJob, door: THREE.Vector3) {
+    if (this.carrying || this.pos.distanceTo(door) > YARD.bellHear) return false;
+    if (this.state === 'sleep') {
+      if (!this.bedRest) return false;
+      if (!this.bedWake) { this.bedWake = this.now + BED_GROGGY + 0.8; this.voice('huh', 0.6); }
+      this.bellJob = j; return true;
+    }
+    if (!this.phoneFree() || this.state === 'tidy') return false;
+    this.jobNow(j); return this.state === 'job';
+  }
+  private bellJob: BobJob | null = null;
   /** The yard: he looks round a spot (his mail gone…). */
   searchAround(at: THREE.Vector3, n = 2) { this.voice('grr', 1); this.raise('prank'); this.startSearch(at, null, n); }
   /** The yard: back to work (a job with nothing more to it). */
@@ -2747,16 +2830,20 @@ export class Farmer {
 
   // ================================================================== movement helpers
   /** Follow a nav path to goal at speed; returns remaining straight distance. */
+  private escapeWp: THREE.Vector3 | null = null;
   private moveTo(goal: THREE.Vector3, speed: number, dt: number, replan = 5) {
     const dist = Math.hypot(goal.x - this.pos.x, goal.z - this.pos.z);
     const moved = Math.hypot(goal.x - this.pathGoal.x, goal.z - this.pathGoal.z);
     if (!this.path.length || moved > 1.5 || this.now - this.pathAt > replan) {
       const direct = this.nav.los(this.pos.x, this.pos.z, goal.x, goal.z);
       this.path = direct ? [goal.clone()] : (this.nav.path(this.pos, goal) ?? [goal.clone()]);
+      // (s42 audit: up from his lunch chair he stood inside the table's nav block and pushed at the other chairs for
+      // 3 minutes) standing on a blocked cell: first step out to the nearest free one
+      if (!direct && !this.nav.free(this.pos.x, this.pos.z)) { const out = this.nav.nearestFree(this.pos.x, this.pos.z, 1.2); if (out && out.distanceTo(this.pos) < 1.1) { this.path.unshift(out); this.escapeWp = out; } }
       this.pathGoal.copy(goal); this.pathAt = this.now;
     }
     let wp = this.path[0];
-    while (wp && this.path.length > 1 && Math.hypot(wp.x - this.pos.x, wp.z - this.pos.z) < 0.6) { this.path.shift(); wp = this.path[0]; }
+    while (wp && this.path.length > 1 && Math.hypot(wp.x - this.pos.x, wp.z - this.pos.z) < (wp === this.escapeWp ? 0.2 : 0.6)) { this.path.shift(); wp = this.path[0]; }
     if (!wp) return dist;
     const dx = wp.x - this.pos.x, dz = wp.z - this.pos.z, d = Math.hypot(dx, dz);
     const slow = this.path.length === 1 ? clamp(d / 1.2, 0.25, 1) : 1;
