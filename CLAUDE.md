@@ -19,10 +19,10 @@ Dead by Daylight, Party Animals.
 - **Finish to the end (user 2026-12-15, angry)**: never do half a job and stop / ask "shall I do the rest?". A list the
   user approved is done ALL of it, then the next one, non-stop; report what's still open as unfinished work only when
   it truly needs the user. Things that need the user wait for the very end (user's call).
-  **RULE #1 (user 2026-12-15, AGAIN angry — told twice): NEVER end a reply with "shall I continue / start X?". The
-  answer is ALWAYS YES. When a list is done, take the next open work by yourself (the NEXT list, then Known issues,
-  then polish) and keep going. Only stop for things that physically need the user (their PC, keys, a choice of taste),
-  and then just state them — no question.**
+  **RULE #1 (user 2026-12-15, said twice, angry): a task that was started is finished IN THE SAME RUN, to the very
+  end — every item of it, without breaking the sequence in the middle. Asking questions is allowed (a new task, a
+  choice of taste); stopping halfway through a started task / list is not. Between one task and the next there is the
+  agreed break (commit + push + CLAUDE.md + "safe to /clear"), but inside a task: no stops, no "shall I go on?".**
 - **Performance first (user 2026-11-19)**: "it must run smooth and never get stuck". Measure what new content costs
   (`perf.cjs`-style: triangles, `height()` µs, nav build ms); "Auto" graphics measures the real FPS while playing and
   steps the preset down (`Game.autoTune`, settings "⚡ Test my PC" = measure again).
@@ -613,7 +613,7 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    Bob's stagger = his head + arms go limp for real (parts tone `carried`, `FarmerVisual` `flop`); Bob's marker over
    his belly while he lies; farm 5's hill-top snowballs crept off their pile and smashed every ~4 s all round (`parked`).
    Checked: soaks of Bob's day on farms 1 / 4 / 5 (no stuck spot, nap on 4 + 5), nav build 340–420 ms, path ≈ 2 ms.
-   **NEXT (user 2026-12-15: "obviously continue!" — do ALL of it after the /clear, no asking)**: (D) the small open
+   **NEXT (user 2026-12-15: "obviously continue!" — one task: do ALL of it in one run after the /clear)**: (D) the small open
    bugs, in order: 1. the bull + bee swarms path round obstacles (`G.nav`, like the dog's `navGoal`); 2. a collider on
    the catapult arm (farm 4) and the weed intake belt; 3. farm 2's fence segments floating / sinking at terrace steps;
    4. Bob bumping the shower glass (into his nav grid) + nudging furniture in the house; 5. a 2-browser online run of
