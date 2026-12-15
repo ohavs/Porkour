@@ -233,6 +233,7 @@ export function farmKit(scene: THREE.Scene, t: Terrain, out: FarmBuild, F: Rect,
       for (let i = 0; i <= n; i++) {
         const f = i / n, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f;
         if (Math.abs(x) < 5 && z > F.z1 - 4) continue;
+        if (t.nearWater(x, z, 0.4)) continue;   // a stream comes in through the hedge
         forest.add('hedge', x, y(x, z), z, rng.range(1.1, 1.35), -yaw);
       }
     };
@@ -247,6 +248,7 @@ export function farmKit(scene: THREE.Scene, t: Terrain, out: FarmBuild, F: Rect,
       const x = side < 2 ? rng.range(F.x0 - 10, F.x1 + 10) : side === 2 ? F.x0 - d : F.x1 + d;
       const z = side >= 2 ? rng.range(F.z0 - 10, F.z1 + 10) : side === 0 ? F.z0 - d : F.z1 + d;
       if (Math.abs(x) < 7 && z > F.z1) continue; // keep the road clear
+      if (t.nearWater(x, z, 1.5)) continue;
       tree(rng.pick(kinds), x, z, rng.range(1.1, 1.6), false);
     }
     const cx = (F.x0 + F.x1) / 2, cz = (F.z0 + F.z1) / 2;

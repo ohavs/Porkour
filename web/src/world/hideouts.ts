@@ -73,7 +73,7 @@ export function buildHideouts(c: Ctx) {
   const clusters: [number, number][][] = [
     [[4, -22], [6.6, -24.2], [3.2, -25.4]],                 // meadow between the barn and the house
     [[-50, -13], [-52.6, -11], [-49.4, -9.6]],              // west, by the water tower
-    [[56, 6.5], [58.4, 9.2], [55, 10.8]],                   // east, past the pond
+    [[59.4, 4.6], [60.6, 11.4], [58.6, 14.2]],              // east, past the pond, across the brook (s45)
     [[-57, 0], [-58.6, 3.2], [-55.2, 4]],                   // south-west corner
     [[-18, -56], [-20.4, -58.4], [-16.6, -59.2]],           // between the well and the garden
     [[49, -95], [51.6, -93.4]],                             // north-east, behind the hay shed

@@ -1,5 +1,6 @@
 import { ITEMS, SKINS, SLOTS, defaultOutfit, type Outfit, type Slot } from '../pig/cosmetics';
 import { SETTINGS, saveSettings } from './settings';
+import { canAdmin } from '../net/auth';
 
 /**
  * Shop (coins + XP from rounds, saved in SETTINGS): wardrobe items cost coins (a few are free from the start), the
@@ -16,21 +17,23 @@ const P: Record<string, [number, number?]> = {
   'skin:brown': [150], 'skin:black': [150], 'skin:spotted': [250], 'skin:mint': [300], 'skin:lilac': [300],
   'skin:boar': [450, 3], 'skin:gold': [1500, 8],
   // hats
-  'hat:beanie': [100], 'hat:flowers': [150], 'hat:cowboy': [250], 'hat:chef': [250], 'hat:top': [300], 'hat:sombrero': [350],
+  'hat:flowers': [150], 'hat:cowboy': [250], 'hat:chef': [250], 'hat:top': [300], 'hat:sombrero': [350],
   'hat:propeller': [400, 2], 'hat:hood': [500, 2], 'hat:wizard': [600, 3], 'hat:pumpkin': [600, 4], 'hat:viking': [700, 4],
   'hat:knight': [800, 5], 'hat:skull': [900, 6], 'hat:darkWizard': [900, 6], 'hat:crown': [2000, 10],
   // hair
-  'hair:curls': [120], 'hair:bunches': [120], 'hair:mohawk': [200], 'hair:afro': [250, 2],
+  'hair:bunches': [120], 'hair:mohawk': [200], 'hair:afro': [250, 2],
   // beards
-  'face:handlebar': [150], 'face:walrus': [150], 'face:beard': [200], 'face:chops': [200, 2],
+  'face:walrus': [150], 'face:beard': [200], 'face:chops': [200, 2],
   // glasses
-  'eyes:shades': [150], 'eyes:hearts': [250], 'eyes:stars': [250], 'eyes:monocle': [300, 2], 'eyes:goggles': [400, 3],
+  'eyes:hearts': [250], 'eyes:stars': [250], 'eyes:monocle': [300, 2], 'eyes:goggles': [400, 3],
   // neck
-  'neck:scarf': [100], 'neck:bandana': [100], 'neck:bell': [150], 'neck:pearls': [400, 4], 'neck:chain': [500, 5],
+  'neck:bandana': [100], 'neck:bell': [150], 'neck:pearls': [400, 4], 'neck:chain': [500, 5],
   // back
   'back:capeRogue': [500, 2], 'back:capeKnight': [600, 3], 'back:capeMage': [600, 3], 'back:capeBarbarian': [700, 4], 'back:wings': [1200, 7],
 };
-/** Free from the start (everything not in P is free too). */
+/** Free from the start = everything not in P (s45, user: "some of it in the wardrobe, the rest in the shop"): 4 skins,
+ *  party hat / cap / straw / beanie, fringe / bun / curls, goatee / handlebar, round glasses / shades, bow tie / scarf,
+ *  backpack. */
 export function priceOf(slot: Slot, id: string) { return id ? P[itemKey(slot, id)]?.[0] ?? 0 : 0; }
 
 // ---------------------------------------------------------------- today's shop (s44)
@@ -71,7 +74,8 @@ export function levelProgress(xp = SETTINGS.xp) { const n = level(xp), a = xpFor
 
 // ---------------------------------------------------------------- owned items
 const owned = () => new Set(SETTINGS.owned);
-export function isOwned(slot: Slot, id: string) { return !id || priceOf(slot, id) === 0 || owned().has(itemKey(slot, id)); }
+/** The owner + whoever the owner gave admin to: everything is open (s45). */
+export function isOwned(slot: Slot, id: string) { return !id || canAdmin() || priceOf(slot, id) === 0 || owned().has(itemKey(slot, id)); }
 export type BuyResult = 'ok' | 'coins' | 'level' | 'owned';
 export function canBuy(slot: Slot, id: string): BuyResult {
   if (isOwned(slot, id)) return 'owned';

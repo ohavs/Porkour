@@ -75,7 +75,7 @@ export const EN_X = {
   'm.sofaSwim': 'Throw a piece of furniture into the water', 'm.toiletFlush': 'Flush Bob\'s toilet {n} times',
   'g.tune': 'Test my PC', 'g.tuneD': 'Auto graphics: the game measures how smoothly it runs while you play and picks the best preset for this computer',
   'toast.tuned': 'Graphics → {p} (smoother)', 'toast.tuneStart': 'Measuring while you play…',
-  'a.river': 'River', 'a.spring': 'Spring & stream', 'a.ramp': 'Terrace ramp', 'a.bog': 'The bog', 'a.peak': 'Mountain top',
+  'a.river': 'River', 'a.spring': 'Spring & stream', 'a.ramp': 'Terrace ramp', 'a.bog': 'The bog', 'a.peak': 'Mountain top', 'a.brook': 'Brook & footbridge', 'a.knoll': 'Windmill knoll',
   'pm.resume': 'Resume', 'pm.close': 'Close', 'pm.wardrobe': 'Wardrobe', 'pm.admin': 'Admin', 'pm.invite': 'Invite',
   'pm.exit': 'Main menu', 'pm.leave': 'Leave', 'pm.end': 'End game', 'pm.exitQ': 'Back to the main menu?', 'pm.leaveQ': 'Leave the room?',
   'pm.endQ': 'End the game for everyone?', 'pm.roundLost': 'This round will be lost', 'pm.yes': 'Yes', 'pm.no': 'No', 'pm.onScreen': 'Show on screen',
@@ -198,6 +198,7 @@ export const EN_X = {
   'a.scarecrow': 'Scarecrow',
   'shop.title': 'Shop', 'wr.title': 'Wardrobe', 'shop.today': 'Today', 'shop.all': 'All', 'shop.new': 'New in {t}',
   'shop.owned': 'Owned', 'shop.allOwned': 'You own everything!',
+  'shop.more': 'More in the shop',
 };
 
 export const ES_X: Record<keyof typeof EN_X, string> = {
@@ -266,7 +267,7 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'm.sofaSwim': 'Tira un mueble al agua', 'm.toiletFlush': 'Tira de la cadena del váter de Bob {n} veces',
   'g.tune': 'Probar mi PC', 'g.tuneD': 'Gráficos automáticos: el juego mide lo fluido que va mientras juegas y elige la mejor calidad para este ordenador',
   'toast.tuned': 'Gráficos → {p} (más fluido)', 'toast.tuneStart': 'Midiendo mientras juegas…',
-  'a.river': 'Río', 'a.spring': 'Manantial y arroyo', 'a.ramp': 'Rampa de la terraza', 'a.bog': 'La ciénaga', 'a.peak': 'Cima de la montaña',
+  'a.river': 'Río', 'a.spring': 'Manantial y arroyo', 'a.ramp': 'Rampa de la terraza', 'a.bog': 'La ciénaga', 'a.peak': 'Cima de la montaña', 'a.brook': 'Arroyo y pasarela', 'a.knoll': 'Loma del molino',
   'pm.resume': 'Seguir', 'pm.close': 'Cerrar', 'pm.wardrobe': 'Vestuario', 'pm.admin': 'Admin', 'pm.invite': 'Invitar',
   'pm.exit': 'Menú principal', 'pm.leave': 'Salir', 'pm.end': 'Terminar', 'pm.exitQ': '¿Volver al menú principal?', 'pm.leaveQ': '¿Salir de la sala?',
   'pm.endQ': '¿Terminar la partida para todos?', 'pm.roundLost': 'Se perderá esta ronda', 'pm.yes': 'Sí', 'pm.no': 'No', 'pm.onScreen': 'Ver en pantalla',
@@ -388,4 +389,5 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'a.scarecrow': 'Espantapájaros',
   'shop.title': 'Tienda', 'wr.title': 'Vestuario', 'shop.today': 'Hoy', 'shop.all': 'Todo', 'shop.new': 'Novedades en {t}',
   'shop.owned': 'Tuyo', 'shop.allOwned': '¡Lo tienes todo!',
+  'shop.more': 'Más en la tienda',
 };

@@ -20,6 +20,14 @@ import { V3 as V } from '../core/util';
  * vegetable garden · orchard · windmills · hay shed · well. Farm fence all around, hills + forest outside.
  */
 export const FARM: Rect = { x0: -64, x1: 64, z0: -110, z1: 20 };
+/**
+ * (s45) Farm 1's own shape: a brook comes in through the east hedge, runs down past the wheat into the duck pond and out
+ * through the south-east corner (a plank footbridge + stepping stones over to the bushes behind it = a corner Bob only
+ * wades into); the big windmill on a knoll, a lone oak on a knoll in the west meadow; rolling hills outside.
+ */
+const BROOK_IN: [number, number][] = [[78, -56], [66, -48.5], [61.2, -42], [60.2, -33], [60.4, -24], [60.2, -16], [58.4, -10.2], [55.6, -5.9], [52.6, -3.4]];
+const BROOK_OUT: [number, number][] = [[52.4, 0.6], [54.6, 5], [55.4, 10], [55, 15], [54.4, 21], [54, 32]];
+const KNOLLS = [{ x: 48, z: -37, r: 10, h: 2.4, flat: 4 }, { x: -56.5, z: -21, r: 7.5, h: 1.6, flat: 2.2 }];
 
 
 /**
@@ -60,6 +68,9 @@ const MISSIONS: MissionId[] = ['knockBob', 'staggerBob', 'fartBob', 'mugPond', '
 export type FarmMode = 'weed' | 'beer';
 export function buildFarm1(scene: THREE.Scene, mode?: FarmMode): FarmDef {
   const terrain = new Terrain(FARM);
+  for (const k of KNOLLS) terrain.hill(k.x, k.z, k.r, k.h, k.flat);
+  terrain.river(BROOK_IN, 2.8, 0.55); terrain.river(BROOK_OUT, 2.8, 0.55);
+  terrain.outside = { base: 4, amp: 15, freq: 0.012 };   // rolling green hills all round
   // ---- ground paint (before terrain.build)
   const P = (pts: [number, number][], w = 3) => terrain.path(pts, w);
   P([[0, 26], [0, 10]], 4.5);                                  // road in from the south gate
@@ -238,6 +249,12 @@ export function buildFarm1(scene: THREE.Scene, mode?: FarmMode): FarmDef {
     if (mode === 'beer') out.chain = new Brew(scene, out.props, kit, { field: garden, shed, pump: [-35.5, -70.5], beam, floor: [-25.5, -68.5], table: [-23.5, -76, 0.3] });
     kit.hedgeRing();
     kit.surroundings();
+    // the brook (s45): a plank footbridge from the pond's meadow over to the south-east corner, stepping stones further down,
+    // the lone oak on the west knoll
+    kit.water.walkway([[51.2, 8.2], [59, 8.6]], { w: 2.2, arch: 0.45, rails: true });
+    kit.water.steppingStones([52.4, 17.4], [57.6, 17], 4);
+    tree('oak', KNOLLS[1].x, KNOLLS[1].z, 1.7, true);
+    out.places.tp.push(['brook', 56, 8.4], ['knoll', 48, -31]);
     // orchard + shade trees inside
     for (let x = 4; x <= 18; x += 4.6) for (let z = -84; z <= -70; z += 4.6) tree('apple', x + rng.range(-0.5, 0.5), z + rng.range(-0.5, 0.5), rng.range(1, 1.15), true);
     kit.scatter();

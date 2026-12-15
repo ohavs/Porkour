@@ -1071,7 +1071,7 @@ export const HE: Record<Key, string> = {
   'a.spring': 'מעיין ונחל',
   'a.ramp': 'רמפת מדרגה',
   'a.bog': 'הביצה',
-  'a.peak': 'פסגת ההר',
+  'a.peak': 'פסגת ההר', 'a.brook': 'הפלג והגשרון', 'a.knoll': 'גבעת טחנת הרוח',
   'pm.resume': 'המשך',
   'pm.close': 'סגירה',
   'pm.wardrobe': 'מלתחה',
@@ -1246,4 +1246,5 @@ export const HE: Record<Key, string> = {
   'a.scarecrow': 'דחליל',
   'shop.title': 'חנות', 'wr.title': 'מלתחה', 'shop.today': 'היום', 'shop.all': 'הכל', 'shop.new': 'חדש בעוד {t}',
   'shop.owned': 'שלך', 'shop.allOwned': 'יש לך הכל!',
+  'shop.more': 'עוד בחנות',
 };
