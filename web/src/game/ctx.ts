@@ -55,6 +55,7 @@ export const ADMIN = {
   netLag: 0,            // online test: extra delay (ms) on everything this browser sends
   netLoss: 0,           // online test: share (0..1) of the delta snapshots this browser drops on arrival (packet loss)
   predict: true,        // online player: move my own pig on my machine at once (client-side prediction)
+  predictHold: true,    // online player: what I hold follows my aim at once (the host's physics catches up)
   roundMins: 10,        // round length (minutes)
   showSight: false,     // HUD line: does Bob see me right now
   mod: 'random',        // next round's modifier: random or a fixed one (admin)

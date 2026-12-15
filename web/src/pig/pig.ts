@@ -189,6 +189,19 @@ export class Pig implements Holdable {
   private predIgnore: Holdable | null = null;
   /** Player side: hand position (torso space) from the host. */
   private netHand = new THREE.Vector3(); private netHasHand = false;
+  /** Online player: the host's yaw for this pig (its grip hand offset `netHand` is in that frame). */
+  netYaw = 0;
+  /**
+   * Online player, my own predicted pig: where my hooves want what I hold right now (my aim, my pig) — null when the
+   * host's physics decides instead (heavy / pushed / swinging / winding up / eating / tipping / a handle).
+   */
+  predictHold(out: THREE.Vector3, host: THREE.Vector3): boolean {
+    const h = this.held;
+    if (!h || !this.netHasHand || h.kind !== 'prop' || h.mass > this.liftMax || pushOf(h) || coopOf(h) || this.swingT >= 0 || this.charge() > 0 || this.eating || this.now - this.mouthAt < MOUTH_T || this.tiltK > 0.05 || this.input.tilt) return false;
+    HANDS.aimGoal(this, out);
+    host.copy(this.netHand).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.netYaw);   // (offset from the host's pig body)
+    return true;
+  }
   // ---- chain modes (farms 6 / 7): high (cannabis) / drunk (beer)
   /** 1 = high, 2 = drunk, 0 = sober. Level (0..1.3) kicks in over 5 s from buzzFrom, fades over 25 s after buzzUntil. */
   buzzKind = 0; buzzLvl = 0; buzzFrom = 0; buzzUntil = 0;
@@ -1530,6 +1543,7 @@ export class Pig implements Holdable {
     if (!n.length) return;
     const f = n[2];
     const hostMode = MODES[n[0]] ?? 'normal', ctl = !!(f & 64), out = !!(f & 4);
+    this.netYaw = n[6];
     this.heldBy = carrierFrom(n[21]);
     // my own pig: I move it myself (prediction) whenever the host isn't moving it for me (knocked, carried, caged-out…)
     if (G.net === 'client' && this === G.localPig) {
