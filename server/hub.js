@@ -279,6 +279,7 @@ async function control(ws, m) {
     friends.hello(ws);
     send(ws, { op: 'welcome', you: { uid: ws.user.uid, name: ws.user.name, picture: ws.user.picture, google: ws.user.google, owner: !!ws.user.owner, num: ws.user.num ?? '' }, authError: ws.user.error, ...(ws.user.google ? { pass: makePass(ws.user) } : {}), googleEnabled: !!GOOGLE_CLIENT_ID, ...(ice ? { ice } : {}) });
     send(ws, friends.listFor(ws));
+    friends.progHello(ws);
     return;
   }
   if (!ws.user || ws.user.pending) return send(ws, { op: 'error', code: 'hello' });
@@ -371,6 +372,7 @@ async function control(ws, m) {
       return send(ws, { op: 'granted', to: to.cid, name: to.user.name, admin: !!m.admin });
     }
     case 'fr': return friends.op(ws, m);
+    case 'prog': return friends.setProg(ws, m.p);
     // WebRTC signalling for the direct (peer-to-peer) connection: forwarded to one peer of the room
     case 'signal': {
       const p = r?.peers.get(Number(m.to)); if (!p) return;

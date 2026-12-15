@@ -300,6 +300,23 @@ try {
     let fb2 = await B2.next('friends'); while (fb2.list.length) fb2 = await B2.next('friends');
     for (const c of [A, B2, C, G]) c.ws.close();
   }
+  // ---- progress on the account (s44): first device uploads, the newer one wins, bought items / XP never go back
+  {
+    const P1 = client(); await P1.open; P1.send({ op: 'hello', v: 1, name: 'Pia', tab: 'pg1', test: 'pia' });
+    assert.equal((await P1.next('prog')).p, null, 'a new account has no progress yet');
+    P1.send({ op: 'prog', p: { coins: 500, xp: 900, owned: ['hat:top', 'bad item!'], gadgets: { bone: 2, 'x y': 1 }, loadout: 'bone', at: 1000 } });
+    const P2 = client(); await P2.open; P2.send({ op: 'hello', v: 1, name: 'Pia', tab: 'pg2', test: 'pia' });
+    let p2 = (await P2.next('prog')).p; while (!p2) p2 = (await P2.next('prog')).p;
+    assert.equal(p2.coins, 500); assert.deepEqual(p2.owned, ['hat:top']); assert.deepEqual(p2.gadgets, { bone: 2 });
+    // an older save from another device: coins stay the newer ones, its bought item + higher XP are kept
+    await wait(1100);
+    P2.send({ op: 'prog', p: { coins: 50, xp: 2000, owned: ['eyes:shades'], gadgets: {}, loadout: '', at: 500 } });
+    const back = (await P2.next('prog')).p; assert.equal(back.coins, 500); assert.equal(back.xp, 2000);
+    assert.deepEqual(back.owned.sort(), ['eyes:shades', 'hat:top']);
+    const live = (await P1.next('prog')).p; assert.equal(live.xp, 2000, 'the other device hears it live');
+    const G = await hello('Gus', 'pgG'); G.send({ op: 'prog', p: { coins: 5, at: 1 } }); await wait(200);
+    for (const c of [P1, P2, G]) c.ws.close();
+  }
   // ---- sign-in passes (desktop app): a Google sign-in gets a pass; the pass alone = the same account next time
   {
     const c1 = client(); await c1.open; c1.send({ op: 'hello', v: 1, name: 'Pat', tab: 'p1', test: 'pat' });

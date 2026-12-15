@@ -77,6 +77,31 @@ export function createFriends({ conns, send, clean, store }) {
     if (ws.user.picture && a.picture !== ws.user.picture) { a.picture = ws.user.picture; save(a); }
     touch(a.uid);
   }
+  // ---- progress (s44): coins, XP, bought items, gadgets on the account — the same in every browser and the PC app.
+  // The client sends its whole progress whenever it changes; the newer one wins (bought items + XP never go back).
+  const ITEM = /^[a-z]{2,6}:[A-Za-z0-9]{1,24}$/, GID = /^[A-Za-z]{1,20}$/;
+  const int = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
+  function cleanProg(p) {
+    if (!p || typeof p !== 'object') return null;
+    const owned = Array.isArray(p.owned) ? [...new Set(p.owned.filter((k) => typeof k === 'string' && ITEM.test(k)))].slice(0, 300) : [];
+    const gadgets = {};
+    if (p.gadgets && typeof p.gadgets === 'object') for (const [k, v] of Object.entries(p.gadgets).slice(0, 20)) if (GID.test(k)) gadgets[k] = int(v, 9999);
+    return { coins: int(p.coins, 99_999_999), xp: int(p.xp, 99_999_999), owned, gadgets,
+      loadout: typeof p.loadout === 'string' && GID.test(p.loadout) ? p.loadout : '', at: int(p.at, 9e15) };
+  }
+  function progHello(ws) { const a = acctOf(ws); if (a) send(ws, { op: 'prog', p: a.prog ?? null }); }
+  function setProg(ws, raw) {
+    const a = acctOf(ws), p = cleanProg(raw); if (!a || !p) return;
+    const now = Date.now();
+    if (now < (ws.progNext ?? 0)) { ws.progLate = raw; ws.progTimer ??= setTimeout(() => { ws.progTimer = null; const l = ws.progLate; ws.progLate = null; if (l) setProg(ws, l); }, ws.progNext - now); return; }
+    ws.progNext = now + 1000;
+    const old = a.prog, base = old && old.at > p.at ? old : p;
+    const merged = { ...base, owned: [...new Set([...(old?.owned ?? []), ...p.owned])].slice(0, 300), xp: Math.max(old?.xp ?? 0, p.xp) };
+    a.prog = merged; save(a);
+    const same = JSON.stringify(merged) === JSON.stringify(p);
+    for (const c of connsOf(a.uid)) if (c !== ws || !same) send(c, { op: 'prog', p: merged });
+  }
+
   function rename(ws, name) {
     const a = acctOf(ws); if (!a || !name || name === a.name) return;
     a.name = name; save(a);
@@ -192,5 +217,5 @@ export function createFriends({ conns, send, clean, store }) {
     }
   }
 
-  return { hello, rename, op, touch, touchRoom, listFor, count: () => byUid.size };
+  return { hello, rename, op, progHello, setProg, touch, touchRoom, listFor, count: () => byUid.size };
 }

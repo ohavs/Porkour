@@ -529,8 +529,15 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    now also shows when the crosshair is on a mission's thing (`missionOf`) or my pig is ≤ 5 m from a mission arrow
    (`lastMarks`), not only after a step changed. Checked headless: every mission id gives icons on farms 1 / 6 (only
    the other mode's chain missions empty), bubble on next to arrows on farms 1 / 3 / 6, no errors.
-   **Next (in order)**: the shop, farm 1 geography, village house interiors, online leftovers,
-   Render cleanup.
+   Session 44 ("continue" → the shop): ✅ **the shop is open** (lobby 🛒 = the wardrobe overlay in `shop` mode:
+   tabs ⭐ Today (6 picks per local day, `todaysOffers()` seeded by `dayNo()`, the first = a big showpiece ≥ 500, 2 of the
+   6 at −30 % (`dealOf` / `costOf`, ribbons + struck price), countdown to midnight) · Gadgets · All (every item I don't
+   own, by level then price); the wardrobe = my clothes per slot as before), ✅ **progress on the Google account**
+   (`net/progSync.ts` + server `friends.js` `setProg` / `progHello`, op `prog`): coins, XP, bought items, gadgets,
+   loadout follow the account (browser + PC app + another PC); every saved change is sent 0.8 s later (`setSaveHook`
+   in settings.ts), the newer copy wins, owned items + XP never go back, another open device gets it live; a browser
+   meeting the account the first time adds its own progress to it (`progUid`). Guests: this browser only.
+   **Next (in order)**: farm 1 geography, village house interiors, online leftovers, Render cleanup.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
@@ -829,6 +836,9 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
+- **Session 44 (new)**: **the shop is open** (🛒 in the lobby): ⭐ Today = 6 items that change every midnight (2 at
+  −30 %), Gadgets, All. Fun to check every day? Prices fair? · **coins + items on your Google account**: sign in on the
+  PC app and in the browser — the same coins / clothes in both?
 - **Session 43 (new)**: **next-step bubble** (above the buttons at the bottom): walk up to a mission's coloured arrow
   or aim at its thing → the bubble shows what to do (e.g. RMB grab → water). Every mission has one now. Clear? Too much?
 - **Session 42 (new)**: **missions checked end to end** — Bob now really has his coffee break on the porch (~9:30
