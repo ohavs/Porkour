@@ -144,6 +144,22 @@ try {
     const j3 = await H3.next('joined'); assert.equal(j3.room.code, code, 'the room survived'); assert.equal(j3.host, j3.you);
     for (const c of [H3, A]) { c.send({ op: 'leave' }); c.ws.close(); }
   }
+  // ---- regroup in place (s39, `stay`): the room is back in its lobby, nobody reloads, no wait for the host —
+  // the host leaving afterwards closes the room straight away (not after the switch wait)
+  {
+    const H = await hello('Host', 'gH'), A = await hello('A', 'gA');
+    H.send({ op: 'create', name: 'Stay', public: false, farm: 'farm1' });
+    const code = (await H.next('joined')).room.code;
+    A.send({ op: 'join', code }); await A.next('joined');
+    H.send({ op: 'room', state: 'playing' }); await A.next('room');
+    H.send({ op: 'room', regroup: true, stay: true });
+    let rg = await A.next('room'); for (let k = 0; k < 4 && !rg.regroup; k++) rg = await A.next('room');
+    assert.equal(rg.stay, true); assert.equal(rg.room.state, 'lobby');
+    H.send({ op: 'room', state: 'playing' }); assert.equal((await A.next('room')).room.state, 'playing', 'a new round in the same room');
+    H.send({ op: 'leave' });
+    assert.equal((await A.next('closed')).op, 'closed', 'no switch wait after an in-place regroup');
+    H.ws.close(); A.ws.close();
+  }
   // ---- reconnects: a dropped connection keeps its seat (GRACE_MS 1.5 s here), the same tab takes it back
   {
     const H = await hello('Host', 'tH'), A = await hello('A', 'tA'), B = await hello('B', 'tB'), C = await hello('C', 'tC');

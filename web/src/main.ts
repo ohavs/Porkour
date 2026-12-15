@@ -143,11 +143,20 @@ async function boot() {
     outfit: () => outfitMsg(wardrobe.outfit),
     onRoom: () => ui.render(),
     friends: () => friends.open(),
+    // back from a round onto the stage without a reload (s39): the start() above in reverse
+    toStage: () => {
+      started = false;
+      try { wardrobe.close(); } catch { /* */ }
+      game.toLobby();
+      title.style.display = ''; requestAnimationFrame(() => (title.style.opacity = '1'));
+      ui.show(); ui.render();
+      audio.playMusic('music_theme');
+    },
     switched: () => { try { wardrobe.close(); } catch { /* */ } try { if (game.menu.menuOpen) game.menu.close(false); } catch { /* */ } ui.render(); },
   });
   // friends (s35): the top bar's 👥 button, the party's free seats; popups for invites / join requests anywhere
   const friends = new FriendsUI(game, { connect: () => lobby.always ? undefined : lobby.open(), join: (c) => lobby.joinIn(c) });
-  game.menu.onLeave = () => import('./net/lobby').then((m) => m.backToLobby());
+  game.menu.onLeave = () => lobby.leaveGame();
   (window as any).__online = online; (window as any).__lobby = lobby;
   const ui = new LobbyUI({
     play: () => { audio.unlock(); if (lobby.inRoom) { if (online.isHost) lobby.action('start'); } else start(); },

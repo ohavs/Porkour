@@ -44,7 +44,7 @@ export class Lobby {
   private preGame = false;
   get inRoom() { return !!online.room && this.preGame && !this.inGame; }
 
-  constructor(private game: Game, private opts: { start: () => void; wardrobe: () => void; outfit: () => string; onRoom: () => void; friends?: () => void; switched?: () => void }) {
+  constructor(private game: Game, private opts: { start: () => void; wardrobe: () => void; outfit: () => string; onRoom: () => void; friends?: () => void; switched?: () => void; toStage?: () => void }) {
     this.el = document.getElementById('lobby')!;
     this.el.addEventListener('mousedown', (e) => { if (e.target === this.el && this.isOpen) this.escape(); });   // (user s37: a click outside closes it)
     online.on('*', (m) => this.onMsg(m));
@@ -62,13 +62,30 @@ export class Lobby {
   /** Always online: a room of my own again (its 'joined' makes this page the host, in place). */
   private home() { online.create(t('net.roomName', { name: profile.name }), false); }
 
+  /** From the round back onto the lobby stage, this page staying as it is (s39): the room's lobby (regroup) or, after
+   *  leaving / losing the room, the stage of my own new room. */
+  private backToStage() {
+    if (!this.inGame) return;
+    this.inGame = false;
+    this.opts.toStage?.();
+    this.markUrl();
+  }
+  /** Out of the room I'm playing in (pause menu → leave, a player's results 🏠): always online = back on the stage and
+   *  into a room of my own without a reload (s39); else the old reload to the lobby. */
+  leaveGame() {
+    if (!this.always || !online.connected || this.navigating || this.reloadAt || G.net === 'solo') { backToLobby(); return; }
+    this.backToStage();
+    online.leave(); this.home();
+  }
+
   /** Into a friend's room (code, invite, join request) from my room's lobby: the page stays (s38, user: "lobby without
    *  reloads") — the server moves me, its 'joined' switches this page over (another farm: it still reloads onto it).
    *  False = not here (mid-round / not online yet): the caller reloads into the room like before. */
   joinIn(code: string): boolean {
     code = code.toUpperCase();
     if (!/^[A-Z]{4}$/.test(code) || code === online.room?.code) return true;
-    if (!this.inRoom || !online.connected || this.navigating || this.reloadAt) return false;
+    if (!online.connected || this.navigating || this.reloadAt || !this.preGame || G.net === 'solo') return false;
+    if (this.inGame) { if (!this.always) return false; this.backToStage(); }   // (mid-round: back on the stage first, s39)
     this.game.hud.toast(`${ui('enter', 20)} ${code}`, 2);
     online.join(code);
     return true;
@@ -146,7 +163,11 @@ export class Lobby {
       }
       case 'room': {
         // the host ended the game: every page (the host's too) reloads straight back into the room's lobby, together
-        if (m.regroup && online.room && (this.inGame || this.preGame)) { this.reloadInto(farmId(), online.room.code, 700); break; }
+        // (s39: `stay` = no reload — every page goes back to the stage in place, the host's farm reset like a fresh page)
+        if (m.regroup && online.room && (this.inGame || this.preGame)) {
+          if (m.stay && G.net !== 'solo' && !this.navigating && !this.reloadAt) { this.backToStage(); this.opts.onRoom(); break; }
+          this.reloadInto(farmId(), online.room.code, 700); break;
+        }
         // the host picked another farm: every page (the host's too) reloads onto it, straight back into the room
         const rf = asFarm(online.room?.farm ?? '');
         if (rf && rf !== farmId() && (this.preGame || this.inGame) && online.room) { this.reloadInto(rf, online.room.code, 600); break; }
@@ -210,6 +231,8 @@ export class Lobby {
         // (a friend's room closed / I was kicked, in the lobby: straight into a room of my own again, no reload — s38)
         if (this.preGame && !this.inGame && this.always && (m.op === 'closed' || m.op === 'kicked') && online.connected) { g.hud.toast(t(m.op === 'kicked' ? 'net.kicked' : 'net.closed'), 3); this.home(); break; }
         if (this.preGame && !this.inGame) { g.hud.toast(t(m.op === 'kicked' ? 'net.kicked' : m.op === 'replaced' ? 'net.replaced' : 'net.closed'), 3); setTimeout(() => { location.href = location.pathname; }, 1500); break; }
+        // (mid-round, always online: back on the stage and into a room of my own, no reload — s39)
+        if (this.inGame && this.always && (m.op === 'closed' || m.op === 'kicked') && online.connected) { g.hud.toast(t(m.op === 'kicked' ? 'net.kicked' : 'net.closed'), 3); this.backToStage(); this.home(); break; }
         if (this.inGame) { g.hud.toast(t(m.op === 'kicked' ? 'net.kicked' : m.op === 'replaced' ? 'net.replaced' : 'net.closed'), 3); setTimeout(() => backToLobby(), 2500); }
         else if (m.op === 'disconnected') { this.view = 'error'; this.err = 'unreachable'; if (this.isOpen) this.render(); }
         else { this.err = m.op === 'kicked' ? 'kicked' : 'closed'; this.browse(); }

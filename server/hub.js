@@ -320,12 +320,13 @@ async function control(ws, m) {
       // another farm: every page (the host's too) reloads onto it; the room waits for the host to come back
       if (typeof m.farm === 'string' && /^farm\d{1,2}$/.test(m.farm) && m.farm !== r.farm) { r.farm = m.farm; r.state = 'lobby'; r.hostTab = ws.tab; r.switchUntil = Date.now() + SWITCH_GRACE; }
       // the game is over: everyone back to the room's lobby together (every page reloads; the room waits for the host)
-      if (m.regroup === true) { r.state = 'lobby'; r.hostTab = ws.tab; r.switchUntil = Date.now() + SWITCH_GRACE; }
+      // (stay = the pages go back to the room's lobby without reloading: nobody leaves, no wait for the host)
+      if (m.regroup === true) { r.state = 'lobby'; if (m.stay !== true) { r.hostTab = ws.tab; r.switchUntil = Date.now() + SWITCH_GRACE; } }
       if (typeof m.public === 'boolean') r.public = m.public;
       if (m.name) r.name = clean(m.name, 28) || r.name;
       if (typeof m.save === 'string') r.save = clean(m.save, 40);   // the host's story save ("💾 2 · ★★☆☆☆"), shown to the players
       friends.touchRoom(r);
-      return broadcast(r, { op: 'room', room: roomInfo(r), regroup: m.regroup === true || undefined });
+      return broadcast(r, { op: 'room', room: roomInfo(r), regroup: m.regroup === true || undefined, stay: (m.regroup === true && m.stay === true) || undefined });
     }
     case 'kick': {
       if (!r || r.hostId !== ws.pid) return;

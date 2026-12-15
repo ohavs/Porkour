@@ -239,7 +239,9 @@ export class Online {
   leave() { this.send({ op: 'leave' }); this.room = null; this.peers.clear(); this.closeAllRtc(); this.reconnecting = false; clearTimeout(this.retryTimer); }
   setRoom(m: { state?: 'lobby' | 'playing'; public?: boolean; name?: string; farm?: string; save?: string }) { if (m.farm && m.farm !== this.room?.farm) this.switching = true; this.send({ op: 'room', ...m }); }
   /** Host: the game's over — the whole room back to its lobby together (s26, user: "keep us together"). */
-  regroup() { this.switching = true; this.send({ op: 'room', regroup: true }); }
+  /** Host: everyone back to the room's lobby. `stay` (s39) = no reload (end game / results 🏠): the pages go back to
+   *  the stage in place; without it (the host's own reload, F5) every page reloads into the room. */
+  regroup(stay = false) { if (!stay) this.switching = true; this.send({ op: 'room', regroup: true, stay: stay || undefined }); }
   /** The host already sent everyone to a reload (farm switch / regroup). */
   private switching = false;
   kick(id: number) { this.send({ op: 'kick', id }); }
