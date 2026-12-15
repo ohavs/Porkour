@@ -17,6 +17,8 @@ export const SETTINGS = {
   /** Coins + XP from finished rounds; what the shop sold me (game/shop.ts): items 'slot:id', gadget counts, the one I take along. */
   coins: 0, xp: 0,
   owned: [] as string[], gadgets: {} as Record<string, number>, loadout: '', shopInit: false,
+  /** (s44) When the progress above last changed, and the Google account it was last synced with (net/progSync.ts). */
+  progAt: 0, progUid: '',
   /** Farm to play: 'farm1' | 'farm2' | 'random' (world/farms.ts). */
   farm: 'random',
   /** Story mode (before the saves: the highest stage won; moved into save 1). */
@@ -48,6 +50,9 @@ export function setPreset(c: PresetChoice) {
   const p = presetOf(c);
   if (p) SETTINGS.gfx = { ...PRESETS[p] };
 }
+let saveHook: (() => void) | null = null;
+export function setSaveHook(f: () => void) { saveHook = f; }
 export function saveSettings() {
+  try { saveHook?.(); } catch { /* */ }
   try { localStorage.setItem(KEY, JSON.stringify(SETTINGS)); } catch { /* ignore */ }
 }

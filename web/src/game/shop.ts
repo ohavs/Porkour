@@ -32,6 +32,34 @@ const P: Record<string, [number, number?]> = {
 };
 /** Free from the start (everything not in P is free too). */
 export function priceOf(slot: Slot, id: string) { return id ? P[itemKey(slot, id)]?.[0] ?? 0 : 0; }
+
+// ---------------------------------------------------------------- today's shop (s44)
+/** Local calendar day number (the shop changes at the player's midnight). */
+export function dayNo(d = new Date()) { return Math.floor((d.getTime() - d.getTimezoneOffset() * 60_000) / 86_400_000); }
+/** Milliseconds until the shop changes. */
+export function msToNextDay(d = new Date()) { const n = new Date(d); n.setHours(24, 0, 0, 0); return n.getTime() - d.getTime(); }
+export const DEAL_OFF = 0.3;
+export interface Offer { slot: Slot; id: string; off: number }
+/** Today's 6 picks (the same for everyone on that day, owned or not): 2 of them 30 % off, the first = the big one. */
+export function todaysOffers(day = dayNo()): Offer[] {
+  let seed = (day * 2654435761) >>> 0;
+  const rnd = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const keys = Object.keys(P).sort();
+  const pick: string[] = [];
+  // one showpiece (price ≥ 500), then 5 more
+  const big = keys.filter((k) => P[k][0] >= 500);
+  pick.push(big[Math.floor(rnd() * big.length)]);
+  while (pick.length < 6) { const k = keys[Math.floor(rnd() * keys.length)]; if (!pick.includes(k)) pick.push(k); }
+  const deals = new Set<number>([0, 1 + Math.floor(rnd() * 5)]);
+  return pick.map((k, i) => { const [slot, id] = k.split(':') as [Slot, string]; return { slot, id, off: deals.has(i) ? DEAL_OFF : 0 }; });
+}
+/** 0 / 0.3: today's discount on this item. */
+export function dealOf(slot: Slot, id: string) { return todaysOffers().find((o) => o.slot === slot && o.id === id)?.off ?? 0; }
+/** What it costs today (the deal price, rounded to 10). */
+export function costOf(slot: Slot, id: string) {
+  const p = priceOf(slot, id), off = dealOf(slot, id);
+  return off ? Math.round((p * (1 - off)) / 10) * 10 : p;
+}
 export function levelFor(slot: Slot, id: string) { return id ? P[itemKey(slot, id)]?.[1] ?? 1 : 1; }
 
 // ---------------------------------------------------------------- levels
@@ -48,13 +76,13 @@ export type BuyResult = 'ok' | 'coins' | 'level' | 'owned';
 export function canBuy(slot: Slot, id: string): BuyResult {
   if (isOwned(slot, id)) return 'owned';
   if (level() < levelFor(slot, id)) return 'level';
-  if (SETTINGS.coins < priceOf(slot, id)) return 'coins';
+  if (SETTINGS.coins < costOf(slot, id)) return 'coins';
   return 'ok';
 }
 export function buyItem(slot: Slot, id: string): BuyResult {
   const r = canBuy(slot, id);
   if (r !== 'ok') return r;
-  SETTINGS.coins -= priceOf(slot, id);
+  SETTINGS.coins -= costOf(slot, id);
   SETTINGS.owned = [...SETTINGS.owned, itemKey(slot, id)];
   saveSettings();
   return 'ok';

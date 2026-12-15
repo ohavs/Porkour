@@ -11,6 +11,7 @@ import { Gfx } from './render/gfx';
 import { Game, PLAYER_COLORS } from './game/game';
 import { Wardrobe, walletHtml } from './game/wardrobe';
 import { initShop, outfitMsg, ownerPerks } from './game/shop';
+import { initProgSync } from './net/progSync';
 import { isOwner, onProfile } from './net/auth';
 import { PigVisual } from './pig/pigVisual';
 import * as THREE from 'three';
@@ -158,7 +159,7 @@ async function boot() {
   const ui = new LobbyUI({
     play: () => { audio.unlock(); if (lobby.inRoom) { if (online.isHost) lobby.action('start'); } else start(); },
     wardrobe: () => { audio.unlock(); wardrobe.open(); },
-    shop: () => { audio.unlock(); },   // (user s35: "coming soon" — the button shows it)
+    shop: () => { audio.unlock(); wardrobe.open(undefined, 'shop'); },
     online: () => { audio.unlock(); if (online.me || lobby.always) friends.open(); else lobby.open(); },
     settings: () => game.menu.open(),
     sound: () => game.menu.toggleSound(),
@@ -171,6 +172,8 @@ async function boot() {
   import('./game/saves').then((m) => ((window as any).__saves = m));
   onProfile(() => { if (isOwner() && ownerPerks()) ui.render(); });
   wardrobe.onShop = () => { ui.render(); sendOutfit(); };
+  // (s44) coins / items on the Google account: another device's change, or this browser meeting the account
+  initProgSync(() => { if (isOwner()) ownerPerks(); ui.render(); if (wardrobe.isOpen) wardrobe.refresh(); game.menu.onShopChanged?.(); });
   game.menu.onShopChanged = () => ui.render();
   onLang(() => ui.render());
   // the lobby: the stage behind the menus (your pig can already run around, fart, throw things)

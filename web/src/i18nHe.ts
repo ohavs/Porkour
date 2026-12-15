@@ -1244,4 +1244,6 @@ export const HE: Record<Key, string> = {
   'a.mailbox': 'תיבת דואר',
   'a.laundry': 'חבל כביסה',
   'a.scarecrow': 'דחליל',
+  'shop.title': 'חנות', 'wr.title': 'מלתחה', 'shop.today': 'היום', 'shop.all': 'הכל', 'shop.new': 'חדש בעוד {t}',
+  'shop.owned': 'שלך', 'shop.allOwned': 'יש לך הכל!',
 };

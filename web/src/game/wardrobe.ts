@@ -7,13 +7,16 @@ import { t, onLang, type Key } from '../i18n';
 import { fitted, has } from '../core/assets';
 import { makeHorseshoe } from '../world/gadgets';
 import {
-  GADGETS, buyGadget, buyItem, canBuy, canBuyGadget, gadget, gadgetCount, isOwned, level, levelFor, levelProgress, loadout,
-  ownedIds, ownedOnly, priceOf, setLoadout, type BuyResult, type GadgetId,
+  GADGETS, buyGadget, buyItem, canBuy, canBuyGadget, costOf, dealOf, gadget, gadgetCount, isOwned, level, levelFor, levelProgress,
+  loadout, msToNextDay, ownedIds, ownedOnly, priceOf, setLoadout, todaysOffers, type BuyResult, type GadgetId,
 } from './shop';
 
 const $ = (id: string) => document.getElementById(id)!;
-type Tab = Slot | 'gadget';
+type Tab = Slot | 'gadget' | 'today' | 'all';
+/** (s44) The same overlay twice: the wardrobe (my clothes per slot) and the shop (today's picks, gadgets, everything I don't have). */
+type Mode = 'wardrobe' | 'shop';
 const LOCK = '<svg viewBox="0 0 16 16" class="lk"><rect x="2.5" y="7" width="11" height="8" rx="2" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+const hms = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 export const coinHtml = (n: number) => `<i class="coin"></i>${n.toLocaleString()}`;
 /** Coins + level badge (wardrobe header, title screen). */
 export function walletHtml() {
@@ -33,6 +36,9 @@ export class Wardrobe {
   private camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
   private pig?: PigVisual;
   private tab: Tab = 'hat';
+  private mode: Mode = 'wardrobe';
+  private wardTab: Tab = 'hat';
+  private countAt = 0;
   private raf = 0;
   private spin = 0.6; private dragX: number | null = null; private yaw = 0.5;
   outfit: Outfit;
@@ -42,7 +48,7 @@ export class Wardrobe {
   private flash = '';
   /** Item thumbnails: a small offscreen renderer draws the pig wearing just that item, close up (cached data URLs). */
   private thumbR?: THREE.WebGLRenderer; private thumbScene = new THREE.Scene(); private thumbCam = new THREE.PerspectiveCamera(26, 1, 0.05, 30);
-  private thumbPig?: PigVisual; private thumbs = new Map<string, string>(); private queue: { key: string; slot: Tab; id: string }[] = [];
+  private thumbPig?: PigVisual; private thumbs = new Map<string, string>(); private queue: { key: string; slot: Slot | 'gadget'; id: string }[] = [];
   onChange?: (o: Outfit) => void;
   onClose?: () => void;
   /** Coins / loadout changed (title wallet, online outfit message). */
@@ -60,11 +66,17 @@ export class Wardrobe {
     $('wRandom').addEventListener('click', () => { this.trying = null; this.set(this.randomOwned()); });
     onLang(() => { if (this.isOpen) this.render(); });
   }
+  /** The progress changed elsewhere (another device): redraw prices / owned marks. */
+  refresh() { this.outfit = ownedOnly(this.outfit); this.render(); }
   get isOpen() { return this.el.classList.contains('show'); }
 
-  open(tab?: Tab) {
+  open(tab?: Tab, mode: Mode = 'wardrobe') {
     document.exitPointerLock?.();
-    if (tab) this.tab = tab;
+    if (this.mode === 'wardrobe' && !['today', 'all', 'gadget'].includes(this.tab)) this.wardTab = this.tab;
+    this.mode = mode;
+    this.tab = tab ?? (mode === 'shop' ? 'today' : this.wardTab);
+    if (this.trying) { this.trying = null; this.pig?.setOutfit(this.outfit); }
+    this.el.classList.toggle('shopMode', mode === 'shop');
     this.el.classList.add('show');
     if (!this.renderer) this.setup();
     this.render();
@@ -105,6 +117,14 @@ export class Wardrobe {
   }
 
   private frame() {
+    // today's shop: the countdown ticks; at midnight the picks change
+    const nowMs = Date.now();
+    if (this.mode === 'shop' && nowMs > this.countAt) {
+      this.countAt = nowMs + 1000;
+      const el = document.getElementById('wCount');
+      if (el) el.textContent = t('shop.new', { t: hms(msToNextDay()) });
+      if (this.tab === 'today' && msToNextDay() < 1100) setTimeout(() => this.isOpen && this.render(), 1200);
+    }
     const r = this.renderer!, box = $('wPreview');
     const w = box.clientWidth, h = box.clientHeight;
     if (r.domElement.width !== Math.floor(w * r.getPixelRatio())) { r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
@@ -140,10 +160,10 @@ export class Wardrobe {
     return o;
   }
 
-  private thumbKey(slot: Tab, id: string) { return `${slot}:${id}:${slot === 'skin' || slot === 'gadget' ? '' : this.outfit.skin}`; }
+  private thumbKey(slot: Slot | 'gadget', id: string) { return `${slot}:${id}:${slot === 'skin' || slot === 'gadget' ? '' : this.outfit.skin}`; }
 
   /** Draw one item on a bare pig (current skin), framed on the item, into a data URL (gadgets: the gadget alone). */
-  private makeThumb(q: { key: string; slot: Tab; id: string }) {
+  private makeThumb(q: { key: string; slot: Slot | 'gadget'; id: string }) {
     if (!this.thumbR) {
       this.thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
       this.thumbR.setPixelRatio(1); this.thumbR.setSize(150, 150, false);
@@ -197,24 +217,30 @@ export class Wardrobe {
     document.querySelectorAll<HTMLImageElement>(`#wItems img[data-k="${key}"]`).forEach((img) => (img.src = url));
   }
 
-  private thumb(slot: Tab, id: string) {
+  private thumb(slot: Slot | 'gadget', id: string) {
     const key = this.thumbKey(slot, id), src = this.thumbs.get(key);
     if (!src && !this.queue.some((q) => q.key === key)) this.queue.push({ key, slot, id });
     return `<span class="th"><img data-k="${key}" alt="" ${src ? `src="${src}"` : ''}></span>`;
   }
   /** Price / level tag under an item the player doesn't own. */
   private tag(slot: Slot, id: string) {
-    if (isOwned(slot, id)) return '';
+    if (isOwned(slot, id)) return this.mode === 'shop' ? `<span class="pr own">✓ ${t('shop.owned')}</span>` : '';
     const lv = levelFor(slot, id);
     if (level() < lv) return `<span class="pr need">${LOCK}${t('shop.level', { n: lv })}</span>`;
-    return `<span class="pr${SETTINGS.coins < priceOf(slot, id) ? ' poor' : ''}">${coinHtml(priceOf(slot, id))}</span>`;
+    const c = costOf(slot, id), off = dealOf(slot, id);
+    return `<span class="pr${SETTINGS.coins < c ? ' poor' : ''}">${off ? `<s>${priceOf(slot, id).toLocaleString()}</s>` : ''}${coinHtml(c)}</span>`;
   }
 
   private render() {
     $('wWallet').innerHTML = walletHtml();
     const tabs = $('wTabs');
-    const all: Tab[] = [...SLOTS];   // (user s35: the lobby's wardrobe only; the shop + gadgets = "coming soon")
-    tabs.innerHTML = all.map((s) => `<button data-t="${s}" class="${s === this.tab ? 'on' : ''}${s === 'gadget' ? ' gt' : ''}">${t(('w.cat.' + s) as Key)}</button>`).join('');
+    $('wHead').querySelector('h2')!.textContent = t(this.mode === 'shop' ? 'shop.title' : 'wr.title');
+    const shop = this.mode === 'shop';
+    const all: Tab[] = shop ? ['today', 'gadget', 'all'] : [...SLOTS];
+    const name = (k: Tab) => k === 'today' ? `⭐ ${t('shop.today')}` : k === 'all' ? t('shop.all') : t(('w.cat.' + k) as Key);
+    tabs.innerHTML = all.map((s) => `<button data-t="${s}" class="${s === this.tab ? 'on' : ''}${s === 'gadget' ? ' gt' : ''}">${name(s)}</button>`).join('') +
+      (shop ? `<span id="wCount">${t('shop.new', { t: hms(msToNextDay()) })}</span>` : '');
+    $('wRandom').style.display = shop ? 'none' : '';
     tabs.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => {
       this.tab = b.dataset.t as Tab; this.flash = '';
       if (this.trying) { this.trying = null; this.pig?.setOutfit(this.outfit); }
@@ -223,21 +249,31 @@ export class Wardrobe {
     const items = $('wItems');
     this.queue = [];
     items.classList.toggle('gadgets', this.tab === 'gadget');
+    items.classList.toggle('today', this.tab === 'today');
     if (this.tab === 'gadget') { this.renderGadgets(items); return; }
-    const tab = this.tab, cur = this.preview()[tab];
+    const pv = this.preview();
     let html = '';
-    const card = (id: string, name: string) => {
-      const own = isOwned(tab, id), tr = this.trying?.slot === tab && this.trying.id === id;
-      return `<button data-i="${id}" class="${id === cur ? 'on' : ''}${own ? '' : ' locked'}${tr ? ' trying' : ''}">${this.thumb(tab, id)}<span class="nm">${name}</span>${this.tag(tab, id)}</button>`;
+    const card = (slot: Slot, id: string, name: string, cls = '') => {
+      const own = isOwned(slot, id), tr = this.trying?.slot === slot && this.trying.id === id, off = own ? 0 : dealOf(slot, id);
+      return `<button data-s="${slot}" data-i="${id}" class="${cls}${id === pv[slot] && (id || slot === this.tab) ? ' on' : ''}${own ? '' : ' locked'}${tr ? ' trying' : ''}">` +
+        `${off ? `<span class="off" dir="ltr">−${Math.round(off * 100)}%</span>` : ''}${this.thumb(slot, id)}<span class="nm">${name}</span>${this.tag(slot, id)}</button>`;
     };
-    if (tab === 'skin') for (const id of Object.keys(SKINS)) html += card(id, t(labelKey('skin', id)));
+    const tab = this.tab;
+    if (tab === 'today') todaysOffers().forEach((o, i) => { html += card(o.slot, o.id, t(labelKey(o.slot, o.id)), i === 0 ? 'big' : ''); });
+    else if (tab === 'all') {
+      const list: { slot: Slot; id: string }[] = [];
+      for (const sl of SLOTS) for (const id of sl === 'skin' ? Object.keys(SKINS) : ITEMS[sl].map((i) => i.id)) if (!isOwned(sl, id)) list.push({ slot: sl, id });
+      list.sort((a, b) => levelFor(a.slot, a.id) - levelFor(b.slot, b.id) || priceOf(a.slot, a.id) - priceOf(b.slot, b.id));
+      for (const it of list) html += card(it.slot, it.id, t(labelKey(it.slot, it.id)));
+      if (!list.length) html = `<div class="ghint">🎉 ${t('shop.allOwned')}</div>`;
+    } else if (tab === 'skin') for (const id of Object.keys(SKINS)) html += card('skin', id, t(labelKey('skin', id)));
     else {
-      html += card('', t('w.none'));
-      for (const it of ITEMS[tab]) html += card(it.id, t(labelKey(tab, it.id)));
+      html += card(tab, '', t('w.none'));
+      for (const it of ITEMS[tab]) html += card(tab, it.id, t(labelKey(tab, it.id)));
     }
     items.innerHTML = html;
     items.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => {
-      const id = b.dataset.i ?? '';
+      const id = b.dataset.i ?? '', tab = b.dataset.s as Slot;
       this.flash = '';
       if (isOwned(tab, id)) { this.trying = null; this.set({ ...this.outfit, [tab]: id }); return; }
       this.trying = { slot: tab, id };   // try it on
@@ -259,7 +295,7 @@ export class Wardrobe {
       return;
     }
     const tr = this.trying;
-    if (!tr) { bar.innerHTML = this.flashHtml() || `<span class="hint">${t('shop.hint')}</span>`; return; }
+    if (!tr) { bar.innerHTML = this.flashHtml() || (this.mode === 'shop' ? '' : `<span class="hint">${t('shop.hint')}</span>`); return; }
     const r = canBuy(tr.slot, tr.id), name = t(labelKey(tr.slot, tr.id));
     bar.innerHTML = `<span class="what">${t('shop.trying', { what: name })}</span>` +
       (r === 'level' ? `<span class="why">${LOCK}${t('shop.needLevel', { n: levelFor(tr.slot, tr.id) })}</span>`
