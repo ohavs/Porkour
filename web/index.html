@@ -473,16 +473,11 @@
   #wItems .gd .th { width: 84px; flex: none; }
   #wItems .gd .gi { display:flex; flex-direction:column; gap: 3px; min-width: 0; }
   #wItems .gd .ds { font-size: 12.5px; line-height: 1.2; opacity: .8; }
-  /* (s44) the shop: today's picks (the first one big), deal ribbons, the countdown */
+  /* (s46) the shop: every item by price, owned ones ticked + calm; the counter of what I own */
   #wTabs #wCount { margin-inline-start: auto; align-self: center; font-size: 13px; opacity: .75; font-variant-numeric: tabular-nums; }
   #wItems button { position: relative; }
-  #wItems.today { grid-template-columns: repeat(3, 1fr); }
-  #wItems.today button:not(.big) .th { aspect-ratio: 4 / 3; }
-  #wItems button.big { grid-column: span 2; grid-row: span 2; background: linear-gradient(160deg, rgba(255,209,102,.16), rgba(255,246,230,.05)); }
-  #wItems button.big .nm { font-size: 18px; }
-  #wItems .off { position: absolute; top: 8px; inset-inline-end: -4px; z-index: 1; background: #d8452f; color: #fff; font-size: 13px; padding: 2px 7px;
-    border-radius: 6px; border: 2px solid #3a1d10; transform: rotate(6deg); box-shadow: 0 2px 0 rgba(0,0,0,.3); }
-  #wItems .pr s { opacity: .6; font-size: 12px; margin-inline-end: 4px; }
+  #wItems button.got { opacity: .62; }
+  #wItems button.got:hover, #wItems button.got.on { opacity: 1; }
   #wItems .pr.own { color: #b6e36a; }
   #wItems .pr { justify-content: center; }
   #wItems .gd .ft { display:flex; align-items:center; gap: 8px; margin-top: 2px; }

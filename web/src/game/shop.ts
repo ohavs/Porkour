@@ -11,59 +11,38 @@ import { canAdmin } from '../net/auth';
  */
 export const itemKey = (slot: Slot, id: string) => `${slot}:${id}`;
 
-/** [price, level] per wardrobe item; missing = free. */
+/** [price, level] per wardrobe item; missing = free. (s46, user: "everything in the shop, not by the day, at different
+ *  prices, so the further you get and the more you save the more you can buy") = one ladder from 100 to 8,000 coins:
+ *  a won round ≈ 500 coins → the first things after one round, the crown after ~100 rounds. */
 const P: Record<string, [number, number?]> = {
-  // skins
-  'skin:brown': [150], 'skin:black': [150], 'skin:spotted': [250], 'skin:mint': [300], 'skin:lilac': [300],
-  'skin:boar': [450, 3], 'skin:gold': [1500, 8],
-  // hats
-  'hat:flowers': [150], 'hat:cowboy': [250], 'hat:chef': [250], 'hat:top': [300], 'hat:sombrero': [350],
-  'hat:propeller': [400, 2], 'hat:hood': [500, 2], 'hat:wizard': [600, 3], 'hat:pumpkin': [600, 4], 'hat:viking': [700, 4],
-  'hat:knight': [800, 5], 'hat:skull': [900, 6], 'hat:darkWizard': [900, 6], 'hat:crown': [2000, 10],
-  // hair
-  'hair:bunches': [120], 'hair:mohawk': [200], 'hair:afro': [250, 2],
-  // beards
-  'face:walrus': [150], 'face:beard': [200], 'face:chops': [200, 2],
-  // glasses
-  'eyes:hearts': [250], 'eyes:stars': [250], 'eyes:monocle': [300, 2], 'eyes:goggles': [400, 3],
-  // neck
-  'neck:bandana': [100], 'neck:bell': [150], 'neck:pearls': [400, 4], 'neck:chain': [500, 5],
-  // back
-  'back:capeRogue': [500, 2], 'back:capeKnight': [600, 3], 'back:capeMage': [600, 3], 'back:capeBarbarian': [700, 4], 'back:wings': [1200, 7],
+  // tier 1 (100–200): right after the first round
+  'neck:bandana': [100], 'hair:bunches': [120], 'hat:flowers': [150], 'face:walrus': [150], 'neck:bell': [150],
+  'skin:brown': [150], 'skin:black': [150], 'skin:sky': [180], 'skin:cherry': [180],
+  // tier 2 (250–400)
+  'skin:spotted': [250], 'hat:cowboy': [250], 'hat:chef': [250], 'eyes:hearts': [250], 'eyes:stars': [250], 'hair:mohawk': [250],
+  'face:beard': [250], 'skin:lime': [300], 'skin:mint': [300], 'skin:lilac': [300], 'hat:top': [350], 'skin:snow': [350], 'hat:sombrero': [400],
+  // tier 3 (level 2–4)
+  'hair:afro': [450, 2], 'face:chops': [450, 2], 'eyes:monocle': [500, 2], 'hat:propeller': [600, 2], 'hat:hood': [650, 3],
+  'eyes:goggles': [700, 3], 'skin:boar': [800, 3], 'back:capeRogue': [800, 3], 'skin:midnight': [900, 4],
+  // tier 4 (level 4–6)
+  'hat:wizard': [1000, 4], 'hat:pumpkin': [1000, 4], 'neck:pearls': [1100, 4], 'hat:viking': [1200, 5], 'back:capeKnight': [1300, 5],
+  'back:capeMage': [1300, 5], 'neck:chain': [1500, 5], 'back:capeBarbarian': [1600, 6], 'hat:knight': [1800, 6],
+  // tier 5: the big goals
+  'hat:skull': [2200, 7], 'hat:darkWizard': [2400, 7], 'back:wings': [3500, 9], 'skin:gold': [5000, 10], 'hat:crown': [8000, 12],
 };
 /** Free from the start = everything not in P (s45, user: "some of it in the wardrobe, the rest in the shop"): 4 skins,
  *  party hat / cap / straw / beanie, fringe / bun / curls, goatee / handlebar, round glasses / shades, bow tie / scarf,
  *  backpack. */
 export function priceOf(slot: Slot, id: string) { return id ? P[itemKey(slot, id)]?.[0] ?? 0 : 0; }
-
-// ---------------------------------------------------------------- today's shop (s44)
-/** Local calendar day number (the shop changes at the player's midnight). */
-export function dayNo(d = new Date()) { return Math.floor((d.getTime() - d.getTimezoneOffset() * 60_000) / 86_400_000); }
-/** Milliseconds until the shop changes. */
-export function msToNextDay(d = new Date()) { const n = new Date(d); n.setHours(24, 0, 0, 0); return n.getTime() - d.getTime(); }
-export const DEAL_OFF = 0.3;
-export interface Offer { slot: Slot; id: string; off: number }
-/** Today's 6 picks (the same for everyone on that day, owned or not): 2 of them 30 % off, the first = the big one. */
-export function todaysOffers(day = dayNo()): Offer[] {
-  let seed = (day * 2654435761) >>> 0;
-  const rnd = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const keys = Object.keys(P).sort();
-  const pick: string[] = [];
-  // one showpiece (price ≥ 500), then 5 more
-  const big = keys.filter((k) => P[k][0] >= 500);
-  pick.push(big[Math.floor(rnd() * big.length)]);
-  while (pick.length < 6) { const k = keys[Math.floor(rnd() * keys.length)]; if (!pick.includes(k)) pick.push(k); }
-  const deals = new Set<number>([0, 1 + Math.floor(rnd() * 5)]);
-  return pick.map((k, i) => { const [slot, id] = k.split(':') as [Slot, string]; return { slot, id, off: deals.has(i) ? DEAL_OFF : 0 }; });
-}
-/** 0 / 0.3: today's discount on this item. */
-export function dealOf(slot: Slot, id: string) { return todaysOffers().find((o) => o.slot === slot && o.id === id)?.off ?? 0; }
-/** What it costs today (the deal price, rounded to 10). */
-export function costOf(slot: Slot, id: string) {
-  const p = priceOf(slot, id), off = dealOf(slot, id);
-  return off ? Math.round((p * (1 - off)) / 10) * 10 : p;
-}
+/** What it costs (one price, the same every day: s46). */
+export const costOf = priceOf;
 export function levelFor(slot: Slot, id: string) { return id ? P[itemKey(slot, id)]?.[1] ?? 1 : 1; }
+/** Every wardrobe item (slot order, then the slot's own order). */
+export function allItems() {
+  const out: { slot: Slot; id: string }[] = [];
+  for (const slot of SLOTS) for (const id of slot === 'skin' ? Object.keys(SKINS) : ITEMS[slot].map((i) => i.id)) out.push({ slot, id });
+  return out;
+}
 
 // ---------------------------------------------------------------- levels
 /** XP needed to reach level n: 300 · n(n−1)/2 (L2 300, L3 900, L4 1800, L5 3000 … L10 13 500). */

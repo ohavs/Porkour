@@ -196,8 +196,8 @@ export const EN_X = {
   'a.mailbox': 'Mailbox',
   'a.laundry': 'Laundry line',
   'a.scarecrow': 'Scarecrow',
-  'shop.title': 'Shop', 'wr.title': 'Wardrobe', 'shop.today': 'Today', 'shop.all': 'All', 'shop.new': 'New in {t}',
-  'shop.owned': 'Owned', 'shop.allOwned': 'You own everything!',
+  'shop.title': 'Shop', 'wr.title': 'Wardrobe', 'shop.all': 'All',
+  'shop.owned': 'Owned',
   'shop.more': 'More in the shop',
 };
 
@@ -387,7 +387,7 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'a.mailbox': 'Buzón',
   'a.laundry': 'Tendedero',
   'a.scarecrow': 'Espantapájaros',
-  'shop.title': 'Tienda', 'wr.title': 'Vestuario', 'shop.today': 'Hoy', 'shop.all': 'Todo', 'shop.new': 'Novedades en {t}',
-  'shop.owned': 'Tuyo', 'shop.allOwned': '¡Lo tienes todo!',
+  'shop.title': 'Tienda', 'wr.title': 'Vestuario', 'shop.all': 'Todo',
+  'shop.owned': 'Tuyo',
   'shop.more': 'Más en la tienda',
 };
