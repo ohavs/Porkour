@@ -522,7 +522,14 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    mission open = 0 missions done by themselves; coffee / lunch / nap / showers / loo / bed all appear in a normal day
    (farm 1: coffee 9:26, lunch 12–15, nap 16:30, shower 7:00 + 19:30, bed 22:30); market day; doorbell during the coffee
    break (+20 s) and with Bob in bed (+9 s); farm 2 shower reached in 8 s.
-   **Next (in order)**: guided steps everywhere, the shop, farm 1 geography, village house interiors, online leftovers,
+   Session 43 ("continue" → guided steps everywhere): ✅ **every mission has its next step as icons** (`Round.mHowRest`:
+   ~60 missions that had none — Bob pranks, pens (the gate's state: RMB latch / sprint into a padlocked one / walk them
+   out), smash / take-somewhere (grab → where, two pigs for heavy loot, LMB throw at Bob), Bob's breaks (a clock until
+   he's in the loo / on the phone / in the hammock), chain challenges (high / drunk first)); the **next-step bubble**
+   now also shows when the crosshair is on a mission's thing (`missionOf`) or my pig is ≤ 5 m from a mission arrow
+   (`lastMarks`), not only after a step changed. Checked headless: every mission id gives icons on farms 1 / 6 (only
+   the other mode's chain missions empty), bubble on next to arrows on farms 1 / 3 / 6, no errors.
+   **Next (in order)**: the shop, farm 1 geography, village house interiors, online leftovers,
    Render cleanup.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
@@ -822,6 +829,8 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
+- **Session 43 (new)**: **next-step bubble** (above the buttons at the bottom): walk up to a mission's coloured arrow
+  or aim at its thing → the bubble shows what to do (e.g. RMB grab → water). Every mission has one now. Clear? Too much?
 - **Session 42 (new)**: **missions checked end to end** — Bob now really has his coffee break on the porch (~9:30
   and ~15:30), lunch, nap and showers every round; a mission that needs one of them makes him do it again later until
   it's done. Missions no longer complete by themselves. Do the missions feel doable now? Anything that never happened

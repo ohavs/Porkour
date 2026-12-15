@@ -20,6 +20,8 @@ import { profile } from '../net/auth';
 import { MOD, MOD_IDS, MOD_SVG, rollMod, type ModId } from './modifiers';
 import type { Spot } from '../world/pumpkins';
 import { IC, kc, type IconId } from './icons';
+import { ICONS } from './hud';
+import { HANDS } from '../world/hands';
 import { ui } from './uiIcons';
 import type { Pig } from '../pig/pig';
 import { wrapAngle } from '../core/util';
@@ -227,6 +229,7 @@ export class Round {
    *  just moved on (its next step changed / it counted up) or the one the thing in my hooves is for. */
   private guide: HTMLElement; private guideKey = ''; private focus: { id: MissionId; until: number } | null = null;
   private howWas = new Map<MissionId, string>(); private nWas = new Map<MissionId, number>();
+  private nearT = 0; private lastMarks: MissionMark[] = [];
   private events = new Set<string>();
 
   constructor(scene: THREE.Scene, private game: Game, at: THREE.Vector3) {
@@ -725,6 +728,70 @@ export class Round {
       if (L.muddy > 0) return IC.rmb + IC.mud + IC.mug;
       return IC.rmb + IC.chili + IC.mug;
     }
+    return this.mHowRest(x, L);
+  }
+  /** (s43, "guided steps everywhere") every other mission: what to do next, from what's in my hooves / where Bob is. */
+  private mHowRest(x: Mission, L: Pig) {
+    const I = (...k: string[]) => k.map((s) => (s === 'sprint' ? kc(t('key.shift')) + ICONS.sprint : s in IC ? IC[s as IconId] : kc(s))).join('');
+    const f = G.farmer, st = f?.state ?? '', id = x.id, g = this.game;
+    const held = L.held as { kind: string; def?: { id?: string; kind?: string }; helper?: unknown } | null;
+    const d = MDEF[id];
+    const mine = !!held && !!d && ((held.kind === 'prop' && !!d.props?.includes(held.def?.id ?? '')) || (held.kind === 'critter' && !!d.critters?.includes(held.def?.kind ?? '')));
+    const heavy = (d?.props ?? []).some((k) => PROPS[k]?.coop);
+    // chain modes' challenges: high / drunk first
+    const ch = g.farm.chain;
+    if (ch && ['hugBob', 'cloudGaze', 'munchies', 'visions', 'tableDance', 'serenade', 'everyoneHigh'].includes(id) && !(L.high > 0.3 || L.drunk > 0.3))
+      return I(ch.kind === 1 ? 'joint' : 'beer');
+    switch (id) {
+      case 'hugBob': return I('rmb', 'heart', 'bob');
+      case 'cloudGaze': return I('C', 'dead', 'cloud');
+      case 'munchies': return I('rmb', 'can', 'lmb', 'eat');
+      case 'visions': return I('eye', 'swirl', 'feet');
+      case 'beamWalk': return I('beam', 'A', 'D');
+      case 'tableDance': return L.standing ? I('feet', 'note') : I('E', 'note');
+      case 'serenade': return I('F', 'note', 'bob');
+      case 'everyoneHigh': return I('joint', 'pass', 'two');
+      case 'knockBob': return I('sprint', 'bob');
+      case 'staggerBob': return mine || held?.kind === 'prop' ? I('lmb', 'throw', 'bob') : I('rmb', 'grab', 'throw', 'bob');
+      case 'fartBob': return I('Q', 'cloud', 'bob');
+      case 'loseBob': return st === 'chase' ? I('walk', 'hidden') : I('bob', 'eye', 'walk', 'hidden');
+      case 'whackBob': return (held as Prop | null)?.def?.weapon ? I('lmb', 'whack', 'bob') : I('rmb', 'whack');
+      case 'mineBob': return I('bob', 'walk', 'bang');
+      case 'beeBob': return I('fist', 'bee', 'walk', 'bob');
+      case 'wolfScare': return G.wolves?.some((w: { active: boolean }) => w.active) ? I('Q', 'cloud', 'wolf') : I('clock', 'wolf');
+      case 'gateBreak': return I('sprint', 'gate');
+      case 'hensOut': case 'sheepOut': case 'cowsOut': {   // the pen's gate first, then walk round behind them
+        const P = g.farm.places, r = id === 'hensOut' ? P.coop : id === 'sheepOut' ? P.sheepPen : P.pasture;
+        const gt = r ? ((G.gates?.list ?? []) as Gate[]).find((q) => inRect(r, q.center) || (q.def.rect.x0 === r.x0 && q.def.rect.z0 === r.z0)) : null;
+        if (gt?.state === 'shut') return I('rmb', 'gate');
+        if (gt?.state === 'locked') return I('sprint', 'gate');
+        return I('gate', 'walk');
+      }
+      case 'bullOut': return I('sprint', 'gate');
+      case 'smashPots': case 'melonSmash': case 'pumpkinSmash': return mine ? I('lmb', 'throw', 'bang') : I('rmb', 'grab', 'throw', 'bang');
+      case 'shakeTrees': return I('fist', 'apple');
+      case 'cowTip': return I('sprint', 'fist');
+      case 'spillMilk': return I('fist', 'splash');
+      case 'milkSlip': return I('fist', 'splash', 'bob');
+      case 'lanternsOut': return I('fist', 'light');
+      case 'catapultBob': return g.farm.pumpkins?.cat?.bobInZone() ? I('rmb', 'aim', 'bob') : I('bob', 'walk', 'aim');
+      case 'pigLaunch': return I('pig', 'rmb', 'aim');
+      case 'snowmanDown': return I('fist', 'snow');
+      case 'bobIce': return I('bob', 'walk', 'snow');
+      case 'iceHole': return held?.kind === 'prop' ? I('walk', 'water') : I('rmb', 'grab', 'water');
+      case 'looLock': return st === 'inLoo' ? I('rmb', 'lock', 'loo') : I('clock', 'loo');
+      case 'looTip': return st === 'inLoo' ? I('sprint', 'loo') : I('clock', 'loo');
+      case 'hangUp': return st === 'onPhone' || st === 'phone' ? I('rmb', 'plug') : I('clock', 'phone');
+      case 'prankCall': return g.phones?.ringing ? I('rmb', 'phone', 'F') : I('rmb', 'coin', 'phone');
+      case 'hammockFlip': return st === 'hammock' ? I('sprint', 'zzz') : I('clock', 'zzz');
+      case 'mudFace': return L.muddy > 0 ? I('rmb', 'mud', 'bob', 'zzz') : I('C', 'mud');
+    }
+    // the rest: take the thing (two pigs for a heavy one) → where it goes
+    if (d?.to) {
+      const where = IC[WHERE_IC[d.to]];
+      if (mine) return d.to === 'bob' ? I('lmb', 'throw') + where : (heavy && !held?.helper ? I('two') : '') + I('walk') + where;
+      return I('rmb', 'grab') + (heavy ? I('two') : '') + where;
+    }
     return '';
   }
   /** Mission line: text + progress for counted pranks. */
@@ -878,7 +945,19 @@ export class Round {
         else mark(i, c.visual.root.position, c.height * 0.5);
       }
     });
+    this.lastMarks = out;
     return out;
+  }
+  /** (s43) The open mission a thing is for (any mission about it, not only the take-it-somewhere ones). */
+  missionOf(h: unknown): MissionId | null {
+    const tg = this.targetFor(h); if (tg) return tg.id;
+    const pr = h as Prop, cr = h as Critter;
+    for (const m of this.missions) {
+      const d = MDEF[m.id]; if (m.done || !d) continue;
+      if (d.props && pr.kind === 'prop' && d.props.includes(pr.def?.id ?? '')) return m.id;
+      if (d.critters && cr.kind === 'critter' && d.critters.includes(cr.def.kind)) return m.id;
+    }
+    return null;
   }
   /** Where an open prank wants this thing taken (null = nowhere special). */
   targetFor(h: unknown): { where: Where; id: MissionId } | null {
@@ -960,6 +1039,17 @@ export class Round {
     });
     const tg = L && !L.out ? this.targetFor(L.held) : null;
     if (tg) this.focus = { id: tg.id, until: now + 1.5 };   // what's in my hooves is for this one
+    else if (L && !L.out && (this.phase === 'play' || this.phase === 'escape') && now > this.nearT) {
+      // (s43, "guided steps everywhere") the crosshair on a mission's thing, or my pig next to a mission's arrow: show its step
+      this.nearT = now + 0.2;
+      const pk = L.held ? null : HANDS.target(L)?.h, pm = pk ? this.missionOf(pk) : null;
+      if (pm) this.focus = { id: pm, until: now + 1.5 };
+      else {
+        let bd = 5 * 5, best: MissionId | null = null;
+        for (const mk of this.lastMarks) { const d = (mk.at.x - L.pos.x) ** 2 + (mk.at.z - L.pos.z) ** 2; if (d < bd) { bd = d; best = this.missions[mk.i]?.id ?? null; } }
+        if (best && best !== 'quota' && (!this.focus || this.focus.id === best || now > this.focus.until)) this.focus = { id: best, until: now + 1.5 };
+      }
+    }
     const i = this.focus ? this.missions.findIndex((m) => m.id === this.focus!.id) : -1;
     const m = i >= 0 ? this.missions[i] : null;
     const show = !!m && !m.done && now < this.focus!.until && this.phase !== 'end' && !L?.out;
