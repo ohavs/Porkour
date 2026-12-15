@@ -390,6 +390,7 @@ export class Farmer {
     this.stopRiding();
     if (this.lying) this.getUp();
     this.leaveMeal(); this.mealDone = false; this.mealHour = -1; this.mealTries = 0;
+    this.sheetUntil = 0; this.wetUntil = 0; this.sheetProp = null;
     this.body.setTranslation({ x: at.x, y: at.y + CENTER + 0.05, z: at.z }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.vel.set(0, 0, 0);
     this.sus.clear(); this.target = null; this.hunt = null; this.path = []; this.doing = false;
@@ -468,6 +469,11 @@ export class Farmer {
     this.moveVel.set(0, 0, 0);
     if (this.debugAnim) { this.body.setLinvel({ x: 0, y: lv.y, z: 0 }, true); this.vel.set(0, lv.y, 0); return; }
 
+    // the bed sheet he had over his head (s41) drops at his feet once he's pulled it off
+    if (this.sheetProp && this.now > this.sheetUntil) {
+      const sp = this.sheetProp; this.sheetProp = null;
+      if (sp.banked && !sp.smashed) sp.unbank(v1.copy(this.pos).addScaledVector(this.forward, 0.7), this.yaw);
+    }
     // stuns: cough / stagger / down end → resume
     if (this.stunUntil && this.now > this.stunUntil) {
       this.stunUntil = 0;
@@ -600,7 +606,12 @@ export class Farmer {
         }
         break;
       case 'cough': this.moveVel.copy(this.forward).multiplyScalar(0.4); want = -1; break;
-      case 'stagger': this.moveVel.copy(this.forward).multiplyScalar(-1.2); want = -1; break;
+      case 'stagger':
+        if (this.sheetUntil > this.now) {   // a sheet over his head: he blunders about, turning this way and that
+          this.yaw += Math.sin(this.now * 2.3) * dt * 2.2;
+          this.moveVel.copy(this.forward).multiplyScalar(0.9 + Math.sin(this.now * 3.1) * 0.4);
+        } else this.moveVel.copy(this.forward).multiplyScalar(-1.2);
+        want = -1; break;
       case 'down': return;   // a real ragdoll: physics only
     }
     // apply velocity
@@ -663,6 +674,9 @@ export class Farmer {
       if ((br.def?.id === 'cheeseWheel' || br.def?.id === 'prizeCheese') && rel > 3.2) { this.cheesed(ov, br.def.id === 'prizeCheese'); return; }
       // a snowball rolled up big (farm 5)
       if (br.def?.id === 'snowboulder' && rel > 2.4) { this.snowballed(ov, o.radius); return; }
+      // s41: Bob's bed sheet thrown at him = over his head; a full bucket of water = soaked
+      if (br.def?.id === 'sheet' && rel > 2.6) { if (this.sheeted(o as unknown as Prop)) return; }
+      if (br.def?.id === 'waterBucket' && rel > 3 && (o as unknown as Prop).left > 0.3) { const bk = o as unknown as Prop; bk.setLeft(0); this.doused(null); }
       // farm 5: a pig sledding into him at speed: bowled over
       if (br.def?.id === 'sled' && rel > 4.5 && (G.pigs as { seat: number }[]).some((p) => p.seat >= 0 && G.sleds?.list.some((x) => x.seat === p.seat && x.pr === (o as unknown)))) { this.sledded(ov); return; }
       if (rel < 6.5 || o.mass < 2) return;
@@ -2657,6 +2671,60 @@ export class Farmer {
     return true;
   }
 
+  // ================================================================== the yard (s41: world/yard.ts)
+  /** A bed sheet over his head (until), the prop it was (dropped at his feet once it's off), soaked with water (until). */
+  sheetUntil = 0; wetUntil = 0; private sheetProp: Prop | null = null;
+  private soakable() { return !this.gone && !['off', 'away', 'hammock', 'meal', 'toHammock', 'onPhone'].includes(this.state) && !this.inBed; }
+  /** Somebody threw his own bed sheet at him: over his head — blind, he blunders about like a ghost, then hunts. */
+  sheeted(pr: Prop): boolean {
+    if (!this.soakable() || this.state === 'down' || this.sheetUntil > this.now) return false;
+    if (pr.heldBy || pr.banked) return false;
+    pr.bank(); this.sheetProp = pr;
+    this.sheetUntil = this.now + 4.5;
+    this.voice('oof', 1);
+    G.audio.play('whoosh', { pos: this.pos, vol: 1, pitch: 0.7 });
+    G.events.push({ type: 'sheetBob' });
+    this.raise('splat');
+    this.stun('stagger', 4.5);
+    const look = this.pos.clone();
+    this.afterStun = () => { this.voice('grr'); this.startSearch(look, null, 2); };
+    return true;
+  }
+  /** A bucket of water over him (poured on or thrown): splutters, staggers, drips a while; the pig right there is in trouble. */
+  doused(by: Pig | null): boolean {
+    if (!this.soakable() || this.wetUntil - this.now > 24) return false;
+    this.wetUntil = this.now + 30;
+    G.audio.play('splash', { pos: this.pos, vol: 1 });
+    G.fx.bits(v1.copy(this.pos).setY(this.pos.y + 1.6), { count: 24, color: 0x9fd8ff, speed: 3, up: 2.5, grav: 12, life: 0.7, size: 0.09, grow: 0, alpha: 1 });
+    this.voice('oops', 1);
+    G.events.push({ type: 'bucketBob', who: by ?? undefined });
+    this.raise('splat');
+    if (this.state !== 'down' && this.state !== 'stagger') {
+      this.stun('stagger', BOB.staggerTime + 0.6);
+      const at = (by ?? this).pos.clone(), near = by && !ignored(by) && by.pos.distanceTo(this.pos) < 4 ? by : null;
+      this.afterStun = () => { this.voice('grr'); if (near && !near.out) this.tipOff(near, near.pos.clone(), true); else this.startSearch(at, null, 2); };
+    }
+    return true;
+  }
+  /** His door bell rang, he's at the door (job done): a pig in sight = after it; nobody = "kids!" (wise = he hunts). */
+  doorAnswered(at: THREE.Vector3, wise: boolean) {
+    let seen: Pig | null = null, bd = 10;
+    for (const p of this.pigs) {
+      if (p.out || p.cage || p.heldBy || ignored(p)) continue;
+      const d = p.pos.distanceTo(at);
+      if (d < bd && this.canSee(p, { cos: Math.cos(1.25), range: 10 }) > 0) { bd = d; seen = p; }
+    }
+    if (seen) { this.voice('hey', 1); this.tipOff(seen, seen.pos.clone(), true); return; }
+    G.events.push({ type: 'dingDong' });
+    this.raise('prank');
+    this.voice('grr', 0.9);
+    if (wise) this.startSearch(at.clone(), null, 2); else this.backToWork();
+  }
+  /** The yard: he looks round a spot (his mail gone…). */
+  searchAround(at: THREE.Vector3, n = 2) { this.voice('grr', 1); this.raise('prank'); this.startSearch(at, null, n); }
+  /** The yard: back to work (a job with nothing more to it). */
+  resume() { this.backToWork(); }
+
   private cough() {
     if (this.state === 'down' || this.state === 'stagger') return;
     this.stun('cough', BOB.cough);
@@ -2712,7 +2780,7 @@ export class Farmer {
   }
 
   /** Bob's voice: real recorded grunts / laugh (+ optional extra recordings the user can drop in). */
-  private voice(kind: string, vol = 1) {
+  voice(kind: string, vol = 1) {
     const at = v1.copy(this.pos).setY(this.pos.y + 1.7);
     const map: Record<string, string> = {
       huh: 'bob_huh', hey: 'bob_hey', grr: 'bob_grr', oof: 'bob_oof', ha: 'bob_laugh', yawn: 'yawn', snore: 'snore', mutter: '',
@@ -2741,7 +2809,8 @@ export class Farmer {
     const hp = this.grip.pos, bp = this.body.translation();
     const hl = this.carrying || this.heldProp ? v1.set(hp.x - bp.x, hp.y - bp.y, hp.z - bp.z).applyAxisAngle(UP, -this.yaw) : v1.set(0, 0, 0);
     n.push(Math.round(hl.x * 1000) / 1000, Math.round(hl.y * 1000) / 1000, Math.round(hl.z * 1000) / 1000);
-    n.push(this.hunt ? G.pigs.indexOf(this.hunt) : -1, this.heldProp ? 1 : 0, Math.round(this.heat * 10) / 10, this.level, this.mudMarks, Math.max(0, Math.round((this.sootUntil - this.now) * 10) / 10), this.bedRest ? 1 : 0);
+    n.push(this.hunt ? G.pigs.indexOf(this.hunt) : -1, this.heldProp ? 1 : 0, Math.round(this.heat * 10) / 10, this.level, this.mudMarks, Math.max(0, Math.round((this.sootUntil - this.now) * 10) / 10), this.bedRest ? 1 : 0,
+      Math.max(0, Math.round((this.sheetUntil - this.now) * 10) / 10), Math.max(0, Math.round((this.wetUntil - this.now) * 10) / 10));
     s.push(this.state, this.activity, this.debugAnim ?? '');
   }
   netApply(n: number[], s: string[], nb: number[] = n, alpha = 0) {
@@ -2764,6 +2833,7 @@ export class Farmer {
     if ((n[at + 22] ?? 0) !== this.mudMarks) this.setMud(n[at + 22] ?? 0);
     this.sootUntil = this.now + (n[at + 23] ?? 0);
     this.bedRest = (n[at + 24] ?? 0) === 1;
+    this.sheetUntil = this.now + (n[at + 25] ?? 0); this.wetUntil = this.now + (n[at + 26] ?? 0);
     this.visual.root.visible = !this.asleep || this.inBed;
   }
   netPose(p: THREE.Vector3) { this.pos.copy(p).setY(p.y - CENTER); }

@@ -15,7 +15,7 @@ const AICON: Record<string, string> = {
   hurtMe: '🩹', killMe: '💀', 'mine:me': '💣', 'mine:bob': '💣', 'mines:new': '🎲', mines: '💣',
   fp: '👁️', fly: '🕊️', god: '👻', noCooldowns: '⚡', easyEscape: '🔓', respawn: '🏠', mud: '🟤', knock: '💫', predict: '📡', netLag: '🐢',
   'jail:others': '🔒', 'jail:free': '🔓', jailSecs: '⏱️', bob: '👨‍🌾', chill: '😎', showSight: '👀', bbqTime: '🔥', catch: '🫳', bobCarry: '🧺',
-  slap: '👋', bobDown: '💥', bobHunt: '🔎', dance: '💃', danceNear: '🕺', mow: '🚜', bed: '🛏️', 'loo:go': '🚽', 'phone:ring': '☎️', 'nap:go': '💤', 'coffee:go': '☕', 'coffee:hot': '🌶️', 'coffee:mud': '💩', 'coffee:sauce': '🌶️', 'coffee:sip': '☕', 'lunch:go': '🍳', 'lunch:hot': '🌶️', 'lunch:mud': '💩', 'lunch:chair': '🪑', 'tp:kitchen': '🍳', 'shower:go': '🚿', 'shower:in': '🛁', 'shower:cold': '🧊', 'tp:bath': '🚿', 'tp:heater': '🔥',
+  slap: '👋', bobDown: '💥', bobHunt: '🔎', dance: '💃', danceNear: '🕺', mow: '🚜', bed: '🛏️', 'loo:go': '🚽', 'phone:ring': '☎️', 'nap:go': '💤', 'coffee:go': '☕', 'coffee:hot': '🌶️', 'coffee:mud': '💩', 'coffee:sauce': '🌶️', 'coffee:sip': '☕', 'lunch:go': '🍳', 'lunch:hot': '🌶️', 'lunch:mud': '💩', 'lunch:chair': '🪑', 'tp:kitchen': '🍳', 'shower:go': '🚿', 'shower:in': '🛁', 'shower:cold': '🧊', 'tp:bath': '🚿', 'tp:heater': '🔥', 'yard:bell': '🔔', 'yard:flag': '📬', 'yard:sheet': '👻', 'yard:douse': '🪣', 'yard:crow': '🎃',
   grill: '🍖', free: '🔓', dogMe: '🐕', trapMe: '🪤', roosterMe: '🐓', turkeyMe: '🦃', hour: '🕐', daySpeed: '⏩', freezeTime: '⏸️', day: '☀️', night: '🌙',
   wolves: '🐺', nowolves: '🚫', gameSpeed: '🏃', 'mod:none': '🌤️', 'mod:rain': '🌧️', 'mod:fog': '🌫️', 'mod:grumpy': '😠', 'mod:market': '🛒', 'mod:random': '🎲',
   roundMins: '⏳', roundWin: '🏆', loot100: '💰', roundEnd: '🏁', roundNew: '🔄', pick: '🔐', smoke: '🚬', boosts: '💪', clock: '🕰️', snowcoat: '❄️',
@@ -424,6 +424,8 @@ export class Menu {
           (g.lunch ? sec('a.lunch') + grid(btn('lunch:chair', 'a.lunchChair'), btn('tp:kitchen', 'a.tpKitchen')) : '') +
           (g.shower ? sec('a.shower' as Key) + grid(btn('shower:in', 'a.showerIn' as Key), btn('shower:cold', 'a.showerCold' as Key)) : '') +
           (g.porch ? sec('a.coffee') + grid(btn('coffee:hot', 'a.coffeeHot'), btn('tp:porch', 'a.tpPorch')) : '') +
+          (g.yard ? sec('a.yard' as Key) + grid(g.yard.bell ? btn('yard:bell', 'a.yardBell' as Key) : '', g.yard.mail ? btn('yard:flag', 'a.yardFlag' as Key) : '',
+            g.yard.line ? btn('yard:sheet', 'a.yardSheet' as Key) : '', g.yard.bucket ? btn('yard:douse', 'a.yardDouse' as Key) : '', g.yard.crows.length ? btn('yard:crow', 'a.yardCrow' as Key) : '') : '') +
           (f.orchard ? sec('a.farm2') + grid(btn('tree:shake', 'a.treeShake'), btn('bees:me', 'a.beesMe'), btn('bringApples', 'a.bringApples')) : '') +
           (f.dairy ? sec('a.farm3') + grid(btn('bull:me', 'a.bullMe'), btn('bull:out', 'a.bullOut'), btn('bringRag', 'a.bringRag'), btn('cow:tip', 'a.cowTip'), btn('milk:spill', 'a.milkSpill'), btn('bringCheese', 'a.bringCheese')) : '') +
           (f.pumpkins ? sec('a.farm4') + grid(btn('lantern:out', 'a.lanternOut'), btn('lanterns:out', 'a.lanternsOut'), btn('lanterns:on', 'a.lanternsOn'), btn('bob:relight', 'a.bobRelight'), btn('catapult:me', 'a.catapultMe'), btn('catapult:fire', 'a.catapultFire'), btn('catapult:bob', 'a.catapultBob'), btn('bringPumpkin', 'a.bringPumpkin'), btn('giant:me', 'a.giantMe')) : '') +

@@ -175,7 +175,7 @@ export function buildFarm5(scene: THREE.Scene): FarmDef {
     decor('village/Bench_2', -4.5, -84.2, { height: 0.9, yaw: 0, collide: 'box' });
     d.rocker(5.5, -85, 5.5, -80);
     d.laundry(-18, -9, -76);                                             // frozen stiff on the line
-    d.mailbox(5.2, 14.2);
+    d.mailbox(3.6, 10.4);
     d.lamps([[-3.6, -82], [4, 9], [-4, 14.5], [16.5, -10.5], [35, -5], [-21, -36], [4.4, -48], [-14, -80], [30, -36]]);
     d.outhouse(40, -18, -Math.PI / 2);
     d.phone(-5.8, -83.6, 0, -8.6, -80.6);

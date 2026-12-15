@@ -38,6 +38,7 @@ import { Lounge } from '../world/lounge';
 import { SEATS } from '../world/seats';
 import { Sleds } from '../world/sleds';
 import { Shower } from '../world/shower';
+import { Yard } from '../world/yard';
 import { Interiors } from '../world/interiors';
 import { Fireballs } from '../world/fireball';
 import { Gadgets, type PoolId } from '../world/gadgets';
@@ -105,6 +106,8 @@ export class Game {
   lunch: Lunch | null = null;
   /** Bob's shower + the bathroom mirror (world/shower.ts), when the farm has the house. */
   shower: Shower | null = null;
+  /** The yard's everyday things: door bell, mailbox, laundry line, scarecrows, the well's bucket, picnic benches (world/yard.ts). */
+  yard: Yard | null = null;
   /** Land mines (a few each round). */
   mines!: Mines;
   /** The pigs' gulag (dead pigs work their way out), when the farm has room for it. */
@@ -273,6 +276,12 @@ export class Game {
       // his shower in the bathroom (+ the water heater out back, his towel, the mirror)
       if (h) this.shower = new Shower(h, f.props);
       G.shower = this.shower;
+      // the yard's everyday things (s41): the bell by his door, the mailbox, laundry, scarecrows, a bucket by the well
+      this.yard = new Yard(scene, f.yard, f.props, f.chain ? null : h ?? null, f.places.well, f.places.stash, f.inWater);
+      { const y = this.yard, tp = f.places.tp;
+        if (y.mail) tp.push(['mailbox', y.mail.base.x + y.mail.front.x * 1.6, y.mail.base.z + y.mail.front.z * 1.6]);
+        if (y.line) tp.push(['laundry', y.line.mid.x, y.line.mid.z + 2]);
+        if (y.crows.length) tp.push(['scarecrow', y.crows[0].x + 1.6, y.crows[0].z + 1.6]); }
     }
     G.chain = this.farm.chain ?? null;
     ADMIN.chill = !!G.chain;   // (a farm switch out of a mode: full Bob again)
@@ -544,7 +553,7 @@ export class Game {
       G.sleds?.step(FIXED);
       if (this.mode === 'play') this.farm.chain?.stepHost(FIXED);
       for (const o of this.loos) o.step(FIXED);
-      if (this.mode === 'play') { this.phones?.stepHost(); this.heavy.stepHost(); this.hammock?.step(FIXED); this.farm.house?.step(); this.porch?.step(); this.lunch?.step(); this.shower?.step(FIXED); this.mines.step(); this.gulag?.step(); this.lounge?.step(); this.interiors.step(); }
+      if (this.mode === 'play') { this.phones?.stepHost(); this.heavy.stepHost(); this.hammock?.step(FIXED); this.farm.house?.step(); this.porch?.step(); this.lunch?.step(); this.shower?.step(FIXED); this.yard?.step(FIXED); this.mines.step(); this.gulag?.step(); this.lounge?.step(); this.interiors.step(); }
       this.fireballs.step();
       for (const pr of this.farm.props) pr.scrape();
       for (let i = ev0; i < G.events.length; i++) this.round.onEvent(G.events[i].type, G.events[i].text, G.events[i].why);
@@ -591,6 +600,13 @@ export class Game {
         case 'pocketSpill': H.emote(e.who, 'pocket', 1.4, 1.6); break;
         case 'sledCrash': H.emote(e.who, 'stars', 1.2, 1.4); break;
         case 'coldShower': H.emote(bob, 'snow', 1.8, 2.4); break;
+        // s41, the yard
+        case 'dingDong': case 'mailGone': H.emote(bob, 'question', 1.8, 2.4); break;
+        case 'bellRung': { const at = this.yard?.bellMark; if (at) H.emote(at.clone(), 'bell', 1.4, 0); break; }
+        case 'flagUp': if (me) { const at = this.yard?.mailMark; if (at) H.emote(at.clone(), 'mail', 1.2, 0); } break;
+        case 'sheetBob': H.emote(bob, 'hidden', 1.8, 2.6); break;
+        case 'bucketBob': H.emote(bob, 'splash', 1.6, 2.4); break;
+        case 'scarecrowDown': { const c = this.yard?.downCrow; if (c) H.emote(c.markPos.clone(), 'scarecrow', 1.4, 0); break; }
         case 'towelGone': H.emote(bob, 'question', 1.6, 2.4); break;
         case 'bobShower': H.emote(bob, 'water', 1.4, 2.4); break;
         case 'showerCold': H.emote(e.who, 'snow', 1.2, 1.4); break;
@@ -732,6 +748,7 @@ export class Game {
     safe(() => { this.gates.reset(); });
     safe(() => { for (const o of this.loos) o.reset(); });
     safe(() => { this.shower?.reset(); });
+    safe(() => { this.yard?.reset(); });
     safe(() => { this.phones?.reset(); });
     safe(() => { this.heavy.reset(); });
     safe(() => { this.hammock?.reset(); });
@@ -821,7 +838,7 @@ export class Game {
     googly()?.clear(); clearDetail(); forgetBodies(); resetFarmGlobals();
     // this game's own links into the old farm
     this.pigs = []; this.farmer = null; this.loos = []; this.phones = null; this.hammock = null; this.porch = null; this.lunch = null;
-    this.shower = null; this.gulag = null; this.lounge = null; this.fireballs = new Fireballs();
+    this.shower = null; this.yard = null; this.gulag = null; this.lounge = null; this.fireballs = new Fireballs();
     this.pickOn = null; this.seatWas = -1; this.intRoom = -1; this.acc = 0; this.pacc = 0; this.pendP = null; this.rushFov = 0;
     this.farmSpawns = []; this.pendingEmote = 0;
   }
@@ -900,6 +917,12 @@ export class Game {
       case 'nap:mud': if (f && f.mudMarks < 3) f.setMud(f.mudMarks + 1); else f?.setMud(0); break;
       case 'lunch:go': f?.forceMeal(); this.menu.toggleAdmin(); break;
       case 'shower:go': f?.showerNow(false); this.menu.toggleAdmin(); break;
+      // s41: the yard
+      case 'yard:bell': this.yard?.adminBell(L); this.menu.toggleAdmin(); break;
+      case 'yard:flag': this.yard?.raiseFlag(L, true); break;
+      case 'yard:sheet': { const sh = this.yard?.cloths.find((c) => c.pr.def.id === 'sheet')?.pr; if (sh && f) { if (sh.heldBy?.release) sh.heldBy.release(false); f.sheeted(sh); } break; }
+      case 'yard:douse': f?.doused(L); break;
+      case 'yard:crow': { const y = this.yard; if (y) { const c = y.crows.filter((x) => x.up).sort((a, b) => Math.hypot(a.x - L.pos.x, a.z - L.pos.z) - Math.hypot(b.x - L.pos.x, b.z - L.pos.z))[0]; if (c) y.topple(c, new THREE.Vector3(c.x - L.pos.x, 0, c.z - L.pos.z), L); } break; }
       case 'shower:in': f?.showerNow(true); break;
       case 'shower:cold': if (this.shower) { this.shower.cold = 1; G.events.push({ type: 'showerCold', who: L }); } break;
       case 'tp:bath': { const sh = this.shower; if (sh) tp(sh.standAt.x, sh.standAt.z); this.menu.toggleAdmin(); break; }
@@ -1369,6 +1392,7 @@ export class Game {
     this.porch?.render(dt);
     this.lunch?.render(dt);
     this.shower?.render(dt);
+    this.yard?.render(dt);
     if (this.mode === 'play') this.mines.render(dt);
     this.gulag?.render();
     this.lounge?.render(dt);

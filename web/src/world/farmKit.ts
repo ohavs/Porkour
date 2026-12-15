@@ -79,6 +79,8 @@ export interface FarmBuild {
   house?: Farmhouse;
   /** Every building placed by the kit (model, centre, turn, its model size before turning): interiors.ts looks inside. */
   buildings?: { model: string; x: number; z: number; yaw: number; sx: number; sz: number; sy: number }[];
+  /** The yard's everyday things (mailbox, laundry line, scarecrows, picnic benches): spots for world/yard.ts. */
+  yard?: import('./yard').YardSpots;
   /** Water troughs (Bob cools his mouth in one after a spiked coffee). */
   troughs?: { x: number; z: number; yaw: number }[];
   /** Bob's coffee break: the side table by his rocker, his mug, the hot sauce by the grill (synced entity, decor kit). */

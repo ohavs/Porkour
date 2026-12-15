@@ -169,6 +169,16 @@ export const IC = {
   /** Bob's lunch: a plate with sausages and a fried egg. */
   plate: svg(`<ellipse cx="12" cy="14" rx="10" ry="6.5" fill="#fff6e6" ${O}/><ellipse cx="12" cy="14" rx="7" ry="4.2" fill="none" stroke="#7fb3e0" stroke-width="1.2"/><circle cx="15" cy="13.2" r="2.8" fill="#ffffff" ${O}/><circle cx="15" cy="13.2" r="1.2" fill="#ffc21a"/><rect x="5.5" y="11.2" width="7" height="2.4" rx="1.2" fill="#b5532c" ${O}/><rect x="6.5" y="14.4" width="7" height="2.4" rx="1.2" fill="#b5532c" ${O}/>`),
   chili: svg(`<path d="M10 2h4v4l2 3v11a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V9l2-3z" fill="#e2352b" ${O}/><rect x="9.6" y="1.5" width="4.8" height="3" rx=".8" fill="#3f9a3a" ${O}/><path d="M9.5 13.5c1.2 2.4 4 2.8 5 .5" fill="none" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round"/>`),
+  /** s41, the yard: Bob's door bell (a brass bell on its rope). */
+  bell: svg(`<path d="M12 3.5a1.4 1.4 0 0 1 1.4 1.4c3 .8 4.6 3.4 4.6 6.6v3.5l2 2.5H4l2-2.5v-3.5c0-3.2 1.6-5.8 4.6-6.6A1.4 1.4 0 0 1 12 3.5z" fill="#ffc83a" ${O}/><circle cx="12" cy="20" r="2" fill="#b5793d" ${O}/><path d="M8 11c.3-1.6 1-2.6 2-3.2" fill="none" stroke="#fff6c8" stroke-width="1.6" stroke-linecap="round"/>`),
+  /** A letter (his mail). */
+  mail: svg(`<rect x="3" y="6" width="18" height="13" rx="1.5" fill="#fff6e6" ${O}/><path d="M3.5 7l8.5 6.5L20.5 7" fill="none" ${O}/><rect x="15" y="8.5" width="4" height="3.4" fill="#e2352b" stroke="#3b2412" stroke-width="1"/>`),
+  /** A shirt off the laundry line. */
+  shirt: svg(`<path d="M8 3l-5 3.5 2.5 4L8 9.3V21h8V9.3l2.5 1.2 2.5-4L16 3c-.6 1.6-2.2 2.6-4 2.6S8.6 4.6 8 3z" fill="#e2524a" ${O}/><path d="M10 3.4c.4 1 1.1 1.5 2 1.5s1.6-.5 2-1.5" fill="none" stroke="#fff6e6" stroke-width="1.4"/>`),
+  /** A wooden bucket of water. */
+  bucket: svg(`<path d="M4 8h16l-2 13H6z" fill="#b5793d" ${O}/><ellipse cx="12" cy="8" rx="8" ry="2.3" fill="#7fc8f2" ${O}/><path d="M5 13h14M5.6 17h12.8" stroke="#4a4a50" stroke-width="1.6"/><path d="M4.5 8C5 2.5 19 2.5 19.5 8" fill="none" stroke="#c9a36a" stroke-width="1.6"/>`),
+  /** A scarecrow (pumpkin head, straw hat, arms out). */
+  scarecrow: svg(`<path d="M12 8v14" ${O}/><path d="M2.5 12.5h19" stroke="#3b2412" stroke-width="2.6" stroke-linecap="round"/><path d="M2.5 12.5h19" stroke="#c0392b" stroke-width="1.2" stroke-linecap="round"/><rect x="8.5" y="11" width="7" height="7" rx="1" fill="#c0392b" ${O}/><circle cx="12" cy="7" r="3.4" fill="#f08a2e" ${O}/><path d="M6 4.6h12M9 4.6c.4-2 5.6-2 6 0" fill="#f0cb6c" ${O}/>`),
 };
 export type IconId = keyof typeof IC;
 

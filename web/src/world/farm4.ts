@@ -196,7 +196,7 @@ export function buildFarm4(scene: THREE.Scene): FarmDef {
     decor('kaykit/pumpkin_orange_small', PORCH.x - 0.55, PORCH.z + 0.1, { height: 0.3, yaw: 1.2, sink: -0.88 });
     d.rocker(6, -80.4, 6, -76);
     d.laundry(-18, -9, -76);
-    d.mailbox(5.2, 14.2);
+    d.mailbox(3.6, 10.4);
     d.picnic(20, -66, 0.3);
     d.lamps([[-3.6, -81.5], [4, 9], [-4, 14.5], [16.5, -10.5], [35, -5]]);
     pumpkins.fixedLit.push({ x: -3.6, z: -81.5, r: 3.4 }, { x: 4, z: 9, r: 3.2 }, { x: -4, z: 14.5, r: 3.2 }, { x: 16.5, z: -10.5, r: 3.2 }, { x: 35, z: -5, r: 3 });

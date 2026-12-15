@@ -48,7 +48,7 @@ export function buildDecor(c: Ctx) {
   d.phone(-12.4, -34.2, 0, -9.6, -31.0);
   d.payphone(-4.6, 13.2, Math.PI / 2);
   d.hammock(-24.6, -21.3, Math.PI / 2);
-  d.mailbox(5.2, 18.2);
+  d.mailbox(3.6, 14.4);
   d.rocker(-15.3, -29.2, -12, -22);
   // pumpkin patch (grab-able) + water trough
   for (let i = 0; i < 7; i++) c.prop(i % 3 === 0 ? 'bigPumpkin' : 'pumpkin', -27 + rng.range(-2, 2), -62 + rng.range(-3, 3));
@@ -128,64 +128,11 @@ export function decorKit(c: Ctx) {
     });
   };
 
-  // ---------------------------------------------------------------- Bob's laundry line
-  const laundry = (x0: number, x1: number, z: number) => {
-    const g = group((x0 + x1) / 2, z);
-    const half = (x1 - x0) / 2;
-    for (const s of [-1, 1]) {
-      add(new THREE.CylinderGeometry(0.07, 0.08, 2.1, 8), DARKWOOD, [s * half, 1.05, 0], g);
-      add(new THREE.BoxGeometry(0.7, 0.07, 0.07), DARKWOOD, [s * half, 2.0, 0], g);
-      staticBox(V3(x0 + (s < 0 ? 0 : x1 - x0), y(x0, z) + 1, z), V3(0.1, 1, 0.1));
-    }
-    for (const dz of [-0.28, 0.28]) add(new THREE.CylinderGeometry(0.008, 0.008, x1 - x0, 4), 0xeeeeee, [0, 1.97, dz], g, [0, 0, Math.PI / 2]);
-    const clothes: THREE.Object3D[] = [];
-    const cloth = (px: number, dz: number, w: number, h: number, col: number, kind: 'shirt' | 'pants' | 'sheet' | 'sock') => {
-      const pivot = new THREE.Group(); pivot.position.set(px, 1.97, dz); g.add(pivot);
-      const m = toonMat(col, { side: THREE.DoubleSide });
-      if (kind === 'sheet') add(new THREE.PlaneGeometry(w, h, 4, 4), m, [0, -h / 2, 0], pivot);
-      if (kind === 'sock') add(new THREE.BoxGeometry(0.1, 0.32, 0.03), m, [0, -0.16, 0], pivot);
-      if (kind === 'shirt') {
-        add(new THREE.BoxGeometry(w, h, 0.03), m, [0, -h / 2, 0], pivot);
-        for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.22, 0.12, 0.03), m, [s * (w / 2 + 0.09), -0.1, 0], pivot, [0, 0, s * -0.5]);
-      }
-      if (kind === 'pants') {   // Bob's spare overalls
-        add(new THREE.BoxGeometry(w, h * 0.45, 0.03), m, [0, -h * 0.22, 0], pivot);
-        for (const s of [-1, 1]) add(new THREE.BoxGeometry(w * 0.45, h * 0.6, 0.03), m, [s * w * 0.26, -h * 0.72, 0], pivot);
-      }
-      clothes.push(pivot);
-    };
-    cloth(-3.2, -0.28, 0.6, 0.55, 0xd8403a, 'shirt'); cloth(-2.2, -0.28, 0.65, 0.95, 0x3f6fb5, 'pants'); cloth(-1.2, -0.28, 0.1, 0.3, 0xff7fb5, 'sock');
-    cloth(-0.95, -0.28, 0.1, 0.3, 0xffe066, 'sock'); cloth(0.2, 0.28, 1.4, 1.1, 0xf6f1e6, 'sheet'); cloth(1.7, 0.28, 0.6, 0.55, 0x6fb3e0, 'shirt');
-    cloth(2.8, -0.28, 0.6, 0.55, 0xf2f2f2, 'shirt');
-    block((x0 + x1) / 2, z, 4.6);
-    out.updaters.push((_dt, time) => { clothes.forEach((p, i) => { p.rotation.x = Math.sin(time * 1.9 + i * 0.7) * 0.22 + 0.12; p.rotation.z = Math.sin(time * 1.3 + i) * 0.04; }); });
-  };
-
-  // ---------------------------------------------------------------- scarecrow (corn field)
-  const scarecrow = (x: number, z: number, yaw = 0.4) => {
-    const g = group(x, z, yaw);
-    add(new THREE.CylinderGeometry(0.06, 0.07, 2.4, 8), DARKWOOD, [0, 1.2, 0], g);
-    add(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 8), DARKWOOD, [0, 1.75, 0], g, [0, 0, Math.PI / 2]);
-    add(new THREE.CylinderGeometry(0.28, 0.34, 0.75, 12), 0xc0392b, [0, 1.55, 0], g);                       // shirt
-    for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.62, 0.035, 0.6), 0x2b2b2b, [0, 1.3 + i * 0.17, 0], g, [0, i * 0.4, 0], [1, 1, 1]).visible = i % 2 === 0;
-    for (const s of [-1, 1]) {
-      add(new THREE.CylinderGeometry(0.1, 0.12, 0.6, 10), 0xc0392b, [s * 0.5, 1.75, 0], g, [0, 0, Math.PI / 2]);
-      for (let k = 0; k < 4; k++) add(new THREE.ConeGeometry(0.04, 0.22, 5), 0xf0cb6c, [s * (0.85 + k * 0.01), 1.75 + (k - 1.5) * 0.04, (k - 1.5) * 0.04], g, [0, 0, s * (Math.PI / 2 + (k - 1.5) * 0.3)]);
-    }
-    if (has('kaykit/pumpkin_orange_jackolantern')) {
-      const h = fitted('kaykit/pumpkin_orange_jackolantern', { height: 0.55 }); h.position.set(0, 1.92, 0); g.add(h);
-    } else add(new THREE.SphereGeometry(0.28, 16, 12), 0xe08a2e, [0, 2.15, 0], g);
-    add(new THREE.CylinderGeometry(0.42, 0.44, 0.03, 24), 0xf0cb6c, [0, 2.42, 0], g, [0.15, 0, 0.1]);
-    add(new THREE.CylinderGeometry(0.2, 0.22, 0.2, 16), 0xf0cb6c, [0, 2.53, 0], g, [0.15, 0, 0.1]);
-    // a crow that isn't scared at all
-    const crow = new THREE.Group(); crow.position.set(0.72, 1.92, 0); g.add(crow);
-    add(new THREE.SphereGeometry(0.12, 12, 10), 0x1f1f2a, [0, 0, 0], crow, undefined, [1, 0.9, 1.3]);
-    add(new THREE.SphereGeometry(0.08, 10, 8), 0x1f1f2a, [0, 0.1, 0.1], crow);
-    add(new THREE.ConeGeometry(0.03, 0.09, 6), 0xffb02e, [0, 0.09, 0.2], crow, [Math.PI / 2, 0, 0]);
-    out.updaters.push((_dt, time) => { crow.rotation.y = Math.sin(time * 0.7) > 0.6 ? 1.2 : 0; crow.position.y = 1.92 + Math.max(0, Math.sin(time * 3.1)) * 0.03; });
-    staticCylinder(V3(x, y(x, z) + 1.2, z), 1.2, 0.15);
-    block(x, z, 1.5);
-  };
+  // ---------------------------------------------------------------- Bob's laundry line + the scarecrows (built by world/yard.ts:
+  // the clothes come off the line, a scarecrow goes over — here only where they stand)
+  const yard = () => (out.yard ??= { scarecrows: [], picnics: [] });
+  const laundry = (x0: number, x1: number, z: number) => { yard().laundry = { x0, x1, z }; block((x0 + x1) / 2, z, 4.6); };
+  const scarecrow = (x: number, z: number, yaw = 0.4) => { yard().scarecrows.push({ x, z, yaw }); block(x, z, 1.5); };
 
   // ---------------------------------------------------------------- beehives + bees (decor only; farm 2's angry ones are world/bees.ts)
   const hives = (list: [number, number][]) => {
@@ -219,6 +166,7 @@ export function decorKit(c: Ctx) {
     add(new THREE.CylinderGeometry(0.21, 0.21, 0.02, 16), 0xffffff, [0.3, 0.83, 0], g);              // plate (the pie is a prop)
     add(new THREE.CylinderGeometry(0.05, 0.045, 0.12, 12), 0xd8403a, [-0.4, 0.88, 0.1], g);      // cup
     staticBox(V3(x, y(x, z) + 0.45, z), V3(0.95, 0.45, 0.85), yaw);
+    yard().picnics.push({ x, z, yaw });   // its benches = seats (world/yard.ts)
     block(x, z, 1.8);
   };
 
@@ -244,14 +192,8 @@ export function decorKit(c: Ctx) {
     for (const s of [-1, 1]) block(x + Math.cos(yaw) * s * 1.7, z - Math.sin(yaw) * s * 1.7, 0.4);
   };
 
-  // ---------------------------------------------------------------- mailbox by the gate
-  const mailbox = (x: number, z: number) => {
-    const g = group(x, z, -0.2);
-    add(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 8), DARKWOOD, [0, 0.55, 0], g);
-    add(new THREE.CapsuleGeometry(0.17, 0.32, 6, 12), 0xd8403a, [0, 1.2, 0], g, [Math.PI / 2, 0, 0]);
-    add(new THREE.BoxGeometry(0.03, 0.22, 0.12), 0xffd166, [0.18, 1.32, -0.1], g);
-    staticCylinder(V3(x, y(x, z) + 0.7, z), 0.7, 0.2);
-  };
+  // ---------------------------------------------------------------- mailbox just inside the road gate (world/yard.ts: letters, the flag)
+  const mailbox = (x: number, z: number, yaw = Math.PI - 0.2) => { yard().mailbox = { x, z, yaw }; };   // just inside the road gate, its door to the farm
 
   // ---------------------------------------------------------------- Bob's rocking chair (he reads the paper here, facing the look point)
   // + the side table with his coffee mug, the hot sauce by his grill (world/porch.ts: his coffee break)
