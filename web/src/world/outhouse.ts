@@ -283,7 +283,10 @@ export class Outhouse {
   }
   private jobFor(bob: BobLike): BobJob | null {
     if (!this.needsFix || G.time - this.hurtAt < LOO.fixAfter) return null;
-    if (!bob.looksAt(v1.copy(this.base).setY(this.base.y + 0.8), LOO.notice)) return null;
+    // (s42 audit: tipped / door off and he never happened to look that way = no more toilet breaks = looTip / looLock
+    // stuck) while one of them is open, nature calls: after a while he goes and puts it right anyway
+    const need = (G.missionOpen('looTip') || G.missionOpen('looLock')) && G.time - this.hurtAt > 40;
+    if (!need && !bob.looksAt(v1.copy(this.base).setY(this.base.y + 0.8), LOO.notice)) return null;
     return this.jobOf();
   }
   jobOf(): BobJob {

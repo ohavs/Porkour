@@ -11,6 +11,7 @@ import type { Outhouse } from '../world/outhouse';
 import { SETTINGS, saveSettings } from './settings';
 import { gadget, consumeGadget, loadout, level, levelProgress, HORSESHOE_BONUS, type GadgetId } from './shop';
 import { POOL_IDS, type PoolId } from '../world/gadgets';
+import { inPocket } from './pockets';
 import type { Game } from './game';
 import { farmId, stageOf, STAGE, STORY, gotoFarm } from '../world/farms';
 import { recordStage, saveLabel } from './saves';
@@ -389,7 +390,7 @@ export class Round {
     if (type === 'knockdown') { this.done('knockBob'); this.done('staggerBob'); }
     if (type === 'stagger') this.done('staggerBob');
     if (type === 'bobCough') this.done('fartBob');
-    if (type === 'wolfScared') this.done('wolfScare');
+    if (type === 'wolfScared' && why !== 'bob') this.done('wolfScare');
     if (type === 'bobGaveUp') this.done('loseBob');
     if (type === 'whacked') this.done('whackBob');
     if (type === 'gateBroken') this.done('gateBreak');
@@ -561,7 +562,7 @@ export class Round {
       const lost = (p: Prop) => { const c = p.synced.currP; return c.y < G.terrain.height(c.x, c.z) - 3 || c.y < -20; };
       const usable = mine.filter((p) => !p.banked && !p.smashed && !lost(p) && !p.pooled);
       if (usable.length >= need) continue;
-      const back = mine.find((p) => (p.banked || p.smashed || lost(p)) && !p.heldBy && !p.pooled);
+      const back = mine.find((p) => (p.banked || p.smashed || lost(p)) && !p.heldBy && !p.pooled && !inPocket(p));
       if (back) back.reset();
     }
   }

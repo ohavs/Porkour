@@ -28,6 +28,8 @@ interface Mine { p: THREE.Vector3; live: boolean; clickT: number; by: unknown }
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), m4 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), s1 = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** Bob's calm states: he watches where he puts his boots. */
+const BOB_CAREFUL = new Set(['off', 'down', 'routine', 'job', 'tidy', 'gate', 'loo', 'phone', 'shower', 'toHammock', 'meal', 'market', 'away', 'guard', 'setTrap', 'dance']);
 export class Mines {
   kind = 'mines' as const;
   list: Mine[] = [];
@@ -100,7 +102,9 @@ export class Mines {
     const near = (p: THREE.Vector3, feet: number) => Math.hypot(p.x - m.p.x, p.z - m.p.z) < MINE.r && Math.abs(p.y - feet - m.p.y) < 0.7;
     for (const p of G.pigs as Pig[]) if (!p.out && !p.absent && !p.cage && !p.flying && !p.heldBy && near(p.pos, 0.35)) return p;
     const bob = G.farmer as { pos: THREE.Vector3; asleep: boolean; state: string } | null;
-    if (bob && !bob.asleep && bob.state !== 'off' && bob.state !== 'down' && near(bob.pos, 0)) return bob;
+    // (s42 audit: with nobody playing he blew himself up on his chores = mineBob + knockBob done by themselves) — on his
+    // everyday rounds he steps round them; chasing / hunting / startled = he looks at a pig, not his feet
+    if (bob && !bob.asleep && !BOB_CAREFUL.has(bob.state) && near(bob.pos, 0)) return bob;
     for (const h of G.holdables) {
       if (h.kind !== 'critter' || h.heldBy || h.mass < 3) continue;
       const t = h.body.translation(); if (near(v1.set(t.x, t.y, t.z), 0.3)) return h;

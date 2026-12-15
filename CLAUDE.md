@@ -493,17 +493,35 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    `laundryPond`); the mailbox moved inside the road gate (it stood in the boundary hedge, out of reach). Checked headless:
    every piece on farms 1–6 (bell / mail / sheet / bucket pour + throw / scarecrow / seat / rehang), 2 browsers online
    (yard state + the ghost sheet on the player, the player's pig moves on the host), no errors.
-   **NEXT TASK (user 2026-12-15, do this first after /clear)**: "the missions sound good, but check they can REALLY
-   work. E.g. the doorbell mission (he comes out of the house) means Bob must be in the house part of the time (not
-   always — there are other missions) etc. Think about it end to end: make sure EVERY mission is possible and at the
-   same time doesn't hurt other missions. Check such crossings." → audit every mission in `round.ts` (the new yard ones
-   first: `dingDong` needs Bob home / near the house — today the bell job only fires if Bob is ≤ 70 m and in `routine`;
-   `mailLure`, `sheetBob`, `bucketBob`, `scarecrowDown`, `laundryPond`, then all the older ones): for each, what
-   state / place / time Bob (or anything) must be in, whether the round's clock / chores / breathing windows (loo,
-   phone, nap, lunch, shower, coffee, market day, night, chain modes) give that chance within 10 min, and conflicts
-   between missions rolled together (one mission's needs blocking another's, e.g. Bob away / in bed / busy). Fix what's
-   impossible / clashing (roll rules in `Round.start`, Bob's schedule, restock), test headless, then continue in order:
-   guided steps everywhere, the shop, farm 1 geography, village house interiors, online leftovers, Render cleanup.
+   Session 42 (user: "check every mission can REALLY work, and that missions don't block each other"): **mission
+   audit**. Method: full-day soaks with no players (scratchpad `sched.cjs farm mod out [all]` = Bob's state every 0.5 s +
+   events, `all` = every mission open; `ana.py` = timeline / doorbell coverage / missions done) on farms 1–5 + market /
+   grumpy, and `t_roll.js` (400 rolls per farm: every rolled mission has its props / critters / places on that farm — OK).
+   Found + fixed: (1) **missions that finished by themselves**: Bob walking into a flower pot / the sheet / the bucket /
+   a cheese wheel counted as "thrown at him" (eggBob, smashPots, cheeseBob, staggerBob, sheetBob, bucketBob) → the thing
+   must fly at him on its own (> 2.4 m/s) and not be one he bumped in the last 1.2 s (`Prop.bobT`); Bob stepping on a
+   mine on his rounds (mineBob + knockBob) → mines only go off under him while he chases / searches / investigates
+   (`BOB_CAREFUL` in mines.ts); his own wolf shoo counted for wolfScare (`scare(true)` → why 'bob'); lunchGone fired
+   when he shoved the kitchen table walking past (his table + chairs never touch him now, the table is blocked in his
+   nav). (2) **Bob's breaks never came**: the coffee break (`paper` chore) never happened (every interrupted chore
+   restarted from the first one) → `BREAKS.coffee` 9.4 / 15.6 h slots (a slot counts once he sits), interrupted chores
+   resume (`resumeIdx`), `takeBreak()` order = first lunch / first nap / coffee slot / loo / repeats (repeats ate the
+   day); farm 4 (the night round) had no dinner / loo / repeat shower after 22:30 (`nightFarm` = no bed chore → its
+   breaks run all night); night phone calls kept him out of bed (no real calls 22–6 on farms with a bed). (3) **Missions
+   that could become impossible**: coldShower / towelSteal (2 showers only: round start + 19 h) → he showers again
+   (`showerAgain` 150 s) while one is open (grumpy too); coffeeSpike → coffee again 120 s later while open, a fresh mug
+   if his went missing (not while mugPond is open); chairPull / lunchSpike → a fresh plate if his is gone (not while
+   lunchSteal is open); hangUp / prankCall → a jack pulled > 40 s gets plugged back even unseen; looTip / looLock → a
+   broken hut fixed after 40 s; mailLure → the flag knocked up by accident no longer empties the mailbox while it's
+   open; discoBob → grumpy Bob dances to a record too; Bob got stuck at the farm-2 shower (a chair in his path) and
+   after lunch (escape waypoint out of a blocked cell); nap / loo walks give up after 45 s; lunch arrives after 35 s.
+   (4) **Doorbell**: answered from his chores, his coffee break and from bed (wakes, comes down) —
+   not while he's on the phone / carrying a pig / away at the market. Checked: no-player soaks on farms 1–5 with every
+   mission open = 0 missions done by themselves; coffee / lunch / nap / showers / loo / bed all appear in a normal day
+   (farm 1: coffee 9:26, lunch 12–15, nap 16:30, shower 7:00 + 19:30, bed 22:30); market day; doorbell during the coffee
+   break (+20 s) and with Bob in bed (+9 s); farm 2 shower reached in 8 s.
+   **Next (in order)**: guided steps everywhere, the shop, farm 1 geography, village house interiors, online leftovers,
+   Render cleanup.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
    smoother, no hitches). Plan = **Electron thin shell** that loads https://ohavs.github.io/Porkour/ (game updates stay
    automatic, everyone on the same version), shell auto-updates via GitHub Releases (electron-updater), flags: no FPS cap /
@@ -802,6 +820,10 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
+- **Session 42 (new)**: **missions checked end to end** — Bob now really has his coffee break on the porch (~9:30
+  and ~15:30), lunch, nap and showers every round; a mission that needs one of them makes him do it again later until
+  it's done. Missions no longer complete by themselves. Do the missions feel doable now? Anything that never happened
+  for you (e.g. "he never came out for the doorbell")?
 - **Session 41 (new)**: **yard toys** on every farm: ring Bob's doorbell (RMB at the rope by his front door) and hide
   before he opens · take the letters from the mailbox by the road gate (the flag goes up → he comes to check) · throw the
   bed sheet from the laundry line at Bob = a ghost bumping around · the water bucket by the well: pour it (R) or throw it

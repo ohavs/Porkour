@@ -94,9 +94,10 @@ export class Wolf {
     this.scare();
   }
 
-  scare() {
+  /** `byBob`: Bob shooing it doesn't count for the pigs' "scare a wolf" (s42 audit). */
+  scare(byBob = false) {
     if (this.state === 'leave' || this.state === 'gone') return;
-    if (this.state !== 'flee') G.events.push({ type: 'wolfScared' });
+    if (this.state !== 'flee') G.events.push({ type: 'wolfScared', why: byBob ? 'bob' : '' });
     this.target = null;
     this.go('flee');
     this.goal.copy(this.edgePoint(this.pos, 0));

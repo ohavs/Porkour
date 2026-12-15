@@ -2,7 +2,7 @@ import { PADDEV } from './padGlyph';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { clamp, wrapAngle } from '../core/util';
-import { step, owners, world, raycast, resetPhysics, L as L_ } from '../core/physics';
+import { step, owners, world, raycast, resetPhysics, ignorePair, L as L_ } from '../core/physics';
 import type { Input } from '../core/input';
 import type { Audio } from '../core/audio';
 import { Gfx } from '../render/gfx';
@@ -271,6 +271,14 @@ export class Game {
         const chair = h.chairs.reduce((a, b) => (b.body.translation().x - h.door.x) ** 2 + (b.body.translation().z - h.door.z) ** 2
           < (a.body.translation().x - h.door.x) ** 2 + (a.body.translation().z - h.door.z) ** 2 ? b : a);
         this.lunch = new Lunch(scene, f.props, h, h.oven, h.table, chair, h.fridge);
+        // (s42 audit: walking past to his shower he shoved the table 0.9 m → at lunch "my plate's gone" = lunchSteal
+        // done with nobody playing) his own table + chair don't feel his capsule; pigs still push them
+        if (this.farmer) for (const pr of [h.table, ...h.chairs]) ignorePair(this.farmer.body, pr.body, true);   // (all its chairs: up from lunch they boxed him in against the wall)
+        // (s42 audit: farms 2 / 3 — his straight line from the front door to the bathroom ran through the kitchen table
+        // and its chairs; he pushed at a chair for 45 s and gave up his shower = coldShower / towelSteal never) the table
+        // and its chairs are a block on his nav grid
+        { const t = h.table.body.translation(), r = h.table.body.rotation(), yaw = 2 * Math.atan2(r.y, r.w);
+          this.nav.blockBox(t.x, t.z, h.table.size.x / 2 + 0.3, h.table.size.z / 2 + 0.3, yaw); }   // (0.6 sealed the strip by the wall)
       }
       G.lunch = this.lunch;
       // his shower in the bathroom (+ the water heater out back, his towel, the mirror)
@@ -566,7 +574,7 @@ export class Game {
 
   private handleEvents() {
     for (const e of G.events) {
-      if (G.net !== 'client' && !COUNTED.has(e.type)) this.round.onEvent(e.type, e.text);   // usually already seen inside the step; repeats are no-ops (counted ones aren't: only there)
+      if (G.net !== 'client' && !COUNTED.has(e.type)) this.round.onEvent(e.type, e.text, e.why);   // usually already seen inside the step; repeats are no-ops (counted ones aren't: only there)
       this.farm.orchard?.onEvent(e.type, e.text, e.why);
       this.farm.bees?.onEvent(e.type, e.text);
       this.farm.pumpkins?.onEvent(e.type, e.text);
