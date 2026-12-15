@@ -16,6 +16,7 @@ import { FARM_BUILDERS, farmId, setFarm, farmModels, resetFarmGlobals, reloadOnF
 import { has, preload } from '../core/assets';
 import { Farmer } from '../farmer/farmer';
 import { Nav } from '../farmer/nav';
+import { sightPoint } from '../world/cover';
 import { Pig, emptyInput, type PigInput } from '../pig/pig';
 import { randomOutfit, defaultOutfit } from '../pig/cosmetics';
 import { Prop, PROPS } from '../world/props';
@@ -226,6 +227,8 @@ export class Game {
     G.cage = this.farm.cage;
     const t0 = performance.now();
     this.nav = new Nav(bounds, terrain);
+    this.nav.addCover(G.cover);   // (bushes / fields cost more, the corn maze's walls block)
+    G.nav = this.nav;
     console.log(`nav grid ${this.nav.w}x${this.nav.h} in ${(performance.now() - t0) | 0} ms`);
     this.farmer = new Farmer(scene, this.farm.farmerSpawn, this.nav, this.farm.chores, this.farm.cage, this.pigs, this.farm.zones);
     this.farmer.mower.onMow = (x, z, r) => this.grass.mow(x, z, r);
@@ -1292,6 +1295,7 @@ export class Game {
     }
     if (h !== this.carryOf) { this.carryOf = h; this.carryShift.set(0, 0, 0); this.carryYaw = 0; this.carryLast.set(0, 0, 0); this.carryPred = false; }
     this.flights.delete(h);
+    if (L.predGrab?.h === h && !L.light(h as unknown as Parameters<Pig["light"]>[0])) { this.carryOf = null; return; }   // heavy, grabbed on my side only: it stays put
     if (L.predGrab?.h === h) {
       // grabbed on my side, the host hasn't yet: from where it lies (the snapshot) to my hooves, right away
       const s = h.synced, goal = HANDS.aimGoal(L, cV1), want = cV3.copy(goal).sub(s.currP);
@@ -1492,6 +1496,7 @@ export class Game {
       // nothing from the host for a while (its link is down / reconnecting): say so instead of a silent freeze
       if (this.net.started && performance.now() - this.net.lastRecv > 2500 && !online.reconnecting) { if (!this.hostQuiet) { this.hostQuiet = true; this.hud.toast(t('net.noHost'), 30); } }
       else if (this.hostQuiet && performance.now() - this.net.lastRecv < 500) { this.hostQuiet = false; this.hud.toast(t('net.reconnected'), 1.4); }
+      this.local.applyPredHandle();   // (the machine part I hold: where my hoof has it, not the host's lagging copy)
       this.carryAlong(dt);
       this.flyAlong(dt, alpha);
       this.farm.cage.animate(dt);
@@ -1562,6 +1567,10 @@ export class Game {
     }
     const fp = this.fpNow();
     this.local.visual.root.visible = !fp && !this.local.out;
+    {   // deep in a big bush / the corn (taller than my pig): a see-through silhouette over the leaves
+      const L = this.local, c = !fp && !L.out && this.mode === 'play' ? G.cover.at(sightPoint(L, cV1)) : null;
+      L.visual.xray(!!c && c.kind !== 'hay' && c.top > L.pos.y + 0.75, dt);
+    }
     this.fpHands.update(dt, this.local, fp);
     // high / drunk: the screen (post effect) and the camera (drunk: it rolls; high: it breathes)
     if (this.gfx.buzz) {

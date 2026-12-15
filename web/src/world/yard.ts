@@ -140,6 +140,8 @@ export class Yard {
   // ---- the bell by the front door
   bell: { g: THREE.Group; swing: THREE.Group; rope: THREE.Vector3; door: THREE.Vector3; look: THREE.Vector3 } | null = null;
   rings = 0; private ringT = -99; private answeredT = -99; private bellWanted = false; private shownRings = 0; private swingT = 9;
+  /** Online player: when I rang it myself (my side played the bell at once: not again when the host's ring comes in). */
+  private myRingT = -99;
   // ---- the mailbox
   mail: { base: THREE.Vector3; yaw: number; front: THREE.Vector3; lid: THREE.Group; flag: THREE.Group; door: THREE.Vector3 } | null = null;
   flag = false; letters = YARD.letters; lidOpen = false;
@@ -164,8 +166,9 @@ export class Yard {
       }
     }
     if (well) this.buildBucket(well, stash, props);
-    if (this.bell) G.uses.push({ near: (p: Pig) => this.canRing(p), icon: () => 'bell' });
-    if (this.mail) G.uses.push({ near: (p: Pig) => this.canFlag(p), icon: () => 'mail' });
+    // (online players: the hoof on the rope + the bell at once, on their side)
+    if (this.bell) G.uses.push({ near: (p: Pig) => this.canRing(p), icon: () => 'bell', at: (_p: Pig, o: THREE.Vector3) => o.copy(this.bell!.rope), fx: () => { this.ringT = this.myRingT = G.time; this.swingT = 0; this.bellSound(); } });
+    if (this.mail) G.uses.push({ near: (p: Pig) => this.canFlag(p), icon: () => 'mail', at: (_p: Pig, o: THREE.Vector3) => o.copy(this.mail!.door) });
     G.hittables.push({ hit: (x, yy, z, reach, dir, k) => this.hit(x, yy, z, reach, dir, k) });
     G.jobs.push({ spot: (bob: BobLike) => this.jobFor(bob) });
     this.reset();
@@ -213,6 +216,7 @@ export class Yard {
     // RMB at its door: a letter straight into the hooves (the flag goes up as you take it)
     HANDS.dispenser({ at: door, r: 0.3, icon: 'mail',
       ready: (p) => this.letters > 0 && !p.held && !p.out,
+      peek: () => this.letterPool.find((k) => k.banked && !(G.pigs as Pig[]).some((pg) => pg.pockets.includes(k))) ?? null,
       take: (p, at) => {
         const pr = this.letterPool.find((k) => k.banked && !(G.pigs as Pig[]).some((pg) => pg.pockets.includes(k)));
         if (!pr || this.letters <= 0) return null;
@@ -312,8 +316,7 @@ export class Yard {
   ring(by: Pig | null) {
     if (!this.bell || G.time - this.ringT < 1.2) return;
     this.rings++; this.ringT = G.time;
-    if (by) by.touch(this.bell.rope);
-    this.bellSound();
+    if (by) { by.touch(this.bell.rope); by.mine(() => this.bellSound()); } else this.bellSound();
     G.events.push({ type: 'bellRung', who: by ?? undefined });
     this.bellWanted = true;
     // (s42 audit: only a Bob in his plain routine came — busy / asleep = a dead bell most of the round) he comes now from
@@ -492,7 +495,7 @@ export class Yard {
   render(dt: number) {
     const b = this.bell;
     if (b) {
-      if (this.rings !== this.shownRings) { this.shownRings = this.rings; this.swingT = 0; if (G.net === 'client' && !G.mute) this.bellSound(); }
+      if (this.rings !== this.shownRings) { this.shownRings = this.rings; if (G.time - this.myRingT > 3) { this.swingT = 0; if (G.net === 'client' && !G.mute) this.bellSound(); } }
       this.swingT += dt;
       b.swing.rotation.x = this.swingT < 1.6 ? Math.sin(this.swingT * 13) * 0.6 * (1 - this.swingT / 1.6) : 0;
     }

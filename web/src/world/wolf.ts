@@ -3,7 +3,9 @@ import { RAPIER, world, groups, L, owners, HOOKS, ignorePair } from '../core/phy
 import { Synced } from '../core/synced';
 import { G, ADMIN, ignored, type Cloud } from '../game/ctx';
 import { clamp, dampAngle, Rng } from '../core/util';
-import { animalVisual } from './animalGlb';
+import { animalVisual, GlbAnimalVisual } from './animalGlb';
+import { animalLimbs } from './animals';
+import { Ragdoll } from '../core/ragdoll';
 import type { Nav } from '../farmer/nav';
 import type { Rect } from './terrain';
 import type { Pig } from '../pig/pig';
@@ -47,6 +49,9 @@ export class Wolf {
   private tumbleUntil = 0;
   private usedClouds = new WeakSet<Cloud>();
   private growlT = rng.range(2, 6);
+  /** Own ragdoll (head + 4 legs, like the farm animals): limp + flailing while it tumbles. */
+  parts: Ragdoll;
+  private relQ: THREE.Quaternion[];
 
   constructor(private scene: THREE.Scene, at: THREE.Vector3, private nav: Nav, private farm: Rect) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(at.x, at.y + H / 2 + 0.05, at.z)
@@ -56,6 +61,11 @@ export class Wolf {
     owners.set(c.handle, this);
     this.synced = new Synced(this.body);
     scene.add(this.visual.root);
+    this.visual.root.updateMatrixWorld(true);
+    const limbs = this.visual instanceof GlbAnimalVisual ? this.visual.limbs(this.mass) : animalLimbs(this.visual.rig, this.mass);
+    this.parts = new Ragdoll(this.body, limbs, at, (i, anchor, rest) => { anchor.copy(limbs[i].joint).setY(limbs[i].joint.y - H / 2); rest.identity(); });
+    this.parts.toneK.ragdoll = 0.03; this.parts.flailK.ragdoll = 0.9;
+    this.relQ = limbs.map(() => new THREE.Quaternion());
     this.pos.copy(at);
     this.yaw = Math.atan2(-at.x, -(at.z + 45));
     G.fx.puff(v1.copy(at).setY(at.y + 0.2), { count: 16, color: 0x8a6a48, speed: 2, up: 1.5, life: 1, size: 0.6, alpha: 0.6 });
@@ -90,6 +100,7 @@ export class Wolf {
     this.tumbleUntil = this.now + 1.2;
     this.body.lockRotations(false, true);
     this.body.setAngvel({ x: rng.range(-6, 6), y: rng.range(-3, 3), z: rng.range(-6, 6) }, true);
+    this.parts.setTone('ragdoll'); this.parts.matchVelocity();
     G.audio.play('yelp', { pos: this.pos, vol: 1 });
     this.scare();
   }
@@ -138,8 +149,9 @@ export class Wolf {
   }
 
   preStep(dt: number) {
+    if (!this.active) return;   // (gone: its bodies may be removed already — touching one makes Rapier panic)
     this.synced.beforeStep();
-    if (!this.active) return;
+    this.parts.setTone(this.now < this.tumbleUntil ? 'ragdoll' : 'active'); this.parts.step(G.time);
     const p = this.body.translation(); this.pos.set(p.x, p.y - H / 2, p.z);
     const lv = this.body.linvel(); this.vel.set(lv.x, lv.y, lv.z);
     if (p.y < -20) { this.despawn(); return; }
@@ -260,6 +272,7 @@ export class Wolf {
   }
 
   despawn() {
+    if (!this.active) return;   // (twice = its bodies removed twice: Rapier panics, the physics world freezes)
     if (this.carrying) this.release(false);
     G.fx.puff(v1.copy(this.pos).setY(this.pos.y + 0.3), { count: 14, color: 0x8a6a48, speed: 2, up: 1.5, life: 1, size: 0.6, alpha: 0.6 });
     this.active = false; this.state = 'gone';
@@ -269,19 +282,22 @@ export class Wolf {
     const w = this;
     queueMicrotask(() => {
       for (let i = 0; i < w.body.numColliders(); i++) owners.delete(w.body.collider(i).handle);
+      for (const pt of w.parts.parts) world.removeRigidBody(pt.body);   // (its joints go with it)
       world.removeRigidBody(w.body);
       w.grip.dispose();
     });
   }
 
-  postStep() { this.synced.capture(); }
+  postStep() { if (this.active) this.synced.capture(); }
 
   netState(n: number[], s: string[]) {
     n.push(this.vel.x, this.vel.y, this.vel.z, this.tumbleUntil, this.carrying ? G.pigs.indexOf(this.carrying) : -1);
+    if (this.active) this.parts.netState(n);
     s.push(this.state);
   }
   netApply(n: number[], s: string[]) {
     this.vel.set(n[0], n[1], n[2]); this.tumbleUntil = n[3]; this.carrying = n[4] >= 0 ? G.pigs[n[4]] : null;
+    this.parts.netApply(n, 5);
     this.state = s[0] as State;
   }
 
@@ -292,7 +308,9 @@ export class Wolf {
     this.synced.rot(alpha, r.quaternion);
     const sp = Math.hypot(this.vel.x, this.vel.z);
     const mode = this.now < this.tumbleUntil ? 'tumble' : this.state === 'howl' ? 'howl' : this.carrying ? 'bite' : sp > 0.2 ? 'move' : 'idle';
-    this.visual.update({ speed: sp, run: sp > WOLF.walk * 1.3, t: this.now, dt, mode, excite: 0 });
+    const limp = mode === 'tumble';
+    if (limp) this.relQ.forEach((q, i) => this.parts.rel(i, q, G.net === 'client'));
+    this.visual.update({ speed: sp, run: sp > WOLF.walk * 1.3, t: this.now, dt, mode, excite: 0, limp, rel: this.relQ });
   }
 }
 

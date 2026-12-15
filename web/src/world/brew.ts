@@ -300,12 +300,12 @@ export class Brew extends Chain {
       case 'scythe': {
         let n = 0;
         for (let k = 0; k < 3; k++) { const pa = this.nearPatch(fx + f.x * (k - 1) * 0.6, fz + f.z * (k - 1) * 0.6, 1.5); if (pa) { this.cut(pa, f, p); n++; } if (n >= 2) break; }
-        G.audio.play('whoosh', { pos: p.pos, vol: 0.7, pitch: 0.9 });
+        if (n > 0) p.mine(() => this.selfFx(p, h, 'sickle')); else G.audio.play('whoosh', { pos: p.pos, vol: 0.7, pitch: 0.9 });
         return n > 0;
       }
       case 'can': {   // dip it in the pond
         const pond = G.places?.pond;
-        if (pond && Math.hypot(p.pos.x - pond.x, p.pos.z - pond.z) < pond.r + 0.6) { h.setLeft(h.def.servings ?? 3); G.audio.play('fill', { pos: p.pos, vol: 0.8 }); return true; }
+        if (pond && Math.hypot(p.pos.x - pond.x, p.pos.z - pond.z) < pond.r + 0.6) { h.setLeft(h.def.servings ?? 3); p.mine(() => this.selfFx(p, h, 'water')); return true; }
         return false;
       }
       case 'beer': {
@@ -313,7 +313,7 @@ export class Brew extends Chain {
         p.mouthAt = G.time;
         h.setLeft(Math.max(0, h.left - 1));
         p.addBuzz(2, BREW.mugBuzz, 35);
-        G.audio.play('drink', { pos: p.pos, vol: 0.9 });
+        p.mine(() => this.selfFx(p, h, 'beer'));
         G.events.push({ type: 'sip', who: p });
         if (h.left <= 0.05) {   // a whole mug down → a burp in a moment
           h.setLeft(0);
@@ -325,6 +325,11 @@ export class Brew extends Chain {
       }
     }
     return false;
+  }
+  protected selfFx(p: Pig, _h: Prop, ic: IconId) {
+    if (ic === 'sickle') G.audio.play('whoosh', { pos: p.pos, vol: 0.7, pitch: 0.9 });
+    else if (ic === 'water') G.audio.play('fill', { pos: p.pos, vol: 0.8 });
+    else if (ic === 'beer') G.audio.play('drink', { pos: p.pos, vol: 0.9 });
   }
   protected selfIcon(p: Pig, h: Prop): IconId | '' {
     const f = p.forward;

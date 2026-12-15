@@ -406,6 +406,30 @@ export class PigVisual {
     a.elbow.position.y = -ARM.upper * a.segU.scale.y; a.hand.position.y = -ARM.hand * a.segU.scale.y;
   }
 
+  private ghost: THREE.SkinnedMesh[] | null = null; private ghostK = 0;
+  private static ghostMat: THREE.MeshBasicMaterial | null = null;
+  /** My own pig deep in a big bush / the corn: a see-through silhouette drawn over the leaves (fades in / out). */
+  xray(on: boolean, dt: number) {
+    this.ghostK = clamp(this.ghostK + (on ? dt : -dt) * 4, 0, 1);
+    if (!this.ghost) {
+      if (!on) return;
+      const m = (PigVisual.ghostMat ??= new THREE.MeshBasicMaterial({ color: 0xffd0e4, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false, fog: false }));
+      this.ghost = [];
+      this.base.traverse((o) => {
+        const sm = o as THREE.SkinnedMesh;
+        if (!sm.isSkinnedMesh || this.ghost!.includes(sm)) return;
+        const g = new THREE.SkinnedMesh(sm.geometry, m);
+        g.bind(sm.skeleton, sm.bindMatrix); g.renderOrder = 30; g.frustumCulled = false; g.castShadow = g.receiveShadow = false;
+        g.position.copy(sm.position); g.quaternion.copy(sm.quaternion); g.scale.copy(sm.scale);
+        this.ghost!.push(g);
+      });
+      for (const g of this.ghost) this.base.add(g);
+    }
+    const vis = this.ghostK > 0.01;
+    for (const g of this.ghost) g.visible = vis;
+    if (vis) PigVisual.ghostMat!.opacity = 0.4 * this.ghostK;
+  }
+
   update(p: PigPose) {
     const dt = p.dt, R = this.rig;
     this.baconStep(p);

@@ -18,6 +18,8 @@ export interface FarmerPose {
   soot?: number;
   /** Knocked down (real ragdoll): `rel` = physical rotations of head, armL, armR, legL, legR relative to the torso. */
   limp?: boolean; rel?: THREE.Quaternion[];
+  /** Staggering: head + arms only flop on their physical parts (the legs keep stepping back). */
+  flop?: boolean;
   /** Grip hand (model space) while he holds a pig: both arms reach for it. */
   hand?: THREE.Vector3 | null;
   /** Alert level gear (pitchfork / shotgun) and how furious he is 0..1 (red face). */
@@ -428,9 +430,10 @@ export class FarmerVisual {
       R.elbowL.rotation.x = R.elbowR.rotation.x = -0.2;
     }
     // knocked down: every part shows its physical rotation
-    this.limpT = damp(this.limpT, p.limp ? 1 : 0, p.limp ? 25 : 6, dt);
+    this.limpT = damp(this.limpT, p.limp || p.flop ? 1 : 0, p.limp ? 25 : p.flop ? 14 : 6, dt);
     if (this.limpT > 0.01 && p.rel) {
-      [R.head, R.shoulderL, R.shoulderR, R.thighL, R.thighR].forEach((o, i) => o.quaternion.slerp(p.rel![i], this.limpT));
+      (p.flop && !p.limp ? [R.head, R.shoulderL, R.shoulderR] : [R.head, R.shoulderL, R.shoulderR, R.thighL, R.thighR])
+        .forEach((o, i) => o.quaternion.slerp(p.rel![i], this.limpT));
     }
     // face: brows, mouth, blink, cough tint
     const ang = clamp(p.angry, 0, 1);

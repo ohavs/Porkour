@@ -204,6 +204,7 @@ export class Weed extends Chain {
     HANDS.dispenser({
       at: L(-4.75 + fr.size.x * 0.36, 1.25, FZ + 0.08), r: 0.25, icon: 'butter',
       ready: () => G.time > this.fridgeAt,
+      peek: () => this.peekPool('butter'),
       take: (p, at) => {
         this.fridgeAt = G.time + 15;
         G.audio.play('creak', { pos: p.pos, vol: 0.6, pitch: 1.4 });
@@ -341,8 +342,8 @@ export class Weed extends Chain {
     const booklet = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.09), toonMat(0x5cb83d)); this.papersAt.copy(L(2.72, top + 0.02, 1.5)); booklet.position.copy(this.papersAt); booklet.rotation.y = yaw + 0.2; scene.add(booklet);
     const fbox = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.07), toonMat(0xe8c48a)); this.filtersAt.copy(L(3.68, top + 0.03, 1.5)); fbox.position.copy(this.filtersAt); fbox.rotation.y = yaw - 0.15; scene.add(fbox);
     const ash = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.03, 14), toonMat(0x8a8f99)); const ashP = L(3.75, top + 0.015, 1.15); ash.position.copy(ashP); scene.add(ash);
-    HANDS.dispenser({ at: this.papersAt, r: 0.1, icon: 'paper', ready: () => true, take: (_p, at) => this.spawn('paper', at, yaw) });
-    HANDS.dispenser({ at: this.filtersAt, r: 0.08, icon: 'filter', ready: () => true, take: (_p, at) => this.spawn('filter', at, yaw) });
+    HANDS.dispenser({ at: this.papersAt, r: 0.1, icon: 'paper', ready: () => true, peek: () => this.peekPool('paper'), take: (_p, at) => this.spawn('paper', at, yaw) });
+    HANDS.dispenser({ at: this.filtersAt, r: 0.08, icon: 'filter', ready: () => true, peek: () => this.peekPool('filter'), take: (_p, at) => this.spawn('filter', at, yaw) });
     const paperHalf = 0.012;
     this.paperSock = HANDS.socket({ icon: 'paper', p: this.matC.clone().setY(this.matC.y + 0.012 + paperHalf), q: qs, on: null, r: 0.32, dock: true,
       accepts: (it) => it.def.item === 'paper' && !this.paperIn });
@@ -490,19 +491,19 @@ export class Weed extends Chain {
     switch (it) {
       case 'can': {   // dip it in the pond
         const pond = G.places?.pond;
-        if (pond && Math.hypot(p.pos.x - pond.x, p.pos.z - pond.z) < pond.r + 0.6) { h.setLeft(h.def.servings ?? 6); G.audio.play('fill', { pos: p.pos, vol: 0.8 }); return true; }
+        if (pond && Math.hypot(p.pos.x - pond.x, p.pos.z - pond.z) < pond.r + 0.6) { h.setLeft(h.def.servings ?? 6); p.mine(() => this.selfFx(p, h, 'water')); return true; }
         return false;
       }
       case 'sickle': {
         const pl = this.nearPlant(p.pos.x + f.x * 1.1, p.pos.z + f.z * 1.1, 1.7, (x) => x.g >= 1);
         if (!pl) return false;
         this.harvest(pl, 3, f, p);
-        G.audio.play('whoosh', { pos: p.pos, vol: 0.6, pitch: 1.4 });
+        p.mine(() => this.selfFx(p, h, 'sickle'));
         return true;
       }
       case 'lighter': {
         const i = this.lighters.indexOf(h);
-        G.audio.play('flint', { pos: p.pos, vol: 0.8 });
+        p.mine(() => this.selfFx(p, h, 'lighter'));
         if (i >= 0 && Math.random() < 0.65) { this.flame[i] = G.time + 6; G.fx.bits(this.flamePos(h), { count: 6, color: 0xffb13a, speed: 0.6, up: 1, life: 0.3, size: 0.06, grow: 0, alpha: 1 }); }
         return true;
       }
@@ -511,7 +512,7 @@ export class Weed extends Chain {
         if (i < 0) return false;
         if (!this.sealed[i]) {   // lick it shut
           this.sealed[i] = true; p.mouthAt = G.time;
-          G.audio.play('squish', { pos: p.pos, vol: 0.5, pitch: 1.7 });
+          p.mine(() => this.selfFx(p, h, 'tongue'));
           G.events.push({ type: 'lick', who: p });
           return true;
         }
@@ -519,8 +520,7 @@ export class Weed extends Chain {
         p.mouthAt = G.time;
         this.serve(h);
         p.addBuzz(1, WEED.jointBuzz, 26);
-        G.audio.play('fill', { pos: p.pos, vol: 0.35, pitch: 1.8 });
-        G.fx.puff(this.snout(p, v1), { count: 4, color: 0xeeeeee, speed: 0.5, up: 0.6, life: 1.5, size: 0.22, alpha: 0.45 });
+        p.mine(() => this.selfFx(p, h, 'joint'));
         G.noise(p.pos, 6);
         G.events.push({ type: 'puff', who: p });
         return true;
@@ -529,18 +529,32 @@ export class Weed extends Chain {
         p.mouthAt = G.time;
         this.serve(h);
         p.addBuzz(1, WEED.cookieBuzz, 70, 10);
-        G.audio.play('munch', { pos: p.pos, vol: 0.9 });
+        p.mine(() => this.selfFx(p, h, 'cookie'));
         G.events.push({ type: 'cookieEaten', who: p });
         if (p.buzz > 0.2) G.events.push({ type: 'munch', who: p });
         return true;
       }
       case 'burnt': {
         p.mouthAt = G.time;
-        this.serve(h); G.audio.play('cough', { pos: p.pos, vol: 0.8 }); G.events.push({ type: 'pigCough', who: p });
+        this.serve(h); p.mine(() => this.selfFx(p, h, 'cough')); G.events.push({ type: 'pigCough', who: p });
         return true;
       }
     }
     return false;
+  }
+  protected selfFx(p: Pig, _h: Prop, ic: IconId) {
+    switch (ic) {
+      case 'water': G.audio.play('fill', { pos: p.pos, vol: 0.8 }); break;
+      case 'sickle': G.audio.play('whoosh', { pos: p.pos, vol: 0.6, pitch: 1.4 }); break;
+      case 'lighter': G.audio.play('flint', { pos: p.pos, vol: 0.8 }); break;
+      case 'tongue': G.audio.play('squish', { pos: p.pos, vol: 0.5, pitch: 1.7 }); break;
+      case 'joint':
+        G.audio.play('fill', { pos: p.pos, vol: 0.35, pitch: 1.8 });
+        G.fx.puff(this.snout(p, v1), { count: 4, color: 0xeeeeee, speed: 0.5, up: 0.6, life: 1.5, size: 0.22, alpha: 0.45 });
+        break;
+      case 'cookie': G.audio.play('munch', { pos: p.pos, vol: 0.9 }); break;
+      case 'cough': G.audio.play('cough', { pos: p.pos, vol: 0.8 }); break;
+    }
   }
   protected selfIcon(p: Pig, h: Prop): IconId | '' {
     const f = p.forward;

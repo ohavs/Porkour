@@ -203,6 +203,7 @@ export function buildFarm4(scene: THREE.Scene): FarmDef {
     d.pond(POND);
     d.outhouse(40, -40, -Math.PI / 2);
     d.phone(-6.0, -80.6, 0, -8.8, -77.6);
+    d.hammock(-10.5, -91.5, Math.PI / 2);                                // his siesta, at night here (after dinner)
     d.payphone(-5.0, 8.4, Math.PI / 2);
     d.trough(34, 6, Math.PI / 2);
     d.scarecrow(-42, -30, 0.6); d.scarecrow(-24, -54, -0.4);
@@ -242,7 +243,7 @@ export function buildFarm4(scene: THREE.Scene): FarmDef {
       const x0 = MAZE.x0 + k * c, z0 = MAZE.z0 + r * c;
       for (const [ox, oz] of [[0.4, 0.4], [1.2, 1.15]] as const)
         decor('kenney/crops_cornStageD', x0 + ox + rng.range(-0.15, 0.15), z0 + oz + rng.range(-0.15, 0.15), { scale: 2.6, yaw: rng.range(0, 6) });
-      G.cover.rect('crop', x0, x0 + c, z0, z0 + c, y(x0 + c / 2, z0 + c / 2) - 0.3, 2.6);
+      G.cover.rect('crop', x0, x0 + c, z0, z0 + c, y(x0 + c / 2, z0 + c / 2) - 0.3, 2.6, true);   // (a maze wall: Bob walks the lanes)
     }
     const mz: Rect = { x0: MAZE.x0, x1: MAZE.x0 + MAZE.cols * c, z0: MAZE.z0, z1: MAZE.z0 + MAZE.rows * c };
     t.noGrass({ x0: mz.x0 - 0.5, x1: mz.x1 + 0.5, z0: mz.z0 - 0.5, z1: mz.z1 + 0.5 });

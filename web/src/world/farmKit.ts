@@ -243,6 +243,8 @@ export function farmKit(scene: THREE.Scene, t: Terrain, out: FarmBuild, F: Rect,
     const hm = 2.2;
     run(F.x0 + hm, F.z1 - hm, F.x1 - hm, F.z1 - hm); run(F.x0 + hm, F.z0 + hm, F.x1 - hm, F.z0 + hm);
     run(F.x0 + hm, F.z0 + hm, F.x0 + hm, F.z1 - hm); run(F.x1 - hm, F.z0 + hm, F.x1 - hm, F.z1 - hm);
+    const e = hm + 1.15;   // the blobs reach ~1 m either side of the line
+    G.camRect = { x0: F.x0 + e, x1: F.x1 - e, z0: F.z0 + e, z1: F.z1 - e, h: 2.3 };
   };
   /** Trees just outside the fence + groves on the farmland around (no colliders: nobody gets there). */
   const surroundings = (kinds: TreeKind[] = ['oak', 'oak', 'pine', 'poplar'], n = 70) => {

@@ -199,6 +199,10 @@ export class Pig implements Holdable {
   /** Game: something I let go of / threw on my side, with its velocity — it flies on my screen until the host's copy catches up. */
   onPredRelease: ((h: Holdable, v: THREE.Vector3) => void) | null = null; private predSprint = 0; private predSprintUntil = 0; private predWallow = 0; private standDiff = 0;
   private predIgnore: Holdable | null = null;
+  /** My own take / let go of a machine part (hd null = let go), until the host agrees. */
+  private predHd: { hd: Handle | null; until: number } | null = null; private hdBad = 0;
+  /** My own eat / light-up / hoof-to-mouth / touch, kept over the host's older ones until it catches up (game time). */
+  private predEat = -10; private predCig = -10; private predMouth = -10; private predTouch = -10; private predSp = 0;
   /** Player side: hand position (torso space) from the host. */
   private netHand = new THREE.Vector3(); private netHasHand = false;
   /** Online player: the host's yaw for this pig (its grip hand offset `netHand` is in that frame). */
@@ -209,8 +213,12 @@ export class Pig implements Holdable {
    */
   predictHold(out: THREE.Vector3, host: THREE.Vector3): boolean {
     const h = this.held;
-    if (!h || !this.netHasHand || h.kind !== 'prop' || h.mass > this.liftMax || pushOf(h) || coopOf(h) || this.swingT >= 0 || this.charge() > 0 || this.eating || this.now - this.mouthAt < MOUTH_T || this.tiltK > 0.05 || this.input.tilt) return false;
+    if (!h || !this.netHasHand || h.kind !== 'prop' || h.mass > this.liftMax || pushOf(h) || coopOf(h) || this.swingT >= 0 || this.charge() > 0 || this.tiltK > 0.05 || this.input.tilt) return false;
     HANDS.aimGoal(this, out);
+    // (eating / a lick / a puff: to my mouth and back; a weapon's whack: thrust out — on my side at once)
+    const e = this.eating ? (this.now - this.eatAt) / SNACK.eat : this.now - this.mouthAt < MOUTH_T ? (this.now - this.mouthAt) / MOUTH_T : -1;
+    if (e >= 0) { const k = clamp(Math.min(e / 0.22, (1 - e) / 0.18), 0, 1); out.lerp(this.gripTarget(v4.copy(MOUTH[this.standing ? 'two' : 'four']), v4), k * k * (3 - 2 * k)); }
+    if (this.punchT > 0) out.addScaledVector(this.forward, Math.sin(this.punchT * Math.PI) * 0.45);
     host.copy(this.netHand).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.netYaw);   // (offset from the host's pig body)
     return true;
   }
@@ -230,7 +238,8 @@ export class Pig implements Holdable {
     this.seat = i; this.danceId = 0; this.satAt = this.now; this.seatT = this.now;
     if (!this.standing && !SEATS.list[i]?.ride) this.setStanding(true);
     this.yaw = SEATS.yaw(i);
-    G.audio.play('thud', { pos: s, vol: 0.6, pitch: 0.7 });
+    const at = s.clone();
+    this.mine(() => G.audio.play('thud', { pos: at, vol: 0.6, pitch: 0.7 }));
     G.events.push({ type: 'sat', who: this });
   }
   /** Sitting: held on the cushion (host and my own prediction); WASD / jump / sprint / C = up again. */
@@ -285,7 +294,7 @@ export class Pig implements Holdable {
     const pr = this.pockets.pop()!;
     const f = v1.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     pr.unbank(v2.copy(this.pos).addScaledVector(f, 0.55).setY(this.pos.y + (this.standing ? 0.35 : 0)), this.yaw);
-    this.grab(pr);
+    this.grab(pr, true);
     this.mine(() => G.audio.play('rustle', { pos: this.pos, vol: 0.5, pitch: 1.5 }));
     G.events.push({ type: 'pocketOut', who: this });
   }
@@ -320,7 +329,7 @@ export class Pig implements Holdable {
     this.release(false);
     const ip = best.pos; it.body.setTranslation({ x: ip.x, y: ip.y + 0.5, z: ip.z }, true);
     best.grab(it);
-    G.audio.play('whoosh', { pos: this.pos, vol: 0.4, pitch: 1.5 });
+    this.mine(() => G.audio.play('whoosh', { pos: this.pos, vol: 0.4, pitch: 1.5 }));
     G.events.push({ type: 'passed', who: best });
   }
   // ---- dancing (the emote wheel: game/emotes.ts); synced
@@ -819,7 +828,7 @@ export class Pig implements Holdable {
     let hit = false;
     const farmer = G.farmer;
     if (farmer && Math.hypot(farmer.pos.x - hx, farmer.pos.z - hz) < reach && Math.abs(farmer.pos.y + 1 - hy) < 1.4) {
-      if (wpn) { farmer.whacked?.(dir, wpn * (this.boosted('spinach') ? SNACK.strong : 1)); this.weaponHit(); } else if (h) farmer.punched?.(dir, k); else this.mineHit(() => farmer.punched?.(dir, k));
+      if (wpn) { this.mineHit(() => farmer.whacked?.(dir, wpn * (this.boosted('spinach') ? SNACK.strong : 1))); this.weaponHit(); } else if (h) farmer.punched?.(dir, k); else this.mineHit(() => farmer.punched?.(dir, k));
       hit = true;
     }
     for (const w of G.wolves) if (w.active && Math.hypot(w.pos.x - hx, w.pos.z - hz) < reach * 0.9) { w.knock(v2.copy(dir).multiplyScalar(wpn ? 9 : 6 * k)); hit = true; }
@@ -840,7 +849,7 @@ export class Pig implements Holdable {
         G.fx.bits(v1.set(hx, hy + 0.3, hz), { count: 8, color: 0xfff1a8, speed: 3, up: 1.5, life: 0.35, size: 0.12, grow: 0, drag: 3, alpha: 1 });
         G.shakeFor(this, 0.2);
       };
-      if (h) fx(); else this.mineHit(fx);
+      if (h && !wpn) fx(); else this.mineHit(fx);
       G.noise(this.pos, 10);
     }
   }
@@ -1035,14 +1044,40 @@ export class Pig implements Holdable {
         else o.body.applyImpulse(dir.multiplyScalar(dv * o.mass), true);
       }
       this.vel.x *= -0.25; this.vel.z *= -0.25; this.vel.y = 3;
-      this.sprintUntil = this.now; this.ramStop = this.now + 0.7; this.hostTakes(0.4);
-      G.audio.play('punch|body', { pos: this.pos, vol: 1 });
-      G.fx.bits(this.pos, { count: 12, color: 0xffe08a, speed: 4, up: 2, life: 0.5, size: 0.18, grow: 0, drag: 3, alpha: 1 });
-      G.shakeFor(this, 0.45);
+      this.sprintUntil = this.now; this.ramStop = this.now + 0.7;
+      if (!this.remoteLive) this.hostTakes(0.4);   // (a player bounces off it on their own side at once: `predictRam`)
+      this.mineHit(() => this.ramFx());
       G.noise(this.pos, 14);
     });
   }
 
+  private ramFx() {
+    G.audio.play('punch|body', { pos: this.pos, vol: 1 });
+    G.fx.bits(this.pos, { count: 12, color: 0xffe08a, speed: 4, up: 2, life: 0.5, size: 0.18, grow: 0, drag: 3, alpha: 1 });
+    G.shakeFor(this, 0.45);
+  }
+  /** Host: a player moves this pig on their own machine right now (its pose keeps coming). */
+  private get remoteLive() { return G.net === 'host' && !!this.remote && this.now - this.remote.at < 0.3; }
+  /**
+   * Player: my sprint runs into something (a thing, an animal, a pig, a tree, a hive — what the host would ram): I bounce
+   * off with the thump at once; the host knocks it over.
+   */
+  private predictRam() {
+    const sp = Math.max(Math.hypot(this.vel.x, this.vel.z), this.predSp);
+    if (sp < 7) return;
+    let hitIt = false;
+    world.contactPairsWith(this.collider, (c) => {
+      if (hitIt) return;
+      const o = owners.get(c.handle) as Holdable | undefined;
+      if (!o || o === this.held || this.rammed.has(o) || o === this.rideProp) return;
+      this.rammed.add(o); hitIt = true;
+    });
+    if (!hitIt) return;
+    this.vel.x *= -0.25; this.vel.z *= -0.25; this.vel.y = 3;
+    this.sprintUntil = this.predSprintUntil = this.now; this.ramStop = this.now + 0.7;
+    this.predHitAt = performance.now();
+    this.mineHit(() => this.ramFx());
+  }
   private oinkFx() { G.audio.play('oink', { pos: this.pos, vol: 0.9, minGap: 0.25, pitch: this.buzz > 0.2 ? 1.25 + Math.random() * 0.3 : 1 }); }
   private oink() {
     if (this.buzz > 0.2) G.chain?.oinked(this);
@@ -1188,9 +1223,9 @@ export class Pig implements Holdable {
       else if (!this.cageLatchNear()) {
         // what's under the crosshair (in reach): a thing, a machine part, a dispenser
         const t = HANDS.target(this);
-        if (t?.h) this.grab(t.h);
-        else if (t?.handle) this.takeHandle(t.handle);
-        else if (t?.disp) { const pr = t.disp.take(this, HANDS.aimGoal(this, v4)); if (pr) this.grab(pr); }
+        if (t?.h) this.grab(t.h, true);
+        else if (t?.handle) this.takeHandle(t.handle, true);
+        else if (t?.disp) { const pr = t.disp.take(this, HANDS.aimGoal(this, v4)); if (pr) this.grab(pr, true); }
       }
     }
     this.tiltK = clamp(this.tiltK + (inp.tilt && this.held ? 2.2 : -3) * (1 / 60), 0, 1);
@@ -1205,7 +1240,7 @@ export class Pig implements Holdable {
       const snack = quick ? snackOf(this.held) : null;
       if (snack) this.useSnack(snack);   // (smoking already: a fresh one from the pack — user s29: only one came out)
       else if (quick && G.chain && (this.held as Prop).def?.item && G.chain.useItem(this, this.held as Prop)) { /* a chain item did its thing */ }
-      else if (quick && this.buzz > 0.2 && (this.held as Prop).def?.food) { this.eatAt = this.now; this.eatProp = this.held as Prop; G.audio.play('munch', { pos: this.pos, vol: 0.9 }); }   // the munchies
+      else if (quick && this.buzz > 0.2 && (this.held as Prop).def?.food) { this.eatAt = this.now; this.eatProp = this.held as Prop; this.mine(() => G.audio.play('munch', { pos: this.pos, vol: 0.9 })); }   // the munchies
       else if (quick && weaponOf(this.held)) this.startHit();   // a weapon: click = whack (hold = throw it)
       // a click = a short throw, hold = further (user: "LMB throws" — the old click-to-bash was a mystery);
       // light things: a real swing (hand flies forward, the thing follows), then let go; heavy ones: a shove
@@ -1282,8 +1317,7 @@ export class Pig implements Holdable {
     const wpn = this.held ? weaponOf(this.held) : 0;
     if (this.standing) this.balanceKick(0.5 + (wpn ? 0.4 : 0));
     else if (!this.held) { const f = this.forward; this.vel.x += f.x * 3; this.vel.z += f.z * 3; }   // headbutt lunge
-    const play = () => G.audio.play('whoosh', { pos: this.pos, vol: wpn ? 0.6 : 0.35, pitch: wpn ? 0.8 : 1.3 });
-    if (this.held) play(); else this.mine(play);
+    this.mine(() => G.audio.play('whoosh', { pos: this.pos, vol: wpn ? 0.6 : 0.35, pitch: wpn ? 0.8 : 1.3 }));
   }
   /** A weapon wears out on Bob's head: after a few hits it breaks (gone until the next round). */
   private weaponHit() {
@@ -1338,13 +1372,16 @@ export class Pig implements Holdable {
     if (p.def.smokes) {
       p.setLeft(p.left - 1);
       this.cigUntil = this.now + SNACK.cig; this.nextPuff = this.now + 1.4;
-      G.audio.play('unlock', { pos: this.pos, vol: 0.6, pitch: 2.2 });
-      G.fx.bits(v1.copy(this.pos).setY(this.pos.y + (this.standing ? 0.9 : 0.3)), { count: 6, color: 0xffb13a, speed: 0.6, up: 1.2, life: 0.35, size: 0.06, grow: 0, alpha: 1 });
+      this.mine(() => this.lightFx());
       G.events.push({ type: 'lightUp', who: this });
       return;
     }
     this.eatAt = this.now; this.eatProp = p;
-    G.audio.play('munch', { pos: this.pos, vol: 0.9 });
+    this.mine(() => G.audio.play('munch', { pos: this.pos, vol: 0.9 }));
+  }
+  private lightFx() {
+    G.audio.play('unlock', { pos: this.pos, vol: 0.6, pitch: 2.2 });
+    G.fx.bits(v1.copy(this.pos).setY(this.pos.y + (this.standing ? 0.9 : 0.3)), { count: 6, color: 0xffb13a, speed: 0.6, up: 1.2, life: 0.35, size: 0.06, grow: 0, alpha: 1 });
   }
   /** Host: eating finishes (the boost), puffs on the cigarette, the coughing fit at the end. */
   private snackStep() {
@@ -1379,7 +1416,8 @@ export class Pig implements Holdable {
   /** A new round: no boosts, no cigarette. */
   clearSnacks() { for (const k of SNACK_IDS) this.boostUntil[k] = 0; this.cigUntil = 0; this.eatAt = -10; this.eatProp = null; }
 
-  grab(h: Holdable) {
+  /** `own` = my own RMB (its bite is my own sound: an online player's side plays it at once). */
+  grab(h: Holdable, own = false) {
     const join = !!h.heldBy && coopOf(h);   // the second pig on a heavy thing
     if ((h as Prop).dockedIn) HANDS.undock(h as Prop, this);   // out of its socket
     this.tiltK = 0;
@@ -1395,16 +1433,17 @@ export class Pig implements Holdable {
     // (a wheelbarrow: by its handles)
     const push = pushOf(h), atMiddle = h.kind === 'prop' && h.mass <= this.liftMax && !push;
     this.grip.attach(h.body, this.gripTarget(GRIP[this.standing ? 'two' : 'four'].hold, v1), h.kind === 'pig' ? SCRUFF : push ?? (atMiddle ? MIDDLE : undefined));
-    G.audio.play('bite', { pos: this.pos, vol: 0.7 });
+    if (own) this.mine(() => this.biteFx()); else this.biteFx();
     G.noise(this.pos, 4);
   }
 
   /** Take hold of a machine part (a crank, a spoon, a lever…): it follows my hoof along its path. */
-  takeHandle(hd: Handle) {
+  takeHandle(hd: Handle, own = false) {
     if (hd.heldBy && hd.heldBy !== this) return;
     this.handle = hd; hd.heldBy = this; this.handleFar = 0;
-    G.audio.play('bite', { pos: this.pos, vol: 0.5, pitch: 1.4 });
+    if (own) this.mine(() => this.biteFx(0.5, 1.4)); else this.biteFx(0.5, 1.4);
   }
+  private biteFx(vol = 0.7, pitch = 1) { G.audio.play('bite', { pos: this.pos, vol, pitch }); }
   letGo() { const hd = this.handle; if (!hd) return; if (hd.heldBy === this) hd.heldBy = null; this.handle = null; }
   /** Host: the hoof works the handle; let go when it's out of reach (or I'm knocked over). */
   private handleStep(dt: number) {
@@ -1612,7 +1651,7 @@ export class Pig implements Holdable {
       else if (performance.now() - this.standDiff > 500) { this.setStanding(hostStand); this.standDiff = 0; }
     }
     this.muddyUntil = n[10]; this.burntUntil = n[11];
-    this.punchAt = pred && n[12] >= this.predPunch && n[12] - this.predPunch < 1.2 ? this.predPunch : n[12];
+    this.punchAt = this.keepT(n[12], this.predPunch);   // (my own punch / whack keeps swinging till the host's comes in)
     // my own wind-up: from my press (the host's starts a round trip later), none right after I let go
     this.chargeStart = pred && this.predCharge >= 0 ? this.predCharge : pred && this.now - this.predChargeOff < this.predWait + 0.3 ? -1 : n[13]; this.outUntil = n[14] < 0 ? Infinity : n[14]; this.grillAt = n[15];
     if (!pred) { this.wobble = n[16]; this.leanX = n[17]; this.leanZ = n[40] ?? 0; }
@@ -1640,14 +1679,19 @@ export class Pig implements Holdable {
     }
     this.parts.netApply(n, 22);
     this.netHand.set(n[37] ?? 0, n[38] ?? 0, n[39] ?? 0); this.netHasHand = !!hostHeld && hostHeld === held;
-    if (n[41] !== undefined) { this.eatAt = n[41]; this.cigUntil = n[42]; this.puffAt = n[43]; SNACK_IDS.forEach((k, i) => (this.boostUntil[k] = n[44 + i])); }
+    if (n[41] !== undefined) { this.eatAt = this.keepT(n[41], this.predEat); this.cigUntil = this.keepT(n[42], this.predCig, SNACK.cig); this.puffAt = n[43]; SNACK_IDS.forEach((k, i) => (this.boostUntil[k] = n[44 + i])); }
     const j = 44 + SNACK_IDS.length;
     if (n[j] !== undefined) { this.jailUntil = n[j]; this.frozenUntil = n[j + 1]; this.netFly = n[j + 2] === 1; this.buzzApply(n, j + 3); }
     if (n[j + 8] !== undefined) {
-      const hd = n[j + 8] >= 0 ? HANDS.handles[n[j + 8]] ?? null : null;
-      if (hd !== this.handle) { if (this.handle?.heldBy === this) this.handle.heldBy = null; this.handle = hd; if (hd) hd.heldBy = this; }
-      this.mouthAt = n[j + 9];
-      if (n[j + 10] !== undefined) { this.touchAt = n[j + 10]; this.touchP.set(n[j + 11], n[j + 12], n[j + 13]); }
+      let hd = n[j + 8] >= 0 ? HANDS.handles[n[j + 8]] ?? null : null;
+      const ph = this.predHd;   // my own take / let go: until the host agrees (or it clearly didn't happen there)
+      if (ph && pred) { if (hd === ph.hd || this.now > ph.until) this.predHd = null; else hd = ph.hd; }
+      if (hd !== this.handle) {
+        if (this.handle) { if (this.handle.heldBy === this) this.handle.heldBy = null; this.handle.pv = undefined; }
+        this.handle = hd; if (hd) { hd.heldBy = this; if (!pred) hd.pv = undefined; }
+      }
+      this.mouthAt = this.keepT(n[j + 9], this.predMouth);
+      if (n[j + 10] !== undefined) { const ta = this.keepT(n[j + 10], this.predTouch); if (ta === n[j + 10]) this.touchP.set(n[j + 11], n[j + 12], n[j + 13]); this.touchAt = ta; }
     }
     if (n[j + 14] !== undefined) { this.hp = n[j + 14]; this.baconUntil = n[j + 15]; this.gulag = n[j + 16] === 1; this.danceId = n[j + 17] ?? 0; this.danceAt = n[j + 18] ?? 0; const hs = n[j + 19] ?? -1;
       // predicting my own pig: my own sit / stand-up wins for a second (the host hears about it a little later); after
@@ -1658,6 +1702,18 @@ export class Pig implements Holdable {
     if (pred && this.predDrop?.pocket && !this.pockets.includes(this.predDrop.h as Prop)) this.pockets.push(this.predDrop.h as Prop);
     if (pred && this.predGrab?.pocket) { const k = this.pockets.indexOf(this.predGrab.h as Prop); if (k >= 0) this.pockets.splice(k, 1); }
   }
+  /**
+   * Player, my predicted pig: a time I set on my side (eat, light up, lick, touch…) wins over the host's until the host's
+   * copy of the same act comes in (its time is later by a round trip) or it clearly didn't happen there.
+   */
+  private keepT(host: number, mine: number, off = 0) {
+    if (!this.predicting || mine < -5) return host;
+    if (host < mine - 1e-3) return this.now - (mine - off) < this.predWait + 0.3 ? mine : host;   // the host hasn't done it yet
+    return host - mine < 1.2 ? mine : host;   // the same act on the host (a round trip later): keep my timing
+  }
+  /** Player: draw the machine part I hold where MY hoof has it (the host's copy lags a round trip). Game, after snapshots. */
+  applyPredHandle() { const hd = this.handle; if (this.predicting && hd && hd.heldBy === this && hd.pv !== undefined) { if (hd.v !== hd.pv) this.hdHost = hd.v; hd.v = hd.pv; } }
+  private hdHost = 0;
   /** Player side: the host's pig is flying (admin). */
   netFly = false;
 
@@ -1731,7 +1787,9 @@ export class Pig implements Holdable {
       if (!this.standing) { const f = this.forward; this.vel.x += f.x * 3; this.vel.z += f.z * 3; }
       this.mine(() => G.audio.play('whoosh', { pos: this.pos, vol: 0.35, pitch: 1.3 }));
     }
-    if (!this.predPunched && this.now - this.predPunch > 0.12) { this.predPunched = true; if (normal && !this.held) this.predictPunchHit(); }
+    if (!this.predPunched && this.now - this.predPunch > 0.12) { this.predPunched = true; if (normal && (!this.held || weaponOf(this.held))) this.predictPunchHit(); }
+    // LMB at a shut gate's latch: the hoof flips it (the host swings it open)
+    if (inp.attackP && normal) this.predictLatch();
     if (inp.wallowP && normal && this.grounded) { this.predWallow = this.now + PIG.wallowDur; this.setStanding(false); }
     // the couch: sit at once on my side (the host does the same with my RMB), held on the cushion
     let sat = false;
@@ -1740,11 +1798,15 @@ export class Pig implements Holdable {
     if (inp.grabP && normal && !sat && !this.riding) this.predictGrab();
     if (inp.pocketP && normal) this.predictPocket();
     this.predictThrow(inp, normal);
+    if (inp.passP && normal) this.predictPass();
+    if (normal) this.predictHandle(dt); else if (this.handle) this.predLetGo();
     if (this.seatStep(inp)) { /* on the couch */ }
     else if (this.mode === 'wallow' || this.now < this.predWallow) {
       if (inp.wallow) this.predWallow = Math.max(this.predWallow, this.now + 0.15);
       this.vel.x *= 0.8; this.vel.z *= 0.8;
-    } else this.moveStep(inp, dt);
+    } else { this.moveStep(inp, dt); if (this.sprinting && normal) this.predictRam(); }
+    if (!this.sprinting) this.rammed.clear();
+    this.predSp = Math.hypot(this.vel.x, this.vel.z);
     if (!this.beamCheck(dt, false)) { if (this.standing) this.balanceStep(dt, false); else if (this.wobble || this.leanX || this.leanZ) this.resetLean(); }   // the host decides falls
     this.body.setLinvel(this.vel, true);
     this.body.setRotation(new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw), true);
@@ -1761,14 +1823,14 @@ export class Pig implements Holdable {
    * the sparks, my shake and Bob's oof + a flinch play at once — the host decides what it really does.
    */
   private predictPunchHit() {
-    const f = this.forward, butt = !this.standing;
-    const reach = butt ? 1.0 : PIG.punchRange, fwd = butt ? 0.75 : 0.7;
+    const f = this.forward, wpn = this.held ? weaponOf(this.held) : 0, butt = !this.standing && !wpn;
+    const reach = (butt ? 1.0 : PIG.punchRange) + (wpn ? 0.6 : 0), fwd = wpn ? 0.95 : butt ? 0.75 : 0.7;
     const hx = this.pos.x + f.x * fwd, hz = this.pos.z + f.z * fwd, hy = this.pos.y + (butt ? 0.05 : 0.3);
     const farmer = G.farmer as (typeof G.farmer & { flinch?: (d: THREE.Vector3) => void; asleep?: boolean; state?: string }) | null;
     const onBob = !!farmer && !farmer.asleep && farmer.state !== 'down' && Math.hypot(farmer.pos.x - hx, farmer.pos.z - hz) < reach && Math.abs(farmer.pos.y + 1 - hy) < 1.4;
     let hit = onBob || G.wolves.some((w) => w.active && Math.hypot(w.pos.x - hx, w.pos.z - hz) < reach * 0.9);
     if (!hit) for (const o of G.holdables) {
-      if (o === this || o.heldBy) continue;
+      if (o === this || o.heldBy || o === this.held) continue;
       const p = o.body.translation();
       if (Math.hypot(p.x - hx, p.z - hz) - o.radius > 0.55 || Math.abs(p.y - hy) > 1) continue;
       hit = true; break;
@@ -1776,11 +1838,12 @@ export class Pig implements Holdable {
     if (!hit) return;
     this.predHitAt = performance.now();
     this.mineHit(() => {
-      G.audio.play('punch|body', { pos: this.pos, vol: 0.9, pitch: butt ? 0.85 : 1 });
+      G.audio.play(wpn ? 'metal' : 'punch|body', { pos: this.pos, vol: wpn ? 1 : 0.9, pitch: wpn ? 0.9 : butt ? 0.85 : 1 });
       G.fx.bits(v1.set(hx, hy + 0.3, hz), { count: 8, color: 0xfff1a8, speed: 3, up: 1.5, life: 0.35, size: 0.12, grow: 0, drag: 3, alpha: 1 });
       G.shakeFor(this, 0.2);
       if (onBob && farmer) {
         const at = v1.copy(farmer.pos).setY(farmer.pos.y + 1.7);
+        if (wpn) { if (G.audio.has('metalpipe')) G.audio.play('metalpipe', { pos: at, vol: 1, minGap: 0.4 }); else G.audio.play('metal', { pos: at, vol: 1, pitch: 0.75 }); }
         G.audio.play('punch|body', { pos: farmer.pos, vol: 1 });
         G.audio.play('bob_oof', { pos: at, vol: 0.9, minGap: 0.35, rand: 0.04 });
         G.fx.bits(v1.copy(farmer.pos).setY(farmer.pos.y + 1.2), { count: 10, color: 0xfff1a8, speed: 3.5, up: 1.5, life: 0.4, size: 0.14, grow: 0, drag: 3, alpha: 1 });
@@ -1790,21 +1853,88 @@ export class Pig implements Holdable {
     });
   }
   /** A light thing the hooves carry freely (what the player's side may grab / drop / throw by itself). */
-  private light(h: Holdable) { return h.kind === 'prop' && h.mass <= this.liftMax && !pushOf(h) && !coopOf(h); }
+  light(h: Holdable) { return h.kind === 'prop' && h.mass <= this.liftMax && !pushOf(h) && !coopOf(h); }
   private predictGrab() {
-    if (this.handle || this.predSwing) return;
+    if (this.predSwing) return;
+    if (this.handle) { this.predLetGo(); return; }
     const h = this.held;
-    if (h) { if (this.light(h)) this.predictRelease(h, v1.set(this.vel.x, Math.max(0, this.vel.y), this.vel.z)); return; }
-    if (this.cageLatchNear()) return;
-    const t = HANDS.target(this), th = t?.h;
-    if (th && this.light(th) && (!th.heldBy || th.heldBy === this) && !(th as Prop).banked) {
+    if (h) {   // let go: a light thing flies on my side; a heavy one just stays where it is
+      if (h.kind === 'prop') this.predictRelease(h, v1.set(this.vel.x, Math.max(0, this.vel.y), this.vel.z), false, !this.light(h));
+      return;
+    }
+    if (this.cageLatchNear()) { this.predictLatch(); return; }
+    const t = HANDS.target(this);
+    if (t?.h) {
+      const th = t.h;
+      if (!this.canGrab(th) || (th as Prop).banked) return;
+      this.mine(() => this.biteFx());
+      if (th.kind !== 'prop') return;   // (a pig / an animal: the host lifts it)
       this.held = th; this.predGrab = { h: th, until: this.now + this.predWait }; this.predDrop = null;
+      const hp = th.body.translation(); this.leash = Math.hypot(hp.x - this.pos.x, hp.z - this.pos.z);   // heavy: my leash at once
+    } else if (t?.handle) {   // a machine part: my hoof is on it and moves it at once
+      const hd = t.handle;
+      if (hd.heldBy && hd.heldBy !== this) return;
+      this.handle = hd; hd.heldBy = this; hd.pv = hd.v; this.hdHost = hd.v; this.hdBad = 0;
+      this.predHd = { hd, until: this.now + this.predWait };
+      this.mine(() => this.biteFx(0.5, 1.4));
+    } else if (t?.disp) {   // a fresh thing from a dispenser: the one it will hand out, in my hooves at once
+      const pr = t.disp.peek?.(this);
+      if (!pr || !pr.banked) return;
+      const at = HANDS.aimGoal(this, v4);
+      pr.synced.prevP.copy(at); pr.synced.currP.copy(at);
+      pr.obj.visible = true; this.held = pr; this.predGrab = { h: pr, until: this.now + this.predWait, pocket: true }; this.predDrop = null;
+      this.mine(() => this.biteFx());
     }
   }
-  private predictRelease(h: Holdable, v: THREE.Vector3, pocket = false) {
+  /** Player: I let go of the machine part on my side (the host lets go with the same press). */
+  private predLetGo() {
+    const hd = this.handle; if (!hd) return;
+    if (hd.heldBy === this) hd.heldBy = null;
+    hd.pv = undefined; this.handle = null;
+    this.predHd = { hd: null, until: this.now + this.predWait };
+  }
+  /**
+   * Player: my hoof drives the machine part I hold on my side (its `pv`, drawn instead of the host's lagging value);
+   * the host runs the machine itself. Too far from the host's for long (it refused / reset it there) = the host's.
+   */
+  private predictHandle(dt: number) {
+    const hd = this.handle; if (!hd || hd.heldBy !== this) return;
+    if (hd.pv === undefined) { hd.pv = hd.v; this.hdHost = hd.v; }
+    const v0 = hd.v; hd.v = hd.pv; HANDS.quiet = true;
+    try { if (hd.auto && this.input.attack) hd.auto(this, dt); else hd.drive(HANDS.aimGoal(this, v1, true, 0.3), this, dt); }
+    finally { HANDS.quiet = false; }
+    hd.pv = Number.isFinite(hd.v) ? hd.v : v0; hd.v = hd.pv;
+    const off = hd.kind === 'crank' ? Math.abs(wrapAngle(hd.pv - this.hdHost)) > 2.2 : Math.abs(hd.pv - this.hdHost) > 0.3;
+    this.hdBad = off ? this.hdBad + dt : 0;
+    if (this.hdBad > this.predWait + 0.6) { hd.pv = hd.v = this.hdHost; this.hdBad = 0; }
+  }
+  /**
+   * Player: RMB / LMB at a latch, a bell rope, a tap… (the host does what it does): my hoof reaches there at once, a
+   * gate's latch / the doorbell sound on my side.
+   */
+  private predictLatch() {
+    const g = G.gates?.latchOf(this) as { state: string; latch: THREE.Vector3; latchFx(): void } | null | undefined;
+    if (g) { if (g.state === 'shut') { this.predTouch = this.touchAt = this.now; this.touchP.copy(g.latch); this.mine(() => g.latchFx()); } return; }
+    if (!this.input.grabP) return;
+    const u = G.uses.find((x) => x.near(this));
+    if (!u) return;
+    this.predTouch = this.touchAt = this.now;
+    if (!u.at?.(this, this.touchP)) HANDS.aimGoal(this, this.touchP);
+    if (u.fx) this.mine(() => u.fx!(this));
+  }
+  /** Player: G — what I hold flies over to the pig next to me (the host hands it over). */
+  private predictPass() {
+    const h = this.held, to = h && this.light(h) && !this.handle ? this.passTarget() : null;
+    if (!h || !to) return;
+    const hp = h.body.translation(), T = 0.28;
+    const v = v1.set((to.pos.x - hp.x) / T, (to.pos.y + 0.5 - hp.y) / T + 10 * T, (to.pos.z - hp.z) / T);
+    this.mine(() => G.audio.play('whoosh', { pos: this.pos, vol: 0.4, pitch: 1.5 }));
+    this.predictRelease(h, v);
+  }
+  private predictRelease(h: Holdable, v: THREE.Vector3, pocket = false, stay = false) {
     this.held = null; this.predGrab = null; this.predSwing = null; this.predCharge = -1; this.chargeStart = -1;
     this.predDrop = { h, until: this.now + this.predWait, pocket };
-    if (!pocket) this.onPredRelease?.(h, v);
+    if (!pocket && !stay) this.onPredRelease?.(h, v);
   }
   private predictPocket() {
     if (this.handle) return;
@@ -1818,7 +1948,7 @@ export class Pig implements Holdable {
     }
     const pr = this.pockets.pop(); if (!pr) return;
     pr.obj.visible = true; this.held = pr; this.predGrab = { h: pr, until: this.now + this.predWait, pocket: true }; this.predDrop = null;
-    this.mine(() => G.audio.play('rustle', { pos: this.pos, vol: 0.5, pitch: 1.5 }));
+    this.mine(() => { G.audio.play('rustle', { pos: this.pos, vol: 0.5, pitch: 1.5 }); this.biteFx(); });
   }
   /** LMB held with a light thing = wind up, released = the swing, then it leaves my hooves (on my side at once). */
   private predictThrow(inp: PigInput, normal: boolean) {
@@ -1826,7 +1956,13 @@ export class Pig implements Holdable {
     if (inp.attackR && this.held && this.predCharge >= 0) {
       const h = this.held, quick = this.now - this.predCharge < this.clickT(), c = quick ? 0.3 : this.aimC();
       this.predCharge = -1; this.predChargeOff = this.now; this.chargeStart = -1;
-      if (this.throwsFree(h, quick)) this.predSwing = { h, t: this.now + PIG.swing, c, aimed: !quick && !G.lobby };
+      const snack = quick ? snackOf(h) : null, d = (h as Prop).def;
+      // (the same order as the host's grabStep: a snack, a chain item, the munchies, a weapon's whack, else a throw)
+      if (snack) this.predictSnack(snack);
+      else if (quick && G.chain && d?.item && h.kind === 'prop' && this.predictItem(h as Prop)) { /* used */ }
+      else if (quick && this.buzz > 0.2 && d?.food) { this.predEat = this.eatAt = this.now; this.mine(() => G.audio.play('munch', { pos: this.pos, vol: 0.9 })); }
+      else if (quick && weaponOf(h)) this.predictWhack();
+      else if (this.throwsFree(h, quick)) this.predSwing = { h, t: this.now + PIG.swing, c, aimed: !quick && !G.lobby };
     }
     const s = this.predSwing;
     if (s && this.now >= s.t) {
@@ -1837,6 +1973,24 @@ export class Pig implements Holdable {
         this.predictRelease(s.h, v);
       }
     }
+  }
+  /** Player: a click with a can / a cigarette pack — eating / lighting up starts on my side at once. */
+  private predictSnack(p: Prop) {
+    if (p.def.smokes) { this.predCig = this.cigUntil = this.now + SNACK.cig; this.mine(() => this.lightFx()); return; }
+    this.predEat = this.eatAt = this.now;
+    this.mine(() => G.audio.play('munch', { pos: this.pos, vol: 0.9 }));
+  }
+  /** Player: a click with a chain item (lick, puff, sip, strike, cut…) — its sound + the hoof to the mouth at once. */
+  private predictItem(p: Prop) {
+    const ic = G.chain?.predictUse(this, p) ?? '';
+    if (ic === 'tongue' || ic === 'joint' || ic === 'cookie' || ic === 'cough' || ic === 'beer') this.predMouth = this.mouthAt = this.now;
+    return !!ic;
+  }
+  /** Player: a click with a weapon — the whack swings on my side at once (its clang when my side sees it land). */
+  private predictWhack() {
+    if (this.now - this.predPunch < PIG.punchCd) return;
+    this.predPunch = this.punchAt = this.now; this.predPunched = false;
+    this.mine(() => G.audio.play('whoosh', { pos: this.pos, vol: 0.6, pitch: 0.8 }));
   }
   /** Does letting go of LMB with this thing throw it (light, not eaten / used / a weapon's whack)? Same rule on both sides. */
   private throwsFree(h: Holdable, quick: boolean) {

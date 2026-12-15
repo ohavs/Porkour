@@ -80,12 +80,16 @@ export interface Handle {
   drive(goal: THREE.Vector3, p: Pig, dt: number): void;
   /** Host: LMB held on it = it works by itself (a crank turns steadily — user: no circling the mouse). */
   auto?(p: Pig, dt: number): void;
+  /** Online player holding it: my own predicted state (drawn instead of the host's `v`, which lags a round trip). */
+  pv?: number;
 }
 export interface Dispenser {
   at: THREE.Vector3; r: number; icon: IconId;
   ready(p: Pig): boolean;
   /** Host: a fresh thing at `at` (it goes straight into the pig's grip). */
   take(p: Pig, at: THREE.Vector3): Prop | null;
+  /** Online player: the thing `take` would hand out now (no change) — it shows in my hooves at once. */
+  peek?(p: Pig): Prop | null;
 }
 /** What a pig would take hold of now (the crosshair's pick). */
 export type Target = { h: import('../game/ctx').Holdable; handle?: undefined; disp?: undefined }
@@ -101,6 +105,8 @@ class Hands {
   receivers: Receiver[] = [];
   handles: Handle[] = [];
   dispensers: Dispenser[] = [];
+  /** Online player: my predicted pig drives a handle on its own (`pv`) — no machine callbacks (the host runs those). */
+  quiet = false;
   private pourers: Prop[] = [];
   private scene: THREE.Scene | null = null;
   private ghost: THREE.Object3D | null = null; private ghostOf = '';
@@ -517,9 +523,9 @@ export function crank(o: { c: THREE.Vector3; axis: THREE.Vector3; r: number; ico
       const wiggle = Math.min(cap, Math.max(0, moved - 0.004) / Math.max(0.05, o.r) * 0.8);   // (a body sway isn't a wiggle)
       if (wiggle > Math.abs(d)) d = dir * wiggle;
       this.v = wrapAngle(this.v + d);
-      if (Math.abs(d) > 1e-4) o.turn?.(d, p);
+      if (Math.abs(d) > 1e-4 && !HANDS.quiet) o.turn?.(d, p);
     },
-    auto(p, dt) { const d = Math.min(o.max ?? 9, 4) * dt; this.v = wrapAngle(this.v + d); o.turn?.(d, p); },
+    auto(p, dt) { const d = Math.min(o.max ?? 9, 4) * dt; this.v = wrapAngle(this.v + d); if (!HANDS.quiet) o.turn?.(d, p); },
   });
 }
 /** A lever / a door: turns about `axis` through `pivot`; `arm` = the knob at v = 0; v stays in [min, max]. */
@@ -537,7 +543,7 @@ export function lever(o: { pivot: THREE.Vector3; axis: THREE.Vector3; arm: THREE
       if (Math.hypot(x, y) < rad * 0.2) return;
       const want = clamp(wrapAngle(Math.atan2(y, x) - a0), o.min, o.max);
       const sp = (o.speed ?? 5) * dt, nv = this.v + clamp(want - this.v, -sp, sp);
-      if (nv !== this.v) { this.v = nv; o.moved?.(nv, p); }
+      if (nv !== this.v) { this.v = nv; if (!HANDS.quiet) o.moved?.(nv, p); }
     },
   });
 }
@@ -554,7 +560,7 @@ export function slider(o: { a: THREE.Vector3; b: THREE.Vector3; icon: IconId; sp
       let want = clamp(l.dot(ab) / len2, 0, 1);
       if (o.ratchet) want = Math.max(want, this.v);
       const sp = (o.speed ?? 2) * dt, nv = this.v + clamp(want - this.v, -sp, sp);
-      if (Math.abs(nv - this.v) > 1e-5) { const d = nv - this.v; this.v = nv; o.moved?.(nv, d, p); }
+      if (Math.abs(nv - this.v) > 1e-5) { const d = nv - this.v; this.v = nv; if (!HANDS.quiet) o.moved?.(nv, d, p); }
     },
   });
 }

@@ -16,6 +16,8 @@ import type { Prop } from './props';
 export const NAP = {
   /** He naps once a round, some time after this game hour (+ up to `spread` h), for … s. */
   hour: 12.5, spread: 1, time: 28,
+  /** The night farm (farm 4): this many game hours after the round starts (after his dinner, 1.6 h). */
+  night: 3.3,
   /** A noise this close (m) wakes him — after `groggy` s (time for the flip to land). */
   hear: 8, groggy: 1.2,
   /** Swing: stiffness, damping; a ram / a hit adds this much angular speed (rad/s; × the hit's strength: headbutt 0.6, punch 1);

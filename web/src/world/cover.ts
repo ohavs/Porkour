@@ -14,6 +14,8 @@ export interface CoverVol {
   /** Ground height and top (world y). */
   y0: number; top: number;
   stamp: number;
+  /** A wall Bob's paths never cross (the corn maze's walls: he walks its lanes); other cover only costs him more. */
+  wall?: boolean;
 }
 
 const CELL = 8;
@@ -44,8 +46,8 @@ export class CoverMap {
     this.insert({ kind, x, z, r, y0, top: y0 + h, stamp: 0 }, x - r, x + r, z - r, z + r);
   }
   /** A field (rect). */
-  rect(kind: CoverVol['kind'], x0: number, x1: number, z0: number, z1: number, y0: number, h: number) {
-    this.insert({ kind, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: 0, rect: { x0, x1, z0, z1 }, y0, top: y0 + h, stamp: 0 }, x0, x1, z0, z1);
+  rect(kind: CoverVol['kind'], x0: number, x1: number, z0: number, z1: number, y0: number, h: number, wall = false) {
+    this.insert({ kind, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: 0, rect: { x0, x1, z0, z1 }, y0, top: y0 + h, stamp: 0, wall }, x0, x1, z0, z1);
   }
 
   /** The cover volume this point is inside of (and below the top of), if any. */

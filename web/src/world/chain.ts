@@ -71,13 +71,15 @@ export abstract class Chain {
   }
   /** Host: a fresh item at a spot (null = the pool is used up). `left` = how much is in it (default: its servings). */
   spawn(kind: string, at: THREE.Vector3, yaw = 0, kick?: THREE.Vector3, left?: number) {
-    const pr = this.pools.get(kind)?.find((p) => p.banked) ?? null;
+    const pr = this.peekPool(kind);
     if (!pr) return null;
     pr.setLeft(left ?? pr.def.servings ?? 0); pr.worth = null;
     pr.unbank(at, yaw);
     if (kick) pr.body.setLinvel(kick, true);
     return pr;
   }
+  /** The item `spawn` would hand out next (online players show it in the hooves at once). */
+  peekPool(kind: string) { return this.pools.get(kind)?.find((p) => p.banked && !(G.pigs as { pockets: Prop[] }[]).some((pg) => pg.pockets.includes(p))) ?? null; }
   /** Host: an item is used up (it vanishes). */
   consume(pr: Prop) { if (pr.heldBy) pr.heldBy.release?.(false); if (pr.heldBy) pr.heldBy.release?.(false); pr.bank(); }
   /** Host: one serving of an item (a pinch from the bag, a pour from the can): gone when it was the last. */
@@ -102,6 +104,13 @@ export abstract class Chain {
   // ------------------------------------------------------------------ clicks with an item in the hooves
   /** Host: a quick LMB click with an item in the hooves (eat, puff, lick, strike the lighter…). True = handled (no hit). */
   useItem(p: Pig, h: Prop): boolean { return this.selfUse(p, h); }
+  /**
+   * Online player: a click with an item, on my side at once — its own sound / puff (`selfFx`, tagged as mine: the host's
+   * copy isn't replayed) — returns what it does ('' = nothing here: the click throws it, as on the host).
+   */
+  predictUse(p: Pig, h: Prop): IconId | '' { const ic = this.selfIcon(p, h); if (ic) p.mine(() => this.selfFx(p, h, ic)); return ic; }
+  /** The click's own sound / puff (the host plays it inside `p.mine`, the player's side at once). */
+  protected selfFx(_p: Pig, _h: Prop, _ic: IconId): void { /* per mode */ }
   /** HUD: what a click with this item does here (icon), or ''. */
   itemIcon(p: Pig): IconId | '' { const h = p.held as Prop | null; return h?.kind === 'prop' ? this.selfIcon(p, h) : ''; }   // (a held pig / animal has no item)
   protected abstract selfUse(p: Pig, h: Prop): boolean;
