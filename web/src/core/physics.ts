@@ -3,7 +3,6 @@ import * as THREE from 'three';
 
 export { RAPIER };
 export let world: RAPIER.World;
-export const eventQueue = () => queue;
 let queue: RAPIER.EventQueue;
 
 /** Collision layers (membership bits). */
@@ -107,5 +106,3 @@ export function raycast(from: THREE.Vector3, dir: THREE.Vector3, max: number, fi
   return { dist: hit.timeOfImpact, normal: new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z), collider: hit.collider };
 }
 
-export const toV = (v: { x: number; y: number; z: number }, out = new THREE.Vector3()) => out.set(v.x, v.y, v.z);
-export const toQ = (q: { x: number; y: number; z: number; w: number }, out = new THREE.Quaternion()) => out.set(q.x, q.y, q.z, q.w);

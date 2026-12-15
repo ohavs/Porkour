@@ -1934,7 +1934,7 @@ export class Farmer {
     if (inside) this.enterNap(h); else { this.go('toHammock'); G.events.push({ type: 'bobNap' }); }
   }
   // ================================================================== his jeep stolen (world/heist.ts)
-  private carWant = false;
+  private carWant = false; private carNearT = 0;
   /** The pigs drove off in his jeep: he heard the engine. */
   carStolen() { this.carWant = true; if (this.gone && this.state !== 'away') this.wake(); }
   /** Nobody's in the jeep any more / it's wrecked: out of his pickup, he goes looking there. */
@@ -1949,7 +1949,9 @@ export class Farmer {
     this.activity = 'bob.toCar';
     if (!hs || hs.phase !== 2 || this.now - this.stateT > HEIST.walkMax) { this.backToWork(); return 0; }
     const d = this.moveTo(hs.bobDoor(v1), BOB.run, dt);
-    if (d < 1.2 || (d < 2.6 && this.stuck >= 2)) {
+    this.carNearT = d < 3.4 ? this.carNearT + dt : 0;   // (s51: he leaned on the car, shoving it, never quite at its door)
+    if (d < 1.2 || (d < 2.6 && this.stuck >= 2) || this.carNearT > 1.2) {
+      this.carNearT = 0;
       this.stuck = 0; this.path = [];
       this.body.setEnabled(false); this.parts.setEnabled(false); this.vel.set(0, 0, 0);
       this.go('drive'); hs.bobIn();

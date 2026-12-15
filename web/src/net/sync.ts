@@ -59,10 +59,10 @@ const sameN = (a: number[], b: number[]) => { if (a.length !== b.length) return 
 const sameS = (a: string[], b: string[]) => { if (a.length !== b.length) return false; for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return false; return true; };
 /** Change-mask words for n numbers (one 32-bit word per 32). */
 const maskWords = (n: number) => new Array<number>((n + 31) >> 5).fill(0);
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), qq = new THREE.Quaternion();
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), qq = new THREE.Quaternion(), s0q = new THREE.Quaternion(), s1q = new THREE.Quaternion();
 
 // ====================================================================== host
-interface Remote { inp: PigInput; presses: number; presses2: number; seq: number; pose: RemotePose | null; at: number }
+interface Remote { inp: PigInput; presses: number; presses2: number; seq: number; pose: RemotePose | null; at: number; car: { v: number[]; at: number } | null }
 /** One snapshot's full world as the host sent it (deltas are written against the one a player last acked). */
 interface Snap { seq: number; P: Float32Array; Q: Float32Array; n: number[][]; s: string[][]; ev: string }
 /** Snapshots kept (≈ 2 s at 30 Hz): a player's ack older than this = a keyframe. */
@@ -108,6 +108,11 @@ export class NetHost {
     }
     return null;
   }
+  /** The car that player drives on their machine (its pose), or null. */
+  carPoseFor(slot: number): { v: number[]; at: number } | null {
+    for (const [id, r] of this.remote) if (this.on.peers.get(id)?.slot === slot) return r.car;
+    return null;
+  }
   /** Where that player says their own pig is (client-side prediction), or null. */
   poseFor(slot: number): RemotePose | null {
     for (const [id, r] of this.remote) if (this.on.peers.get(id)?.slot === slot) return r.pose;
@@ -124,7 +129,7 @@ export class NetHost {
     if (r.u8r() !== worldTag()) return;   // (sent from the farm before a switch)
     const seq = r.u32();
     let rm = this.remote.get(from);
-    if (!rm) { rm = { inp: emptyInput(), presses: 0, presses2: 0, seq: -1, pose: null, at: 0 }; this.remote.set(from, rm); }
+    if (!rm) { rm = { inp: emptyInput(), presses: 0, presses2: 0, seq: -1, pose: null, at: 0, car: null }; this.remote.set(from, rm); }
     if (seq <= rm.seq) return;
     rm.seq = seq; rm.at = performance.now();
     const inp = rm.inp;
@@ -134,11 +139,15 @@ export class NetHost {
     inp.ax = r.i8() / AIM; inp.ay = r.i8() / AIM; inp.az = r.i8() / AIM; { const rb = r.u8r(); inp.reach = (rb & 127) / 127; inp.face = (rb & 128) !== 0; }   // (the reach byte's top bit = first person)
     rm.presses2 |= r.u8r();   // more one-step presses (bit 0 = pockets)
     { const ack = r.u32(), ps = this.sync.get(from); if (ps && ack > ps.ack && ack <= this.seq) ps.ack = ack; }   // the newest snapshot it has
-    if (r.left >= 28) {   // their own pig's pose (they move it themselves)
+    if (r.left >= 52) {   // the car they drive on their machine (world/heist.ts): 13 numbers
+      const v = rm.car?.v ?? new Array<number>(13);
+      for (let i = 0; i < 13; i++) v[i] = r.f32();
+      rm.car = { v, at: G.time }; rm.pose = null;
+    } else if (r.left >= 28) {   // their own pig's pose (they move it themselves)
       const pose = rm.pose ?? (rm.pose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, at: 0 });
       pose.x = r.f32(); pose.y = r.f32(); pose.z = r.f32(); pose.vx = r.f32(); pose.vy = r.f32(); pose.vz = r.f32(); pose.yaw = r.f32();
-      pose.at = G.time;
-    } else rm.pose = null;
+      pose.at = G.time; rm.car = null;
+    } else { rm.pose = null; rm.car = null; }
   }
 
   beginStep() { G.rec = this.rec; this.evStart = G.events.length; }
@@ -471,7 +480,10 @@ export class NetClient {
       const me = this.game.local as unknown as NetEnt;
       this.ents.forEach((e, i) => {
         if (e === me) this.ownSnap.lerpVectors(v1.set(A.p[i * 3], A.p[i * 3 + 1], A.p[i * 3 + 2]), v2.set(B.p[i * 3], B.p[i * 3 + 1], B.p[i * 3 + 2]), alpha);
-        if (e.synced && !(e === me && this.game.local.predicting)) {
+        if (e.synced && (e as { pred?: boolean }).pred) {   // a car I drive here (world/heist.ts): only told where the host has it
+          const q = s0q.set(A.q[i * 4], A.q[i * 4 + 1], A.q[i * 4 + 2], A.q[i * 4 + 3]).normalize().slerp(s1q.set(B.q[i * 4], B.q[i * 4 + 1], B.q[i * 4 + 2], B.q[i * 4 + 3]).normalize(), alpha);
+          (e as unknown as { netHost(p: THREE.Vector3, q: THREE.Quaternion): void }).netHost(v1.set(A.p[i * 3], A.p[i * 3 + 1], A.p[i * 3 + 2]).lerp(v2.set(B.p[i * 3], B.p[i * 3 + 1], B.p[i * 3 + 2]), alpha), q);
+        } else if (e.synced && !(e === me && this.game.local.predicting)) {
           const s = e.synced;
           s.prevP.set(A.p[i * 3], A.p[i * 3 + 1], A.p[i * 3 + 2]); s.currP.set(B.p[i * 3], B.p[i * 3 + 1], B.p[i * 3 + 2]);
           s.prevQ.set(A.q[i * 4], A.q[i * 4 + 1], A.q[i * 4 + 2], A.q[i * 4 + 3]).normalize();

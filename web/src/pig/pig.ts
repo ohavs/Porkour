@@ -185,6 +185,8 @@ export class Pig implements Holdable {
   private thrown: { h: Holdable; until: number } | null = null;
   /** Online, host: the player's own simulation of this pig (pose it reports); host control window (knocks, rams…). */
   remote: RemotePose | null = null; ctlUntil = 0;
+  /** Host: the pose of the car this pig's player drives on their machine (world/heist.ts), or null. */
+  remoteCar: { v: number[]; at: number } | null = null;
   /** Online, player: this is my pig and I move it myself right away (client-side prediction). */
   predicting = false;
   private predFart = 0; private predPunch = -9;

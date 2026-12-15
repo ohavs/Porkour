@@ -440,4 +440,3 @@ export class Phones {
 }
 
 /** Seconds until the first real call. */
-export const phoneFirst = () => rand(PHONE.first);

@@ -40,7 +40,6 @@ export function nextServer(): boolean {
   setPick(0); return false;
 }
 /** 'CF' / 'EU' / 'US' for the built-in servers (shown in the online panel), '' for anything else. */
-export const serverRegion = () => { const u = serverUrl(); return u.includes('workers.dev') ? 'CF' : u.includes('-eu.') ? 'EU' : u.includes('porkour-server.') ? 'US' : ''; };
 
 export function serverUrl(): string {
   const all = serverUrls();
