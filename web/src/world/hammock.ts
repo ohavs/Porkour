@@ -15,17 +15,16 @@ import { TimerSign } from './timerSign';
  * snout, whiskers: prank `mudFace`) which he wears for the rest of the round. One synced entity per farm (decor kit).
  */
 export const NAP = {
-  /** He naps once a round, some time after this game hour (+ up to `spread` h), for … s. */
-  hour: 12.5, spread: 1, time: 28,
-  /** The night farm (farm 4): this many game hours after the round starts (after his dinner, 1.6 h). */
-  night: 3.3,
-  /** A noise this close (m) wakes him — after `groggy` s (time for the flip to land). */
-  hear: 8, groggy: 1.2,
+  /** (user s53: "an 8-minute timer is too much — every ~4 min, 40 s") the first nap this many s into the round,
+   *  then every … s (start to start), for … s (± 10 %). By day (a night farm: all night). */
+  first: [70, 100] as [number, number], every: [220, 260] as [number, number], time: 40,
+  /** A noise this close (m) wakes him — after `groggy` s (time to get there and flip him: "not up from every little thing"). */
+  hear: 4.5, groggy: 2.5,
   /** Swing: stiffness, damping; a ram / a hit adds this much angular speed (rad/s; × the hit's strength: headbutt 0.6, punch 1);
    * over `flip` rad he falls out — one ram, 2 punches or ~4 headbutts timed with the swing. */
   k: 9, damp: 0.35, ram: 3.6, butt: 2.4, flip: 1.05,
   /** Swinging this hard for … s wakes him (if he hasn't fallen out by then). The shoves themselves don't: the rocking lulls him. */
-  rouse: 0.7, rouseTime: 3,
+  rouse: 0.7, rouseTime: 5,
   /** RMB reach to his face (m), how many mud marks he can get. */
   faceR: 1.3, marks: 3,
   L: 3.4, H: 1.5,

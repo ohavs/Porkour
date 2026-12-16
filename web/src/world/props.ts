@@ -314,7 +314,7 @@ export const PROPS: Record<string, PropDef> = {
   bigPumpkin: { model: 'kaykit/pumpkin_orange', height: 0.62, mass: 12, shape: 'ball', sound: 'squish|thud', label: 'item.pumpkin', bounce: 0.25, value: 35, damp: 1.2 },
   melon: { model: 'kenney/crop_melon', height: 0.35, mass: 4, shape: 'ball', sound: 'squish|thud', label: 'item.melon', bounce: 0.3, value: 20, fragile: 7, bits: 0xe8443a, damp: 1.2 },
   // pranks (procedural, funProps.ts)
-  egg: { make: makeEgg, mass: 0.3, shape: 'box', sound: 'thud', label: 'item.egg', fragile: 3.2, bits: 0xffe27a },
+  egg: { make: makeEgg, mass: 0.3, shape: 'box', sound: 'thud', label: 'item.egg', fragile: 7.5,   /* (user s53: "too easy to break": a drop / a bump no longer does; a throw at Bob still splats) */ bits: 0xffe27a },
   flowerPot: { make: () => makeFlowerPot([0xff6fa8, 0xffd166, 0xb57bff, 0xff7a4a][Math.floor(Math.random() * 4)]), mass: 3, shape: 'cyl', sound: 'wood', label: 'item.flowerPot', fragile: 5.5, value: 5 },
   gnome: { make: makeGnome, mass: 6, sound: 'thud', label: 'item.gnome', value: 30, bounce: 0.2 },
   undies: { make: makeUndies, mass: 0.6, sound: 'thud', label: 'item.undies', value: 25, friction: 0.9 },
