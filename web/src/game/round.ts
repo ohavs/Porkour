@@ -796,8 +796,8 @@ export class Round {
       case 'spillMilk': return I('fist', 'splash');
       case 'milkSlip': return I('fist', 'splash', 'bob');
       case 'lanternsOut': return I('fist', 'light');
-      case 'catapultBob': return g.farm.pumpkins?.cat?.bobInZone() ? I('F', 'aim', 'bob') : I('bob', 'walk', 'aim');
-      case 'pigLaunch': return I('pig', 'F', 'aim');
+      case 'catapultBob': return g.farm.pumpkins?.cat?.bobInZone() ? I('F', 'bang', 'bob') : I('bob', 'walk', 'bang');
+      case 'pigLaunch': return I('pig', 'F', 'bang');
       case 'snowmanDown': return I('fist', 'snow');
       case 'bobIce': return I('bob', 'walk', 'snow');
       case 'iceHole': return held?.kind === 'prop' ? I('walk', 'water') : I('rmb', 'grab', 'water');

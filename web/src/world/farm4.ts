@@ -25,9 +25,9 @@ export const FARM4_MODELS = [
 /**
  * Farm 4 — the pumpkin farm, played at NIGHT (harvest night before the county fair: Bob is up all night guarding his
  * giant prize pumpkin). North = −z, the road gate in the south (x = 0). The round runs from dusk (19:30) to just
- * before dawn. Jack-o'-lanterns light pools Bob sees you in (snuff them!), a catapult flings pumpkins / hens / pigs.
+ * before dawn. Jack-o'-lanterns light pools Bob sees you in (snuff them!), a mortar lobs pumpkins / hens / pigs.
  * Layout: sty (start, south-east) · yard + barn (south-centre) · chicken pen + duck pond (south-west) · the pumpkin
- * patch (west, the giant pumpkin at its east edge by the lane) · the catapult (centre) · the corn maze (north-west, a
+ * patch (west, the giant pumpkin at its east edge by the lane) · the mortar (centre) · the corn maze (north-west, a
  * trophy in the middle) · the farmhouse + porch where Bob carves pumpkins (north) · cage + grill by the porch ·
  * the old family plot with a crypt (north-east) · Bob's garden (north, behind the cage).
  */
@@ -117,7 +117,7 @@ export function buildFarm4(scene: THREE.Scene): FarmDef {
   P([[-34, -24], [-34, -60]], 2);
   P([[1, -66], [-18, -74], [-23, -80]], 2.2);                       // lane → maze exit
   P([[3, -78], [24, -80], [42, -82]], 2.4);                         // porch → graveyard
-  P([[4, -50], [CATAPULT.x - 2, CATAPULT.z + 1]], 2);                // lane → catapult
+  P([[4, -50], [CATAPULT.x - 2, CATAPULT.z + 1]], 2);                // lane → mortar
   terrain.dirt({ x0: -10, x1: 12, z0: -10, z1: 6 }, 3);             // yard
   terrain.dirt({ x0: 37, x1: 50, z0: -4, z1: 8 }, 1.5);             // sty floor
   terrain.dirt({ x0: -34, x1: -22, z0: -8, z1: 4 }, 2);             // chicken pen
@@ -230,9 +230,9 @@ export function buildFarm4(scene: THREE.Scene): FarmDef {
     decor('kenney/sign', GIANT.x + 1.8, GIANT.z + 1.6, { height: 1.1, yaw: -0.4 });   // "1st prize"
     prop('pumpkin', -18, -24); prop('pumpkin', -48, -58); prop('bigPumpkin', -44, -26);
 
-    // ---------------------------------------------------------------- the catapult (aimed at the porch) + a pile of ammo
+    // ---------------------------------------------------------------- the mortar (aimed at the porch) + a pile of ammo
     const yawToPorch = Math.atan2(PORCH.x - CATAPULT.x, PORCH.z - CATAPULT.z);
-    pumpkins.buildCatapult(CATAPULT.x, CATAPULT.z, yawToPorch);
+    pumpkins.buildMortar(CATAPULT.x, CATAPULT.z, yawToPorch);
     blocked.push({ x0: CATAPULT.x - 4, x1: CATAPULT.x + 4, z0: CATAPULT.z - 5, z1: CATAPULT.z + 5 });
     for (const [x, z] of [[18.4, -47.5], [18.9, -46.6], [18.2, -46.2], [19, -48.3]] as const) prop('patchPumpkin', x, z);
 
