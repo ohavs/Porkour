@@ -98,6 +98,8 @@ export type Where = 'pond' | 'well' | 'stash' | 'porch' | 'bob' | 'press' | 'hol
 /** Counted pranks (progress shown as n / need). */
 /** Things that come back by themselves while fewer than this many are about (the hens lay new eggs). */
 const KEEP_MIN: Record<string, number> = { egg: 5 };
+/** Spare launcher ammo (farm 4): the field pumpkins. */
+const AMMO = ['patchPumpkin', 'patchPumpkinY'];
 const NEED: Partial<Record<MissionId, number>> = { fridgeRaid: 3, yardSale: 3, toiletFlush: 2, visions: 6, munchies: 5, smashPots: 4, melonSmash: 3, eggBob: 2, shakeTrees: 5, appleBob: 3, ciderPress: 6, cowTip: 3, spillMilk: 3, lanternsOut: 6, pumpkinSmash: 5, snowballBob: 4, iceHole: 3 };
 /** Which props / critters a prank is about, and where they go. */
 /** Big pasture animals (they walk out on their own when the pasture gate is open). */
@@ -580,6 +582,20 @@ export class Round {
       const back = mine.find((p) => (p.banked || p.smashed || lost(p)) && !p.heldBy && !p.pooled && !inPocket(p));
       if (back) back.reset();
     }
+    // (user s54: "let me load a pumpkin or something nearby — after the mission there's nothing left") two pumpkins
+    // always wait beside each launcher: a burst one comes back there
+    for (const l of this.game.farm.pumpkins?.launchers() ?? []) {
+      const ammo = (p: Prop) => AMMO.includes(p.def?.id ?? '');
+      const at = l.ammoAt(0, new THREE.Vector3());
+      const near = props.filter((p) => ammo(p) && !p.banked && !p.smashed && !p.pooled && p.synced.currP.distanceTo(at) < 6);
+      if (near.length >= 2) continue;
+      const back = props.find((p) => ammo(p) && p.smashed && !p.heldBy && !p.pooled && !inPocket(p));
+      if (!back) continue;
+      back.reset();
+      const spot = l.ammoAt(near.length, new THREE.Vector3());
+      spot.y = G.terrain.height(spot.x, spot.z) + (back.half ?? 0.25) + 0.08;
+      back.body.setTranslation(spot, true); back.synced.capture(); back.synced.capture();
+    }
     // (user s53: "not enough eggs — respawn under a certain amount") the hens lay: under KEEP_MIN usable, one comes back
     for (const id in KEEP_MIN) {
       const mine = props.filter((p) => p.def?.id === id);
@@ -878,11 +894,11 @@ export class Round {
         case 'gateBreak': { const gt = near(((G.gates?.list ?? []) as Gate[]).filter((x) => x.state !== 'broken'), (x) => x.center); mark(i, gt?.markPos); return; }
         case 'lanternsOut': { const sp = near(g.farm.pumpkins?.litSpots() ?? [], (x) => x.markPos); mark(i, sp?.markPos); return; }
         case 'catapultBob': {   // (s52: catapult + mortar) Bob in a red X = that one's launcher; else the red X nearest to Bob (lure him there)
+          // (user s54: "the arrow isn't on the mortar, it's on a pumpkin in the field" — the red X lies on the prize
+          // pumpkin) the arrow sits on the launcher itself: the one Bob stands in the X of, else the nearest to me
           const ls = g.farm.pumpkins?.launchers() ?? [], hot = ls.find((l) => l.bobInZone());
-          if (hot) { mark(i, hot.spot.markPos); return; }
-          const bp = (G.farmer as { pos: THREE.Vector3 } | null)?.pos ?? L.pos;
-          const z = ls.slice().sort((a, b) => a.zoneAt.distanceToSquared(bp) - b.zoneAt.distanceToSquared(bp))[0];
-          if (z) mark(i, z.zoneAt, 0.5);
+          const z = hot ?? ls.slice().sort((a, b) => Math.hypot(a.x - L.pos.x, a.z - L.pos.z) - Math.hypot(b.x - L.pos.x, b.z - L.pos.z))[0];
+          if (z) mark(i, z.spot.markPos);
           return;
         }
         case 'pigLaunch': { const ls = (g.farm.pumpkins?.launchers() ?? []).slice().sort((a, b) => Math.hypot(a.x - L.pos.x, a.z - L.pos.z) - Math.hypot(b.x - L.pos.x, b.z - L.pos.z)); mark(i, ls[0]?.spot.markPos); return; }

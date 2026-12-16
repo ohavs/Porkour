@@ -33,7 +33,9 @@ const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export interface LobbyHooks {
-  play(): void; wardrobe(): void; shop(): void; online(): void; settings(): void; sound(): void; muted(): boolean;
+  play(): void; wardrobe(): void; shop(): void;
+  /** The top bar's Play tab: back from the wardrobe / shop page to the stage. */
+  home?(): void; online(): void; settings(): void; sound(): void; muted(): boolean;
   /** Online room: the party panel html + its wiring (null = not in a room); the big button ('start' | 'wait' | 'play'). */
   party(): string | null; wireParty(el: HTMLElement): void; playMode(): 'play' | 'start' | 'wait';
 }
@@ -57,7 +59,7 @@ export class LobbyUI {
     this.el.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation();
       const k = b.dataset.t;
-      if (k === 'wardrobe') h.wardrobe(); if (k === 'shop') h.shop(); if (k === 'online') h.online();
+      if (k === 'wardrobe') h.wardrobe(); if (k === 'shop') h.shop(); if (k === 'online') h.online(); if (k === 'play') h.home?.();
     }));
     document.getElementById('lPlay')!.addEventListener('click', (e) => { e.stopPropagation(); if (h.playMode() !== 'wait') h.play(); });
     document.getElementById('lSet')!.addEventListener('click', (e) => { e.stopPropagation(); h.settings(); });
@@ -150,6 +152,8 @@ export class LobbyUI {
   }
 
   show() { this.el.classList.add('show'); this.render(); }
+  /** Light the top bar's tab of the page that's showing (s54: the wardrobe / shop are pages, Fortnite style). */
+  setTab(k: string) { this.el.querySelectorAll<HTMLElement>('#lTabs [data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === (k === 'online' ? 'play' : k))); }
   hide() { this.el.classList.remove('show'); }
 
   private icons() {

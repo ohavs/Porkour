@@ -412,7 +412,8 @@
   /* wardrobe */
   #wardrobe { z-index: 12; }
   #wardrobe .panel { display:flex; gap: 18px; padding: 16px; width: min(980px, 94vw); height: min(620px, 86vh); box-sizing: border-box; }
-  #wPreview { flex: 0 0 42%; border-radius: 14px; background: radial-gradient(circle at 50% 40%, #fff3df, #f0c9a2); position:relative; overflow:hidden; }
+  #wLeft { flex: 0 0 42%; display:flex; flex-direction:column; gap: 10px; min-width: 0; }
+  #wPreview { flex: 1; min-height: 0; border-radius: 14px; background: radial-gradient(circle at 50% 40%, #fff3df, #f0c9a2); position:relative; overflow:hidden; }
   #wPreview canvas { width:100%; height:100%; display:block; }
   #wSide { flex: 1; display:flex; flex-direction:column; min-width:0; }
   #wTabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom: 10px; }
@@ -484,6 +485,59 @@
   #wItems .gd .ft { display:flex; align-items:center; gap: 8px; margin-top: 2px; }
   #wItems .gd .cnt { font-size: 14px; color: #e8f6c8; } #wItems .gd .cnt.zero { opacity: .45; }
   #wItems .gd .take { font-size: 12px; background: #b6e36a; color: #2c3a12; border-radius: 8px; padding: 1px 7px; text-shadow: none; }
+  /* (s54, user: "the wardrobe and the shop as tabs, exactly like Fortnite; big, tidy, pretty") — from the lobby they're full
+     pages under the top bar (its tab lit); in a round (pause menu) the same thing as a card. */
+  #wardrobe.page { top: 58px; background: radial-gradient(ellipse at 28% 45%, rgba(110,64,28,.94), rgba(30,15,5,.97) 70%); backdrop-filter: blur(6px); align-items: stretch; justify-content: stretch; }
+  #wardrobe.page .panel { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; outline: 0; border-radius: 0; background: none; box-shadow: none; padding: 20px 30px 18px; gap: 28px; overflow: hidden; }
+  #wardrobe.page #wLeft { flex-basis: 34%; }
+  #wardrobe.page.shopMode #wLeft { flex-basis: 27%; }
+  #wardrobe.page #wPreview { border: 4px solid #2a170b; box-shadow: 0 7px 0 rgba(0,0,0,.35), inset 0 0 0 3px rgba(255,209,102,.35); border-radius: 22px;
+    background: radial-gradient(ellipse at 50% 80%, #ffe7bf 0%, #f3c58f 38%, #c98952 100%); }
+  #wardrobe.page #wHead h2 { font-size: 46px; margin: 0 0 6px; }
+  #wardrobe.page #wSwitch, #wardrobe.page #wWallet { display: none; }
+  #wardrobe.page #wTabs button { font-size: 17px; padding: 7px 14px; border-radius: 12px; background: rgba(255,246,230,.1); }
+  #wardrobe.page #wItems { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 2px 6px 6px 2px; }
+  #wardrobe.page.shopMode #wItems { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 14px; }
+  #wardrobe.page #wItems button { border-radius: 16px; border-width: 3px; padding: 8px 8px 10px; box-shadow: 0 4px 0 rgba(0,0,0,.3); transition: transform .1s; }
+  #wardrobe.page #wItems button:hover { transform: translateY(-3px) scale(1.02); }
+  #wardrobe.page #wItems .nm { font-size: 16px; }
+  #wardrobe.page #wItems .pr { font-size: 16px; }
+  #wardrobe.page #wBottom { margin-top: 12px; }
+  /* the wardrobe's slots = big tiles with what I wear in each (Fortnite's locker) */
+  #wTabs.slots { gap: 10px; flex-wrap: nowrap; overflow-x: auto; padding: 2px 2px 6px; }
+  #wTabs.slots button { flex: 1 1 0; min-width: 78px; max-width: 120px; display:flex; flex-direction:column; align-items:center; gap: 4px; padding: 6px 6px 7px; border-radius: 14px;
+    border: 3px solid rgba(255,246,230,.14); background: rgba(0,0,0,.2); font-size: 14px; }
+  #wTabs.slots button .th { width: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden; display:block; background: radial-gradient(circle at 50% 40%, #fff3df, #f0c9a2); }
+  #wTabs.slots button .th img { width: 100%; height: 100%; display:block; object-fit: contain; } #wTabs.slots .th img:not([src]) { visibility: hidden; }
+  #wTabs.slots button.on { border-color: var(--gold); background: rgba(255,209,102,.18); transform: translateY(-2px); }
+  /* the shop: price tiers as colours (like rarities), a section per category */
+  #wItems button.t0 { --tier: radial-gradient(circle at 50% 30%, #f1e6d2, #b39f86); --tb: #c9b79e; }
+  #wItems button.t1 { --tier: radial-gradient(circle at 50% 30%, #b9f08a, #3f8f24); --tb: #8fd35a; }
+  #wItems button.t2 { --tier: radial-gradient(circle at 50% 30%, #8fd6ff, #2462b0); --tb: #5fb2f2; }
+  #wItems button.t3 { --tier: radial-gradient(circle at 50% 30%, #e2a6ff, #6b2bb0); --tb: #c27cf2; }
+  #wItems button.t4 { --tier: radial-gradient(circle at 50% 30%, #ffe08a, #c4610f); --tb: #ffc14d; }
+  #wardrobe.shopMode #wItems button[class*=" t"] .th, #wardrobe.shopMode #wItems button[class^="t"] .th { background: var(--tier); }
+  #wardrobe.shopMode #wItems button[class*=" t"], #wardrobe.shopMode #wItems button[class^="t"] { border-color: var(--tb); border-style: solid; }
+  #wardrobe.shopMode #wItems button.trying { box-shadow: 0 0 0 3px #b6e36a, 0 4px 0 rgba(0,0,0,.3); }
+  #wItems .wsec { grid-column: 1 / -1; font-family: Title; font-size: 24px; color: var(--gold); text-shadow: 0 2px 0 #2a170b; margin: 8px 0 -2px; display:flex; align-items:center; gap: 10px; }
+  #wItems .wsec::after { content: ''; flex: 1; height: 3px; border-radius: 3px; background: linear-gradient(90deg, rgba(255,209,102,.45), transparent); }
+  html[dir=rtl] #wItems .wsec::after { background: linear-gradient(270deg, rgba(255,209,102,.45), transparent); }
+  /* my looks (saved outfits): 5 slots under the preview */
+  #wLooks { display:flex; flex-direction:column; gap: 6px; }
+  #wardrobe.shopMode #wLooks { display: none; }
+  #wLooks .lh { font-family: Title; font-size: 20px; color: var(--gold); }
+  #wLooks .lrow { display:grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  #wLooks .look { position: relative; aspect-ratio: 1; border-radius: 14px; border: 3px solid rgba(255,246,230,.18); background: radial-gradient(circle at 50% 40%, #fff3df, #f0c9a2); padding: 0; overflow: hidden; }
+  #wLooks .look img { width: 100%; height: 100%; display:block; object-fit: contain; } #wLooks .look img:not([src]) { visibility: hidden; }
+  #wLooks .look.empty { background: rgba(0,0,0,.22); border-style: dashed; display:flex; align-items:center; justify-content:center; }
+  #wLooks .look.on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(255,209,102,.4); }
+  #wLooks .look:hover { border-color: rgba(255,209,102,.7); }
+  #wLooks .look em { position:absolute; top: 3px; inset-inline-start: 6px; font-style: normal; font-family: Title; font-size: 15px; color: #3b2412; opacity: .55; }
+  #wLooks .look .la { position:absolute; bottom: 3px; display:none; width: 26px; height: 26px; border-radius: 8px; border: 2px solid #2a170b; background: var(--cream); color: #3b2412;
+    font-size: 14px; line-height: 1; align-items:center; justify-content:center; padding: 0; cursor: pointer; }
+  #wLooks .look .la.sv { inset-inline-start: 3px; } #wLooks .look .la.dl { inset-inline-end: 3px; background: #f3b0a0; }
+  #wLooks .look:hover .la, #wLooks .look:focus-within .la { display:flex; }
+  @media (max-width: 1100px) { #wardrobe.page .panel { padding: 12px 14px; gap: 14px; } #wardrobe.page #wHead h2 { font-size: 34px; } }
   /* Hebrew (RTL, user 2026-12-09: "RTL everywhere"): text runs right-to-left (dir on <html>, flex rows flip by
      themselves, margins / paddings / text-align are logical), and the corner panels swap sides like a mirror. */
   html[dir=rtl] #status { left:auto; right:22px; }
@@ -549,7 +603,7 @@
 <div id="menu" class="overlay"><div class="panel txt" id="menuPanel"></div></div>
 <div id="lobby" class="overlay"></div>
 <div id="wardrobe" class="overlay"><div class="panel txt">
-  <div id="wPreview"></div>
+  <div id="wLeft"><div id="wPreview"></div><div id="wLooks"></div></div>
   <div id="wSide">
     <div id="wHead"><h2>Wardrobe</h2><div id="wWallet" class="wallet"></div></div>
     <div id="wTabs"></div>

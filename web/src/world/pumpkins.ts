@@ -36,6 +36,11 @@ export const PUMPKIN = {
 };
 
 const UP = new THREE.Vector3(0, 1, 0);
+/** A point in a launcher's own frame (+z = where it shoots) → world, on the ground. */
+function local(l: { x: number; z: number; yaw: number; y0: number }, lx: number, lz: number, out: THREE.Vector3) {
+  const c = Math.cos(l.yaw), s = Math.sin(l.yaw);
+  return out.set(l.x + lx * c + lz * s, l.y0, l.z - lx * s + lz * c);
+}
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), m1 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), s1 = new THREE.Vector3();
 const v3 = new THREE.Vector3(), q3 = new THREE.Quaternion(), q2b = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0);
 const c1 = new THREE.Color();
@@ -398,6 +403,9 @@ export class Mortar {
     G.uses.push({ near: (p: Pig) => this.canFire(p), icon: () => 'bang' });
     // the burning fuse is a flame: a fart next to it = a fireball
     G.flames.push({ r: 0.35, at: (o) => (this.fusing ? this.hole(o) : null) });
+    // (user s54: "I loaded it once, then every pumpkin burst") the bore is deep: a pumpkin dropped in hit its floor fast
+    // enough to splat — inside it, nothing bursts
+    G.cushions.push((px, py, pz) => this.inBore({ x: px, y: py, z: pz }, 0.4));
   }
   private zoneG: THREE.Group; zoneAt = new THREE.Vector3();
   /** Where it shoots (the middle of the red ring). */
@@ -409,6 +417,8 @@ export class Mortar {
   /** Bob is standing in the red ring. */
   bobInZone() { const f = G.farmer; return !!f && !f.asleep && Math.hypot(f.pos.x - this.zoneAt.x, f.pos.z - this.zoneAt.z) < PUMPKIN.zoneHit; }
   canFire(p: Pig) { return !p.held && !p.out && this.ready && Math.hypot(p.pos.x - this.x, p.pos.z - this.z) < 2.8; }
+  /** (s54) Where spare ammo waits (two spots beside the bed; world). */
+  ammoAt(i: number, out: THREE.Vector3) { return local(this, 2.0, -0.9 + i * 0.75, out); }
   /** The fuse is burning (every browser: from the synced fire time). */
   get fusing() { const e = G.time - this.fireT; return e >= 0 && e < PUMPKIN.fuse; }
 
@@ -665,8 +675,11 @@ export class Catapult {
     for (const a of [Math.PI / 4, -Math.PI / 4]) { const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.5, PUMPKIN.zoneHit * 1.4), zm); bar.rotation.set(-Math.PI / 2, 0, a); zg.add(bar); }
     zg.renderOrder = 4; this.zoneG = zg; scene.add(zg);
     this.zone(this.zoneAt);
-    // RMB next to it (empty hooves) = fire
+    // F next to it (empty hooves) = fire
     G.uses.push({ near: (p: Pig) => this.canFire(p), icon: () => 'aim' });
+    // the basket is soft: a pumpkin dropped / thrown in doesn't burst (user s54)
+    const bk = new THREE.Vector3();
+    G.cushions.push((px, py, pz) => { this.basket(bk); return Math.hypot(px - bk.x, pz - bk.z) < 0.95 && py > bk.y - 0.5 && py < bk.y + 2; });
   }
   private zoneG: THREE.Group; zoneAt = new THREE.Vector3();
   /** Where it shoots (the middle of the red ring). */
@@ -677,7 +690,15 @@ export class Catapult {
   }
   /** Bob is standing in the red ring. */
   bobInZone() { const f = G.farmer; return !!f && !f.asleep && Math.hypot(f.pos.x - this.zoneAt.x, f.pos.z - this.zoneAt.z) < PUMPKIN.zoneHit; }
-  canFire(p: Pig) { return !p.held && !p.out && this.ready && Math.hypot(p.pos.x - this.x, p.pos.z - this.z) < 2.6; }
+  /** F next to it (empty hooves) fires — anywhere around the frame, the basket's end too (user s54: "F, like the cannon"). */
+  canFire(p: Pig) {
+    if (p.held || p.out || !this.ready) return false;
+    const dx = p.pos.x - this.x, dz = p.pos.z - this.z, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    const lx = dx * c - dz * s, lz = dx * s + dz * c;
+    return Math.abs(lx) < 2.4 && lz > -4.4 && lz < 2.8;
+  }
+  /** (s54) Where spare ammo waits (two spots beside the basket; world). */
+  ammoAt(i: number, out: THREE.Vector3) { return local(this, 1.9, -1.9 - i * 0.75, out); }
 
   /** Where the basket rests (cocked), in world space. */
   basket(out = new THREE.Vector3()) {

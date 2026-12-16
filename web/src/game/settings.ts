@@ -14,6 +14,8 @@ export const SETTINGS = {
   /** The mission list on screen / the minimap under the timer (switches on the Tab map, s35). */
   hudList: true, minimap: true,
   outfit: null as Outfit | null,
+  /** (s54, user) saved outfit presets in the wardrobe: 5 slots. */
+  looks: [] as (Outfit | null)[],
   /** Coins + XP from finished rounds; what the shop sold me (game/shop.ts): items 'slot:id', gadget counts, the one I take along. */
   coins: 0, xp: 0,
   owned: [] as string[], gadgets: {} as Record<string, number>, loadout: '', shopInit: false,

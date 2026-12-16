@@ -406,7 +406,7 @@ export class Lobby {
     // (user s50) locked = friends get in only with an invitation (invite / an accepted join request / the link)
     const lock = host ? `<button class="chip small icn plock${r.locked ? ' on' : ''}" data-a="lock" role="switch" aria-checked="${!!r.locked}" title="${esc(t(r.locked ? 'net.lockedD' : 'net.openD'))}">${IC.lock}</button>`
       : r.locked ? `<span class="plock on" title="${esc(t('net.lockedD'))}">${IC.lock}</span>` : '';
-    return `<div class="ptitle">${t('lobby.room')} <b>${r.code}</b><button class="chip small icn" data-a="invite" title="${esc(t('net.copyInvite'))}">${ui('link', 20)}</button>${lock}</div>${slots}` +
+    return `<div class="ptitle">${t('lobby.room')} <b>${r.code}</b>${lock}</div>${slots}` +
       `<div id="lChat" class="pchat"></div><div class="prow"><input class="tin" id="lMsg" dir="auto" maxlength="160" placeholder="${esc(t('net.say'))}"><button class="chip small" data-a="say">↵</button></div>` +
       `<div class="prow"><input class="tin code" id="pCode" dir="ltr" maxlength="4" placeholder="${esc(t('net.joinFriend'))}"><button class="chip small icn" data-a="joinc">${ui('enter', 18)}</button></div>` +
       (online.peers.size > 1 ? `<button class="chip small icn" data-a="leave">${ui('exit', 18)}${t('lobby.leave')}</button>` : '');
@@ -425,7 +425,6 @@ export class Lobby {
         online.leave(); const u = new URL(location.href); u.searchParams.set('room', c); u.searchParams.delete('lobby'); location.href = u.toString(); return;
       }
       if (a === 'lock') { online.setRoom({ locked: !online.room?.locked }); return; }
-      if (a === 'invite') { const link = inviteLink(); navigator.clipboard?.writeText(link).then(() => { b.textContent = t('net.copied'); setTimeout(() => (b.textContent = t('net.copyInvite')), 1500); }, () => prompt(t('net.copyInvite'), link)); return; }
     }));
     el.querySelectorAll<HTMLElement>('[data-kick]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); online.kick(+b.dataset.kick!); }));
     el.querySelector<HTMLInputElement>('#lPub')?.addEventListener('change', (e) => online.setRoom({ public: (e.target as HTMLInputElement).checked }));

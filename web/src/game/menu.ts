@@ -5,7 +5,7 @@ import { PRESETS, PRESET_ORDER, detectPreset, presetOf, setTuned, type GfxOpts, 
 import { t, setLang, lang, LANGS, onLang, isRtl, type Lang, type Key } from '../i18n';
 import { SVG, ICONS } from './hud';
 import { online } from '../net/online';
-import { inviteLink } from '../net/lobby';
+import type { FriendsUI } from '../net/friends';
 import { level, xpForLevel, ownedOnly } from './shop';
 import { isOwner, canAdmin } from '../net/auth';
 import { desk, offerDesktop, DESKTOP_DOWNLOAD } from '../net/desktop';
@@ -71,7 +71,8 @@ const $ = (id: string) => document.getElementById(id)!;
 export class Menu {
   menuOpen = false;
   private advanced = false;
-  private page: 'settings' | 'audio' | 'controls' | 'exit' | 'quit' = 'settings';
+  private page: 'settings' | 'audio' | 'controls' | 'exit' | 'quit' | 'invite' = 'settings';
+  private inviteTick = 0;
   private menu = $('menu');
   private panel = $('menuPanel');
   private admin = $('admin');
@@ -81,6 +82,9 @@ export class Menu {
   /** The lobby screen's wallet / party needs a redraw. */
   onShopChanged?: () => void;
   onLeave?: () => void;
+  /** The friends card (main.ts): the invite page lists my friends from it. */
+  friends?: FriendsUI;
+  onFriends?: () => void;
 
   constructor(private game: Game) {
     $('bSound').addEventListener('click', () => this.toggleSound());
@@ -101,6 +105,8 @@ export class Menu {
     if (new URLSearchParams(location.search).has('admin')) setTimeout(() => this.toggleAdmin(), 50);
   }
 
+  /** The friends list changed: redraw the invite page if it's showing. */
+  refresh() { if (this.menuOpen && this.page === 'invite') this.renderMenu(); }
   get blocking() { return this.menuOpen || ADMIN.open || $('wardrobe').classList.contains('show'); }
 
   toggleSound() {
@@ -163,6 +169,7 @@ export class Menu {
     const play = this.game.mode === 'play', room = online.room;
     const exitKind: 'exit' | 'leave' | 'end' | null = room ? (online.isHost && play ? 'end' : 'leave') : play ? 'exit' : null;
     if (!exitKind && this.page === 'exit') this.page = 'settings';
+    if (!room && this.page === 'invite') this.page = 'settings';
     const tile = (b: string, icon: UiIcon, label: string, cls = '', tip = label) =>
       `<button class="ptile ${cls}" data-b="${b}" title="${tip.replace(/"/g, '&quot;')}">${ui(icon, 40)}<span>${label}</span></button>`;
     const pageTile = (p: typeof this.page, icon: UiIcon, label: Key) => tile('page:' + p, icon, t(label), this.page === p ? 'on' : '');
@@ -172,16 +179,25 @@ export class Menu {
       tile('wardrobe', 'shirt', t('pm.wardrobe'), '', t('menu.wardrobe')) +
       (canAdmin() ? tile('admin', 'wrench', t('pm.admin'), '', t('menu.admin')) : '') +
       `<div class="pspace"></div>` +
-      (room ? tile('invite', 'link', `${t('pm.invite')}<b>${room.code}</b>`, '', t('net.copyInvite')) : '') +
+      (room && this.friends ? tile('page:invite', 'people', t('pm.invite'), this.page === 'invite' ? 'on' : '', t('fr.invite')) : '') +
       (exitKind ? tile('page:exit', exitKind === 'exit' ? 'home' : 'exit', t(exitKind === 'exit' ? 'pm.exit' : exitKind === 'end' ? 'pm.end' : 'pm.leave'),
         'exit' + (this.page === 'exit' ? ' on' : ''), t(exitKind === 'exit' ? 'menu.toLobby' : exitKind === 'end' ? 'net.endGame' : 'net.leave')) : '') +
       tile('page:quit', 'power', t('desk.quit'), 'exit' + (this.page === 'quit' ? ' on' : '')) +   // (user s37: in the browser too)
       `</nav>`;
     const body = this.page === 'controls' ? this.controlsPage() : this.page === 'exit' ? this.exitPage(exitKind!, play)
-      : this.page === 'quit' ? this.quitPage() : this.page === 'audio' ? this.audioPage() : this.settingsPage();
+      : this.page === 'quit' ? this.quitPage() : this.page === 'audio' ? this.audioPage() : this.page === 'invite' ? this.invitePage() : this.settingsPage();
     this.panel.classList.add('pause');
     this.panel.innerHTML = rail + `<section class="ppage">${body}</section>`;
     this.wireMenu();
+    if (this.page === 'invite') this.friends?.wireInvite(this.panel);
+    clearTimeout(this.inviteTick);
+    if (this.page === 'invite' && this.friends?.ticking()) this.inviteTick = window.setTimeout(() => { if (this.menuOpen && this.page === 'invite') this.renderMenu(); }, 1000);
+  }
+
+  /** Invite (user s54): my friends, who's online, invite them to this room — no link any more. */
+  private invitePage() {
+    return `<h2>${t('pm.invite')} <b dir="ltr">${online.room?.code ?? ''}</b></h2>` + (this.friends?.inviteHtml() ?? '') +
+      `<div class="btns"><button class="chip small icn" data-b="friendsCard">${ui('plus', 20)}${ui('people', 20)}${t('fr.title')}</button></div>`;
   }
 
   /** Settings: one icon + one word + one control per row; everything else under "More". Switches, not On / Off words. */
@@ -304,7 +320,7 @@ export class Menu {
       }
       if (k === 'wardrobe') { this.close(false); this.onWardrobe?.(); }
       if (k === 'admin') { this.close(false); this.toggleAdmin(); }
-      if (k === 'invite') navigator.clipboard?.writeText(inviteLink()).then(() => this.game.hud.toast(t('net.copied'), 1.2, '', 'check'));
+      if (k === 'friendsCard') { this.close(false); this.onFriends?.(); }
       if (k === 'exitNo') { this.page = 'settings'; this.renderMenu(); }
       if (k === 'quitYes') {
         if (online.room) online.bye();
