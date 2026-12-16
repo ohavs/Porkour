@@ -2796,7 +2796,7 @@ export class Farmer {
     this.hit(r >= 0.75 ? BOB.knockdown + 10 : BOB.stagger + 10, v2.copy(dir));
   }
 
-  /** Farm 4's catapult landed a shot on him (a pumpkin, a hen, a pig…): knocked silly (stagger: drops a pig he carries). */
+  /** Farm 4's mortar landed a shot on him (a pumpkin, a hen, a pig…): knocked silly (stagger: drops a pig he carries). */
   catapulted(): boolean {
     if (this.asleep || this.state === 'off' || this.state === 'away') return false;
     if ((this.hitBy.get('catapult') ?? -10) > this.now - 1.5) return false;

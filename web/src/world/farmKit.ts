@@ -66,7 +66,7 @@ export interface FarmBuild {
   orchard?: Orchard; bees?: Bees;
   /** Farm 3: the bull's brain, milk churns + spilled milk, cow tipping (one synced entity). */
   dairy?: Dairy;
-  /** Farm 4: jack-o'-lanterns (lit pools, snuffed / relit) + the catapult (one synced entity). */
+  /** Farm 4: jack-o'-lanterns (lit pools, snuffed / relit) + the mortar (one synced entity). */
   pumpkins?: Pumpkins;
   /** Farm 5: ice + the fishing hole, footprints, snowballs, the prize snowman (one synced entity). */
   winter?: Winter;
