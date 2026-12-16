@@ -13,6 +13,8 @@ import {
 } from './shop';
 
 const $ = (id: string) => document.getElementById(id)!;
+/** A saved look as a key (thumbnail cache / CSS selector safe): the slots' ids joined by '|'. */
+const LOOK_KEYS = ['skin', 'hat', 'hair', 'face', 'eyes', 'neck', 'back'] as const;
 type Tab = Slot | 'gadget' | 'all';
 /** (s44) The same overlay twice: the wardrobe (my clothes per slot) and the shop (s46: every item, all of them / per slot by
  *  price, owned ones ticked; gadgets). */
@@ -48,7 +50,11 @@ export class Wardrobe {
   private flash = '';
   /** Item thumbnails: a small offscreen renderer draws the pig wearing just that item, close up (cached data URLs). */
   private thumbR?: THREE.WebGLRenderer; private thumbScene = new THREE.Scene(); private thumbCam = new THREE.PerspectiveCamera(26, 1, 0.05, 30);
-  private thumbPig?: PigVisual; private thumbs = new Map<string, string>(); private queue: { key: string; slot: Slot | 'gadget'; id: string }[] = [];
+  private thumbPig?: PigVisual; private thumbs = new Map<string, string>(); private queue: { key: string; slot: Slot | 'gadget' | 'look'; id: string }[] = [];
+  /** (s54) opened from the lobby = a full page under the top bar (its tab lit), Fortnite style; from the pause menu = a card. */
+  private page = false;
+  /** The lobby's top-bar tab to light: 'wardrobe' / 'shop' while a page is open, null when it closes. */
+  onTab?: (tab: Mode | null) => void;
   onChange?: (o: Outfit) => void;
   onClose?: () => void;
   /** Coins / loadout changed (title wallet, online outfit message). */
@@ -65,15 +71,17 @@ export class Wardrobe {
     });
     $('wRandom').addEventListener('click', () => { this.trying = null; this.set(this.randomOwned()); });
     // (s45) wardrobe ↔ shop
-    $('wSwitch').addEventListener('click', () => this.open(undefined, this.mode === 'shop' ? 'wardrobe' : 'shop'));
+    $('wSwitch').addEventListener('click', () => this.open(undefined, this.mode === 'shop' ? 'wardrobe' : 'shop', this.page));
     onLang(() => { if (this.isOpen) this.render(); });
   }
   /** The progress changed elsewhere (another device): redraw prices / owned marks. */
   refresh() { this.outfit = ownedOnly(this.outfit); this.render(); }
   get isOpen() { return this.el.classList.contains('show'); }
 
-  open(tab?: Tab, mode: Mode = 'wardrobe') {
+  open(tab?: Tab, mode: Mode = 'wardrobe', page?: boolean) {
     document.exitPointerLock?.();
+    this.page = page ?? (this.isOpen ? this.page : false);
+    this.el.classList.toggle('page', this.page);
     if (this.mode === 'wardrobe' && !['all', 'gadget'].includes(this.tab)) this.wardTab = this.tab as Slot;
     this.mode = mode;
     this.tab = tab ?? (mode === 'shop' ? 'all' : this.wardTab);
@@ -82,6 +90,7 @@ export class Wardrobe {
     this.el.classList.add('show');
     if (!this.renderer) this.setup();
     this.render();
+    this.onTab?.(this.page ? mode : null);
     const loop = () => { this.frame(); this.raf = requestAnimationFrame(loop); };
     cancelAnimationFrame(this.raf); loop();
   }
@@ -95,6 +104,7 @@ export class Wardrobe {
       if (this.thumbPig) this.thumbScene.remove(this.thumbPig.root);
       this.thumbScene.clear(); this.thumbPig = undefined; this.queue = [];
     }
+    this.onTab?.(null);
     this.onClose?.();
   }
 
@@ -154,13 +164,13 @@ export class Wardrobe {
     return o;
   }
 
-  private thumbKey(slot: Slot | 'gadget', id: string) { return `${slot}:${id}:${slot === 'skin' || slot === 'gadget' ? '' : this.outfit.skin}`; }
+  private thumbKey(slot: Slot | 'gadget' | 'look', id: string) { return `${slot}:${id}:${slot === 'skin' || slot === 'gadget' || slot === 'look' ? '' : this.outfit.skin}`; }
 
   /** Draw one item on a bare pig (current skin), framed on the item, into a data URL (gadgets: the gadget alone). */
-  private makeThumb(q: { key: string; slot: Slot | 'gadget'; id: string }) {
+  private makeThumb(q: { key: string; slot: Slot | 'gadget' | 'look'; id: string }) {
     if (!this.thumbR) {
       this.thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-      this.thumbR.setPixelRatio(1); this.thumbR.setSize(150, 150, false);
+      this.thumbR.setPixelRatio(1); this.thumbR.setSize(220, 220, false);
       this.thumbR.outputColorSpace = THREE.SRGBColorSpace;
       this.thumbScene.add(new THREE.HemisphereLight(0xfff4e6, 0x9a7a5a, 1.7));
       const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(2, 4, 3); this.thumbScene.add(sun);
@@ -171,6 +181,16 @@ export class Wardrobe {
     const pig = this.thumbPig!;
     if (q.slot === 'gadget') { this.gadgetThumb(q); return; }
     pig.root.visible = true;
+    if (q.slot === 'look') {   // a saved look: the whole pig in it, front three-quarters
+      const v = q.id.split('|'), o = defaultOutfit();
+      LOOK_KEYS.forEach((k, i) => (o[k] = v[i] ?? ''));
+      pig.setOutfit(o);
+      pig.update({ speed: 0, grounded: true, vy: 0, standing: false, mode: 'normal', sprinting: false, muddy: 0, holding: false, charging: 0, dt: 1, t: 0 });
+      pig.root.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromCenterAndSize(pig.root.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.62, 0.2)), new THREE.Vector3(0.9, 1.15, 1.3));
+      this.shoot(q.key, b, new THREE.Vector3(0.75, 0.3, 1), 0.92);
+      return;
+    }
     const o: Outfit = { skin: q.slot === 'skin' ? q.id : this.outfit.skin, hat: '', hair: '', face: '', eyes: '', neck: '', back: '' };
     if (q.slot !== 'skin') o[q.slot] = q.id;
     pig.setOutfit(o);
@@ -209,13 +229,41 @@ export class Wardrobe {
     this.thumbR!.render(this.thumbScene, this.thumbCam);
     const url = this.thumbR!.domElement.toDataURL('image/png');
     this.thumbs.set(key, url);
-    document.querySelectorAll<HTMLImageElement>(`#wItems img[data-k="${key}"]`).forEach((img) => (img.src = url));
+    this.el.querySelectorAll<HTMLImageElement>(`img[data-k="${key}"]`).forEach((img) => (img.src = url));
   }
 
-  private thumb(slot: Slot | 'gadget', id: string) {
+  private thumb(slot: Slot | 'gadget' | 'look', id: string) {
     const key = this.thumbKey(slot, id), src = this.thumbs.get(key);
     if (!src && !this.queue.some((q) => q.key === key)) this.queue.push({ key, slot, id });
     return `<span class="th"><img data-k="${key}" alt="" ${src ? `src="${src}"` : ''}></span>`;
+  }
+  /** A price tier as a colour (like rarities): free · ≤ 300 · ≤ 1,000 · ≤ 3,000 · more. */
+  private tier(slot: Slot, id: string) { const p = priceOf(slot, id); return p <= 0 ? 't0' : p <= 300 ? 't1' : p <= 1000 ? 't2' : p <= 3000 ? 't3' : 't4'; }
+
+  /** (s54, user) my looks: 5 saved outfits under the preview — click = wear it, 💾 = save the current one there, 🗑 = delete. */
+  private renderLooks() {
+    const box = $('wLooks');
+    if (this.mode === 'shop') { box.innerHTML = ''; return; }
+    const looks = SETTINGS.looks ?? [], cur = LOOK_KEYS.map((k) => this.outfit[k] ?? '').join('|');
+    const esc = (s: string) => s.replace(/"/g, '&quot;');
+    box.innerHTML = `<div class="lh">${t('wr.looks')}</div><div class="lrow">` + [0, 1, 2, 3, 4].map((i) => {
+      const o = looks[i];
+      if (!o) return `<button class="look empty" data-lk="${i}" data-la="save" title="${esc(t('wr.lookSave'))}">${ui('plus', 28)}</button>`;
+      const j = LOOK_KEYS.map((k) => o[k] ?? '').join('|');
+      return `<div class="look${j === cur ? ' on' : ''}" data-lk="${i}" data-la="wear" role="button" tabindex="0" title="${esc(t('wr.lookWear'))}"><em>${i + 1}</em>` +
+        `${this.thumb('look', j).replace('<span class="th">', '').replace('</span>', '')}` +
+        `<button class="la sv" data-lk="${i}" data-la="save" title="${esc(t('wr.lookOver'))}">💾</button><button class="la dl" data-lk="${i}" data-la="del" title="${esc(t('wr.lookDel'))}">🗑</button></div>`;
+    }).join('') + '</div>';
+    box.querySelectorAll<HTMLElement>('[data-la]').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const i = Number(b.dataset.lk), a = b.dataset.la, list = [...(SETTINGS.looks ?? [])];
+      while (list.length < 5) list.push(null);
+      if (a === 'save') list[i] = { ...this.outfit };
+      if (a === 'del') list[i] = null;
+      SETTINGS.looks = list; saveSettings();
+      if (a === 'wear' && list[i]) { this.trying = null; this.set({ ...defaultOutfit(), ...list[i]! }); return; }
+      this.render();
+    }));
   }
   /** Price / level tag under an item the player doesn't own. */
   private tag(slot: Slot, id: string) {
@@ -234,8 +282,13 @@ export class Wardrobe {
     const all: Tab[] = shop ? ['all', ...SLOTS, 'gadget'] : [...SLOTS];
     const name = (k: Tab) => k === 'all' ? t('shop.all') : t(('w.cat.' + k) as Key);
     const every = allItems(), got = every.filter((i) => isOwned(i.slot, i.id)).length;
-    tabs.innerHTML = all.map((s) => `<button data-t="${s}" class="${s === this.tab ? 'on' : ''}${s === 'gadget' ? ' gt' : ''}">${name(s)}</button>`).join('') +
+    this.queue = [];
+    tabs.classList.toggle('slots', !shop);
+    const pvNow = this.preview();
+    tabs.innerHTML = all.map((s) => `<button data-t="${s}" class="${s === this.tab ? 'on' : ''}${s === 'gadget' ? ' gt' : ''}">` +
+      (shop ? '' : this.thumb(s as Slot, pvNow[s as Slot] ?? '')) + `${name(s)}</button>`).join('') +
       (shop ? `<span id="wCount" dir="ltr" title="${t('shop.owned')}">✓ ${got} / ${every.length}</span>` : '');
+    this.renderLooks();
     $('wRandom').style.display = shop ? 'none' : '';
     $('wSwitch').innerHTML = shop ? `${ui('shirt', 22)}<span>${t('wr.title')}</span>` : `${ui('cart', 22)}<span>${t('shop.title')}</span>`;
     tabs.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => {
@@ -244,12 +297,11 @@ export class Wardrobe {
       this.render();
     }));
     const items = $('wItems');
-    this.queue = [];
     items.classList.toggle('gadgets', this.tab === 'gadget');
     if (this.tab === 'gadget') { this.renderGadgets(items); return; }
     const pv = this.preview();
     let html = '';
-    const card = (slot: Slot, id: string, name: string, cls = '') => {
+    const card = (slot: Slot, id: string, name: string, cls = shop ? this.tier(slot, id) : '') => {
       const own = isOwned(slot, id), tr = this.trying?.slot === slot && this.trying.id === id;
       return `<button data-s="${slot}" data-i="${id}" class="${cls}${id === pv[slot] && (id || slot === this.tab) ? ' on' : ''}${own ? (shop ? ' got' : '') : ' locked'}${tr ? ' trying' : ''}">` +
         `${this.thumb(slot, id)}<span class="nm">${name}</span>${this.tag(slot, id)}</button>`;
@@ -260,7 +312,9 @@ export class Wardrobe {
       const list = tab === 'all' ? every : every.filter((i) => i.slot === tab);
       const free = (i: { slot: Slot; id: string }) => priceOf(i.slot, i.id) === 0;
       list.sort((a, b) => Number(free(a)) - Number(free(b)) || priceOf(a.slot, a.id) - priceOf(b.slot, b.id) || levelFor(a.slot, a.id) - levelFor(b.slot, b.id));
-      for (const it of list) html += card(it.slot, it.id, t(labelKey(it.slot, it.id)));
+      // (s54) "All" = a section per category, like a shop's shelves
+      if (tab === 'all') for (const sl of SLOTS) { const part = list.filter((i) => i.slot === sl); if (part.length) html += `<div class="wsec">${name(sl)}</div>` + part.map((it) => card(it.slot, it.id, t(labelKey(it.slot, it.id)))).join(''); }
+      else for (const it of list) html += card(it.slot, it.id, t(labelKey(it.slot, it.id)));
     } else if (tab !== 'all') {
       // (s45, user) the wardrobe = only what I have; the rest = one tile that opens the shop
       const ids = tab === 'skin' ? Object.keys(SKINS) : ITEMS[tab].map((i) => i.id);
@@ -270,7 +324,7 @@ export class Wardrobe {
       if (more) html += `<button class="more" id="wMore" title="${t('shop.more')}"><span class="th">${ui('cart', 46)}</span><span class="nm">${t('shop.more')}</span><span class="pr" dir="ltr">+${more}</span></button>`;
     }
     items.innerHTML = html;
-    $('wMore')?.addEventListener('click', () => this.open('all', 'shop'));
+    $('wMore')?.addEventListener('click', () => this.open('all', 'shop', this.page));
     items.querySelectorAll<HTMLElement>('button[data-s]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.i ?? '', tab = b.dataset.s as Slot;
       this.flash = '';

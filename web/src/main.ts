@@ -161,10 +161,12 @@ async function boot() {
   (window as any).__online = online; (window as any).__lobby = lobby;
   const ui = new LobbyUI({
     play: () => { audio.unlock(); if (lobby.inRoom) { if (online.isHost) lobby.action('start'); } else start(); },
-    wardrobe: () => { audio.unlock(); wardrobe.open(); },
-    shop: () => { audio.unlock(); wardrobe.open(undefined, 'shop'); },
-    online: () => { audio.unlock(); if (online.me || lobby.always) friends.open(); else lobby.open(); },
-    settings: () => game.menu.open(),
+    wardrobe: () => { audio.unlock(); wardrobe.open(undefined, 'wardrobe', true); },
+    shop: () => { audio.unlock(); wardrobe.open(undefined, 'shop', true); },
+    home: () => { if (wardrobe.isOpen) wardrobe.close(); },
+    // (the wardrobe page lies over the stage: the friends card / settings close it first, like another tab)
+    online: () => { audio.unlock(); if (wardrobe.isOpen) wardrobe.close(); if (online.me || lobby.always) friends.open(); else lobby.open(); },
+    settings: () => { if (wardrobe.isOpen) wardrobe.close(); game.menu.open(); },
     sound: () => game.menu.toggleSound(),
     muted: () => audio.muted,
     party: () => (lobby.inRoom ? lobby.partyHtml() : null),
@@ -172,6 +174,7 @@ async function boot() {
     playMode: () => (!lobby.inRoom ? 'play' : online.isHost ? 'start' : 'wait'),
   });
   (window as any).__lobbyUI = ui;
+  wardrobe.onTab = (k) => ui.setTab(k ?? 'play');
   import('./game/saves').then((m) => ((window as any).__saves = m));
   onProfile(() => { if (isOwner() && ownerPerks()) ui.render(); });
   wardrobe.onShop = () => { ui.render(); sendOutfit(); };
