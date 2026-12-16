@@ -212,7 +212,7 @@ Dead by Daylight, Party Animals.
   (the web settings show a "PC app" download row on Windows). Installed apps update themselves (s37, user: "updates only
   from inside the game, never the wizard again"): electron-updater checks at start + hourly, downloads while you play
   (`desk:update` → `game/deskUpdate.ts` chip at the top: ⬇ "updating while you play" % → ✓ ready + Restart =
-  `quitAndInstall(silent, run after)`); not pressed = silent install on quit. Old shells (1.0.0) lack `onUpdate`. Shell change = bump `desktop/package.json` version. Unsigned → SmartScreen "More info → Run anyway". Local
+  `quitAndInstall(silent, run after)`); not pressed = silent install on quit. Old shells (1.0.0) lack `onUpdate`. **s54 (user: ShadowPlay / Radeon didn't see a game)**: `cfg.capture` (default on, settings → More "Recorders see a game", next start) = `in-process-gpu` + `disable-direct-composition` (draws into a plain swap chain in Porkour.exe = what Steam's Electron games do for the overlay; untested on real Windows). Shell change = bump `desktop/package.json` version. Unsigned → SmartScreen "More info → Run anyway". Local
   test: `cd desktop && npm i && node node_modules/electron/install.js`, then Playwright `_electron` under `xvfb-run`
   (scratchpad `desk/etest*.cjs`; `PORKOUR_DEBUG=1` prints the login URL).
 - **Performance (2026-11-13, s51)** — scale by *kinds*, not copies; keep it this way when adding content (s51: shadow casters + far small things are culled per frame in `Gfx.cullShadows` — instanced meshes only when static (`userData.st`, set by `instanceStatic` / `Forest.finish`: moving ones have stale bounds); new characters: keep sphere segments modest, ≤ ~20 × 14):
@@ -671,6 +671,8 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    s53 (2): **nap** every ~4 min for 40 s (timer 💤 / ⏳), only a noise ≤ 4.5 m wakes him (2.5 s later), hard swinging
    5 s; **eggs**: 8 per farm (3 more, no rng), `fragile` 7.5 (a drop / bump doesn't break them), the hens lay: under 5
    about, a smashed one comes back (`KEEP_MIN` in round.ts).
+   Session 54 (user: ShadowPlay / Radeon don't take Porkour for a game): ✅ PC app 1.2.0 draws like a game (see the
+   Desktop paragraph); tips given: NVIDIA Desktop capture, Radeon → Gaming → Add a game, Xbox Game Bar Win+Alt+R.
    **NEXT**: (C) only with the user: Render cleanup, a real controller, the font, the PC app on real Windows, Tripo key,
    missing sounds, GPL sounds / signing before a commercial release. Otherwise: wait for the user's next list.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
@@ -971,7 +973,10 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
-- **Session 53 (new)**: the pie (and eggs / apples) thrown at Bob counts again · a 🥧 countdown over the oven ·
+- **Session 54 (new)**: **PC app 1.2.0** (updates itself): does ShadowPlay (Alt+F9 / Alt+F10) record Porkour now
+  without Desktop capture? Radeon: does it show Porkour as a game / save clips in a Porkour folder? Anything broken
+  (black screen, lower FPS)? → settings → More → "זיהוי כמשחק להקלטה" off.
+- **Session 53**: the pie (and eggs / apples) thrown at Bob counts again · a 🥧 countdown over the oven ·
   phone: the ☎️ sign shows ⏳ when the call is due but Bob is busy, then it rings · on the phone (16–19 s) he only glances
   round — walk up and fart / ram / punch him. Easy enough now? Too easy? · **nap**: every ~4 min for 40 s, he doesn't
   wake from far-off noise — enough time to reach and flip him? · **eggs**: 8 by the coop, sturdier, new ones show up

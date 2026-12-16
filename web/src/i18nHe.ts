@@ -1188,6 +1188,8 @@ export const HE: Record<Key, string> = {
   "desk.waiting": "תמשיך בדפדפן…",
   "desk.uncapped": "FPS ללא הגבלה",
   "desk.uncappedD": "בלי הגבלת פריימים, V-Sync כבוי (מהפעם הבאה שתפתח את המשחק)",
+  "desk.capture": "זיהוי כמשחק להקלטה",
+  "desk.captureD": "ShadowPlay / Radeon / Steam יקליטו את Porkour כמשחק (מהפעם הבאה שתפתח את המשחק)",
   "desk.quit": "סגירת המשחק",
   "desk.quitQ": "לסגור את המשחק?",
   "desk.get": "אפליקציה למחשב",
