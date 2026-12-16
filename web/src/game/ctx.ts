@@ -35,7 +35,7 @@ export interface Cloud { x: number; y: number; z: number; r: number; until: numb
   /** A fart (s25): who let it go and when — a fresh one next to a flame goes up in a fireball (`world/fireball.ts`). */
   by?: any; born?: number; lit?: boolean }
 /** Something burning (s25): where it is now (null = not burning), how far it reaches (m). Fart + flame = fireball. */
-export interface Flame { at(out: THREE.Vector3): THREE.Vector3 | null; r: number }
+export interface Flame { at(out: THREE.Vector3): THREE.Vector3 | null; r: number; /** A BBQ grill: the fireball missions' arrow points at the nearest one. */ grill?: boolean }
 /** Things the HUD / round logic react to. */
 export interface GameEvent { type: string; why?: string; who?: any; text?: string }
 

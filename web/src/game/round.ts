@@ -893,9 +893,10 @@ export class Round {
           if (pc) mark(i, pc.pr.obj.position, pc.pr.half);
           return;
         }
-        case 'fireball': case 'fireballBob': {   // the nearest thing burning (the grill is always lit)
+        case 'fireball': case 'fireballBob': {   // the nearest BBQ grill (always lit; user s52: not a lantern / the stove…), else the nearest flame
           let best: THREE.Vector3 | null = null, bd = Infinity;
-          for (const fl of G.flames) { const p = fl.at(new THREE.Vector3()); if (!p) continue; const d = p.distanceToSquared(L.pos); if (d < bd) { bd = d; best = p; } }
+          const grills = G.flames.some((fl) => fl.grill);
+          for (const fl of G.flames) { if (grills && !fl.grill) continue; const p = fl.at(new THREE.Vector3()); if (!p) continue; const d = p.distanceToSquared(L.pos); if (d < bd) { bd = d; best = p; } }
           if (best) mark(i, best.setY(best.y + 0.6));
           return;
         }

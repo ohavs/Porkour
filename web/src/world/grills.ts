@@ -29,7 +29,7 @@ export function placeGrills(scene: THREE.Scene, nav: Nav, F: Rect, stash: THREE.
     bomb.y = G.terrain.height(bomb.x, bomb.z);
     out.push({ at: s.at, bomb });
     const top = s.at.clone().setY(s.at.y + 0.95);
-    G.flames.push({ r: 0.9, at: (o) => o.copy(top) });
+    G.flames.push({ r: 0.9, grill: true, at: (o) => o.copy(top) });
   }
   return out;
 }
