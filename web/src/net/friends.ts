@@ -30,6 +30,8 @@ export class FriendsUI {
   private confirmDel = '';
   private tick = 0;
   isOpen = false;
+  /** Something on the friends list changed (the pause menu's invite page redraws). */
+  onChange: (() => void) | null = null;
 
   constructor(private game: Game, private opts: { connect: () => void; join?: (code: string) => boolean }) {
     this.el.id = 'friends'; this.el.className = 'overlay txt';
@@ -42,7 +44,7 @@ export class FriendsUI {
       // (search results follow: a request accepted = a friend now)
       const f = online.friends;
       if (f && this.results) for (const r of this.results) r.rel = r.rel === 'me' ? 'me' : f.list.some((x) => x.num === r.num) ? 'friend' : f.outq.some((x) => x.num === r.num) ? 'out' : f.inq.some((x) => x.num === r.num) ? 'in' : 'none';
-      this.badge(); if (this.isOpen) this.render();
+      this.badge(); if (this.isOpen) this.render(); this.onChange?.();
     });
     online.on('welcome', (m) => { if (m.you?.google && m.you.name) adoptName(m.you.name); if (this.isOpen) this.render(); });
     online.on('fsearch', (m) => { this.results = m.list; this.searchMsg = m.list.length ? '' : t('fr.none'); if (this.isOpen) this.render(); });
@@ -89,6 +91,7 @@ export class FriendsUI {
       case 'guest': break;
     }
     if (this.isOpen) this.render();
+    this.onChange?.();
   }
 
   // ---------------------------------------------------------------- popups (invite / join request / friend request)
@@ -181,7 +184,26 @@ export class FriendsUI {
       : r.rel === 'friend' ? `<span class="fst">🤝</span>` : `<span class="dim">(${t('net.you')})</span>`;
     return `<div class="frow2">${avatar(r.picture, r.name)}<i class="fdot ${r.online ? 'on' : ''}"></i><span class="fname">${esc(r.name)}<small dir="ltr">#${r.num}</small></span>${btn}</div>`;
   }
-  private friendRow(x: Friend) {
+  /**
+   * The pause menu's invite page (user s54: "invite friends right from here, and see who's online"): my friends, online
+   * ones first, invite / ask to join, no search or delete (those stay on the friends card: `data-fa=open`).
+   */
+  inviteHtml() {
+    const f = online.friends;
+    if (!online.me) return `<p class="lw">${t('net.connecting')}</p>`;
+    if (!f || f.guest || !f.me) return `<p class="lw">${t('fr.needGoogle')}</p>`;
+    const list = [...f.list].sort((a, b) => Number(b.online) - Number(a.online));
+    return `<div class="fsec">${t('fr.title')} <span class="dim">${f.list.filter((x) => x.online).length}/${f.list.length}</span></div>` +
+      `<div class="flist">${list.length ? list.map((x) => this.friendRow(x, true)).join('') : `<div class="dim fmsg">${t('fr.empty')}</div>`}</div>`;
+  }
+  /** Resting buttons count down: true while one does (the menu redraws each second meanwhile). */
+  ticking() { return [...this.notes.values()].some((n) => n.until > Date.now() - 1000); }
+  wireInvite(el: HTMLElement) {
+    const each = (attr: string, f: (num: string) => void) => el.querySelectorAll<HTMLElement>(`[data-${attr}]`).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); f(b.getAttribute('data-' + attr)!); }));
+    each('inv', (n) => { online.fr('invite', { num: n }); this.notes.set(n, { k: 'invited', at: Date.now(), until: Date.now() + 2000 }); this.onChange?.(); });
+    each('ask', (n) => { online.fr('ask', { num: n }); this.notes.set(n, { k: 'asked', at: Date.now(), until: Date.now() + 2000 }); this.onChange?.(); });
+  }
+  private friendRow(x: Friend, compact = false) {
     const inMine = !!x.room?.mine, mine = online.room;
     const where = !x.online ? t('fr.offline') : inMine ? t('fr.inMine') : x.room ? `${x.room.state === 'playing' ? t('fr.playing') : t('fr.inLobby')} · ${x.room.players}/${x.room.max}` : t('fr.online');
     let acts = '';
@@ -195,7 +217,7 @@ export class FriendsUI {
     const del = this.confirmDel === x.num;
     return `<div class="frow2 ${x.online ? '' : 'dimrow'}">${avatar(x.picture, x.name)}<i class="fdot ${x.online ? 'on' : ''}"></i>` +
       `<span class="fname">${esc(x.name)}<small><span dir="ltr">#${x.num}</span> · ${where}</small></span>${acts}` +
-      `<button class="chip sm fdel${del ? ' warn' : ''}" data-del="${x.num}" title="${esc(t('fr.remove'))}">${del ? '?' : '🗑'}</button></div>`;
+      (compact ? '</div>' : `<button class="chip sm fdel${del ? ' warn' : ''}" data-del="${x.num}" title="${esc(t('fr.remove'))}">${del ? '?' : '🗑'}</button></div>`);
   }
   private wire() {
     const el = this.el, q = (s: string) => el.querySelector<HTMLInputElement>(s);

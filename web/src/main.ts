@@ -156,6 +156,8 @@ async function boot() {
   // friends (s35): the top bar's 👥 button, the party's free seats; popups for invites / join requests anywhere
   const friends = new FriendsUI(game, { connect: () => lobby.always ? undefined : lobby.open(), join: (c) => lobby.joinIn(c) });
   game.menu.onLeave = () => lobby.leaveGame();
+  game.menu.friends = friends; game.menu.onFriends = () => friends.open();
+  friends.onChange = () => { if (game.menu.menuOpen) game.menu.refresh(); };
   (window as any).__online = online; (window as any).__lobby = lobby;
   const ui = new LobbyUI({
     play: () => { audio.unlock(); if (lobby.inRoom) { if (online.isHost) lobby.action('start'); } else start(); },
