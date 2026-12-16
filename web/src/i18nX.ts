@@ -202,6 +202,7 @@ export const EN_X = {
   'key.use': 'Use it (switch on, ring, sit…)', 'cx.use': 'Use', 'help.use': 'Use what is in front of you: switch it on, ring the bell, sit down…',
   'a.jeep': "Bob's jeep", 'a.jeepKey': 'Car key in my hooves', 'a.jeepGo': 'Everyone in: start', 'a.jeepRing': 'Jeep to the next ring', 'a.jeepWreck': 'Wreck the jeep', 'a.jeepTp': 'Teleport: the jeep',
   'm.carHeist': "Steal Bob's jeep (the key's in his bedroom), all aboard, drive through every ring", 'item.carKey': "Bob's car key", 'bob.toCar': 'Bob is running to his pickup', 'bob.carChase': 'Bob is chasing you in his pickup!', 'e.carWreck': 'The jeep is wrecked!',
+  'a.mortar': 'Mortar', 'a.mortarMe': 'Into the mortar', 'a.mortarFire': 'Fire the mortar', 'a.mortarBob': 'Aim the mortar at Bob',
 };
 
 export const ES_X: Record<keyof typeof EN_X, string> = {
@@ -396,4 +397,5 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'key.use': 'Úsalo (encender, tocar, sentarse…)', 'cx.use': 'Usar', 'help.use': 'Usa lo que tienes delante: encender, tocar el timbre, sentarse…',
   'a.jeep': 'El jeep de Bob', 'a.jeepKey': 'La llave en mis pezuñas', 'a.jeepGo': 'Todos dentro: arrancar', 'a.jeepRing': 'Jeep al siguiente aro', 'a.jeepWreck': 'Destrozar el jeep', 'a.jeepTp': 'Teletransporte: el jeep',
   'm.carHeist': 'Roba el jeep de Bob (la llave está en su dormitorio), todos dentro, pasa por todos los aros', 'item.carKey': 'La llave del coche de Bob', 'bob.toCar': 'Bob corre a su camioneta', 'bob.carChase': '¡Bob te persigue en su camioneta!', 'e.carWreck': '¡El jeep está destrozado!',
+  'a.mortar': 'Mortero', 'a.mortarMe': 'Dentro del mortero', 'a.mortarFire': 'Disparar el mortero', 'a.mortarBob': 'Apuntar el mortero a Bob',
 };
