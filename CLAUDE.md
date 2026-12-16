@@ -673,6 +673,17 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    about, a smashed one comes back (`KEEP_MIN` in round.ts).
    Session 54 (user: ShadowPlay / Radeon don't take Porkour for a game): ✅ PC app 1.2.0 draws like a game (see the
    Desktop paragraph); tips given: NVIDIA Desktop capture, Radeon → Gaming → Add a game, Xbox Game Bar Win+Alt+R.
+   ✗ the user updated: still not seen as a game (no built-in recorder wanted). ✅ **pause menu → 👥 invite page** (my
+   friends, online first, invite / ask buttons from `FriendsUI.inviteHtml` / `wireInvite`; the 🔗 link copy is gone, the
+   party's link button too). ✅ **wardrobe + shop as lobby pages** (user: "tabs like Fortnite, big, tidy, pretty"):
+   opened from the lobby top bar = `#wardrobe.page` under the bar (its tab lit: `Wardrobe.onTab` → `LobbyUI.setTab`;
+   Play tab / settings / friends close it), from the pause menu = the old card; wardrobe: slot tiles with what I wear,
+   bigger cards; shop: sections per category in "All", price tiers as colours (`tier()`: free / ≤300 / ≤1k / ≤3k / more);
+   **my looks** = 5 saved outfits under the preview (`SETTINGS.looks`, click = wear, 💾 = save here, 🗑; local only).
+   ✅ **farm 4 launchers** (user: "loaded the mortar once, then every pumpkin burst"): `G.cushions` = the mortar's bore /
+   the catapult's basket — fragile things don't burst there (`Prop.cushioned`); F fires the catapult from anywhere round
+   its frame; two pumpkins always wait beside each launcher (`ammoAt`, round restock brings a burst one back there);
+   the catapultBob arrow sits on the launcher (the X lay on the prize pumpkin = "an arrow on a pumpkin").
    **NEXT**: (C) only with the user: Render cleanup, a real controller, the font, the PC app on real Windows, Tripo key,
    missing sounds, GPL sounds / signing before a commercial release. Otherwise: wait for the user's next list.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
@@ -973,9 +984,10 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
-- **Session 54 (new)**: **PC app 1.2.0** (updates itself): does ShadowPlay (Alt+F9 / Alt+F10) record Porkour now
-  without Desktop capture? Radeon: does it show Porkour as a game / save clips in a Porkour folder? Anything broken
-  (black screen, lower FPS)? → settings → More → "זיהוי כמשחק להקלטה" off.
+- **Session 54 (new)**: **Esc → 👥 invite**: your friends + who's online, invite from there · **wardrobe / shop** = full
+  pages under the top bar (like Fortnite), bigger; **my looks** (5 saved outfits under the pig) · **pumpkin farm**: load
+  the mortar / catapult as often as you like (nothing bursts inside), 2 pumpkins always wait next to each, F fires the
+  catapult too, the arrow sits on the launcher · PC app 1.2.0 still not seen as a game by ShadowPlay → Desktop capture.
 - **Session 53**: the pie (and eggs / apples) thrown at Bob counts again · a 🥧 countdown over the oven ·
   phone: the ☎️ sign shows ⏳ when the call is due but Bob is busy, then it rings · on the phone (16–19 s) he only glances
   round — walk up and fart / ram / punch him. Easy enough now? Too easy? · **nap**: every ~4 min for 40 s, he doesn't

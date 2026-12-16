@@ -214,6 +214,8 @@ export class Prop implements Holdable {
     if (b !== this.banked) { this.banked = b; this.obj.visible = !b; this.body.setEnabled(!b); const i = G.holdables.indexOf(this); if (b && i >= 0) G.holdables.splice(i, 1); else if (!b && i < 0) G.holdables.push(this); }
   }
 
+  /** In a soft spot (`G.cushions`: a launcher's barrel / basket) — loading a pumpkin there never bursts it. */
+  cushioned() { const p = this.body.translation(); return G.cushions.some((f) => f(p.x, p.y, p.z)); }
   knock(dv: THREE.Vector3) {
     this.lastKnock = G.time;
     if (this.def.fragile && !this.heldBy) { this.smash(); return; }
@@ -237,7 +239,7 @@ export class Prop implements Holdable {
 
   /** Called from contact force events: clunk. */
   impact(force: number) {
-    if (this.def.fragile && !this.banked && this.synced.preVel.length() > this.def.fragile) { this.smash(); return; }
+    if (this.def.fragile && !this.banked && this.synced.preVel.length() > this.def.fragile && !this.cushioned()) { this.smash(); return; }
     if (this.def.screen && !this.banked && this.synced.preVel.length() > this.def.screen) this.crack();
     if (G.time - this.lastHit < 0.12) return;
     // only a real knock makes a sound: the speed changed (a can rolling / a crate jittering on the ground keeps its speed

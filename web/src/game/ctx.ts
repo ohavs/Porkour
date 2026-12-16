@@ -89,6 +89,8 @@ export const G = {
   clouds: [] as Cloud[],
   /** Flames a fart can catch (the BBQ grill, lit fireplaces, ovens baking, jack-o'-lanterns, cigarettes…). */
   flames: [] as Flame[],
+  /** (s54) Soft spots: a fragile thing landing here doesn't burst (the mortar's barrel, the catapult's basket). */
+  cushions: [] as ((x: number, y: number, z: number) => boolean)[],
   localPig: null as any,
   pigs: [] as any[],
   farmer: null as any,
@@ -193,7 +195,7 @@ export const G = {
  */
 export function resetG() {
   const g = G as Record<string, unknown>;
-  for (const k of ['holdables', 'props', 'noises', 'clouds', 'flames', 'pigs', 'wolves', 'loos', 'uses', 'hittables', 'jobs', 'clues', 'events']) g[k] = [];
+  for (const k of ['holdables', 'props', 'noises', 'clouds', 'flames', 'cushions', 'pigs', 'wolves', 'loos', 'uses', 'hittables', 'jobs', 'clues', 'events']) g[k] = [];
   for (const k of ['localPig', 'farmer', 'nav', 'camRect', 'cage', 'traps', 'sleds', 'gates', 'phones', 'chain', 'jail', 'hammock', 'house', 'porch', 'lunch', 'heist', 'shower', 'mines', 'gulag', 'lounge', 'heldUse', 'litAt', 'iceAt', 'places', 'rec', 'by']) g[k] = null;
   G.cover = new CoverMap(); G.camSkip = new Set();
   G.missionOpen = () => false;
