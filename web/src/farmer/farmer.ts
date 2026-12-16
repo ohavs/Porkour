@@ -921,7 +921,7 @@ export class Farmer {
 
   private perceive(dt: number) {
     const v = VIEW[this.view()];
-    const looking = this.state === 'search' || this.state === 'investigate';
+    const looking = this.state === 'search' || this.state === 'investigate', call = this.onCall();
     for (const p of this.pigs) {
       let s = this.sus.get(p) ?? 0;
       const w = this.suspicious(p);
@@ -948,9 +948,10 @@ export class Farmer {
       }
       s = clamp(s, 0, fed ? BOB.fedCap : 1);
       if (p.out || p.cage) s = 0;
+      if (call) s = Math.min(s, 0.28);   // (user s53) chatting away: a glance, no "?" — sneak up and spoil his call
       this.sus.set(p, s);
       // reactions
-      if (!this.calm() || this.state === 'shoo' || !seen) continue;
+      if (call || !this.calm() || this.state === 'shoo' || !seen) continue;
       if (s >= 1) { this.alarmed(p); return; }
       if (['routine', 'investigate', 'search', 'suspect', 'guard'].includes(this.state) && this.danceNear(p, false)) return;
       // the pig he's looking for: recognised up close even when it acts natural
@@ -1020,6 +1021,13 @@ export class Farmer {
           : vw === 'meal' ? Math.min(n.radius, MEAL.hear)
           : n.radius * (asleep ? 0.6 : this.riding ? 0.5 : 1);
         if (d > r * ALERT.hear[this.level] * modHear()) continue;
+        // (user s53: "he notices me before I get there") on a real call he only glances toward a noise, he doesn't leave
+        if (this.onCall()) {
+          const side = Math.atan2(n.x - this.pos.x, n.z - this.pos.z) - this.yaw;
+          if (this.now - this.glanceT > 2.5) this.glanceT = this.now;
+          this.glanceDir = Math.sin(side) >= 0 ? 1 : -1; this.phoneGlance = Math.max(this.phoneGlance, this.now + 5);
+          continue;
+        }
         this.stopRiding();
         this.searchAt.set(n.x, n.y, n.z);
         this.voice(asleep ? 'yawn' : 'huh');
@@ -2163,6 +2171,11 @@ export class Farmer {
    * Hit / rammed / farted on / something thrown at him mid-call (user s50: "disturb his call" — the old "unplug the jack"
    * wasn't clear): he slams the receiver down ("hangUp"), furious, and looks round for whoever did that.
    */
+  /** Chatting away on a real call (not cut off, not a prank call): he barely notices anything round him. */
+  private onCall() {
+    const ph = G.phones as Phones | null;
+    return this.state === 'onPhone' && !!ph?.off && ph.ring === 1 && !ph.dead;
+  }
   private disturbCall() {
     const ph = G.phones as Phones | null;
     if (this.state !== 'onPhone' || !ph?.off || ph.ring !== 1 || ph.dead) return;
@@ -2964,7 +2977,8 @@ export class Farmer {
     const cx = this.pos.x, cy = this.pos.y + 1.2, cz = this.pos.z;
     for (const c of G.clouds) {
       if (this.usedClouds.has(c) || c.kind === 'bang') continue;
-      if (Math.hypot(c.x - cx, (c.y - cy) * 0.7, c.z - cz) < c.r * 0.8 + 0.3) {
+      // on the phone: a fart anywhere next to him spoils the call (s53: the cloud had to reach his head)
+      if (Math.hypot(c.x - cx, (c.y - cy) * 0.7, c.z - cz) < c.r * 0.8 + (this.onCall() ? 1.6 : 0.3)) {
         this.usedClouds.add(c);
         this.cough();
         return;

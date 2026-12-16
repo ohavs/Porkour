@@ -546,10 +546,14 @@ export class Game {
     step((h1, h2, force) => {
       const a = owners.get(h1), b = owners.get(h2);
       // Bob bumped a piece of furniture: it (and whatever it knocks into) clatters, but that's his own noise
-      if (a instanceof Prop && (b === this.farmer || (b instanceof Prop && G.time - b.bobT < 2))) a.bobT = G.time;
-      if (b instanceof Prop && (a === this.farmer || (a instanceof Prop && G.time - a.bobT < 2))) b.bobT = G.time;
-      if (a instanceof Prop) a.impact(force);
-      if (b instanceof Prop) b.impact(force);
+      // (user s53: a pie thrown at him "did nothing") a thing FLYING at him isn't his bump, and it isn't smashed here:
+      // Bob's postStep sees it hit him (splat / cheese / sheet…) — before, it was marked his own and burst first
+      const atBob = (x: unknown, o: unknown) => x instanceof Prop && o === this.farmer && !x.heldBy && x.synced.preVel.length() > 2.4 && G.time - x.bobT > 1.2;
+      const fa = atBob(a, b), fb = atBob(b, a);
+      if (a instanceof Prop && !fa && (b === this.farmer || (b instanceof Prop && G.time - b.bobT < 2))) a.bobT = G.time;
+      if (b instanceof Prop && !fb && (a === this.farmer || (a instanceof Prop && G.time - a.bobT < 2))) b.bobT = G.time;
+      if (a instanceof Prop && !fa) a.impact(force);
+      if (b instanceof Prop && !fb) b.impact(force);
       // a thrown thing hits a static farm thing that reacts (fruit tree, beehive)
       if (a?.onImpact && b instanceof Prop) a.onImpact(b, force); else if (b?.onImpact && a instanceof Prop) b.onImpact(a, force);
     });

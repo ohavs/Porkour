@@ -15,6 +15,7 @@ import type { Loop } from '../core/audio';
 import { raycast, L, world } from '../core/physics';
 import type { Farmhouse } from './farmhouse';
 import type { Cottage } from './cottage';
+import { TimerSign } from './timerSign';
 
 /**
  * Furniture inside the buildings (user: "the maps are full, but the insides of buildings feel empty: furniture and lots
@@ -154,7 +155,7 @@ interface Tv { pr: Prop; ch: number; canvas: HTMLCanvasElement; tex: THREE.Canva
 interface Radio { pr: Prop; on: boolean; hitT: number; dial: THREE.Mesh | null; loop: Loop | null; noiseT: number }
 /** `danced`: Bob already danced to this record (the next visit he switches it off). */
 interface Gramo { pr: Prop; on: boolean; danced: boolean; ignoreUntil: number; disc: THREE.Object3D | null; loop: Loop | null; crackle: Loop | null; noiseT: number }
-interface Oven { pr: Prop; until: number; pies: Prop[]; glow: THREE.Mesh; loop: Loop | null }
+interface Oven { pr: Prop; until: number; pies: Prop[]; glow: THREE.Mesh; loop: Loop | null; sign?: TimerSign }
 interface Bath { pr: Prop; seat: number; fill: number; water: THREE.Mesh; idleT: number; washed: Set<Pig>; loop: Loop | null }
 interface Lamp { pr: Prop; bulb: THREE.Mesh; mat: THREE.MeshBasicMaterial; on: boolean; hitT: number }
 interface Fridge { pr: Prop; cans: Prop[] }
@@ -993,6 +994,12 @@ export class Interiors {
       const on = o.until > 0;
       o.glow.visible = on; if (on) (o.glow.material as THREE.MeshBasicMaterial).opacity = 0.7 + Math.sin(t * 9) * 0.15;
       o.loop = this.sound(o.loop, on && near(o.pr, 20), 'fire', o.pr.obj.position, 0.35, 2);
+      // (user s53: "a timer with numbers until it's ready") a countdown over the oven while it bakes
+      if (on && !o.sign) o.sign = new TimerSign(this.scene, new THREE.Vector3(), ['🥧', '🥧']);
+      if (o.sign) {
+        o.sign.spr.position.copy(o.pr.obj.position).setY(o.pr.obj.position.y + o.pr.size.y / 2 + 0.75);
+        o.sign.set(on ? o.until : 0, 0); o.sign.render(o.pr.banked);
+      }
     }
     for (const b of this.baths) {
       const sy = b.pr.size.y;
