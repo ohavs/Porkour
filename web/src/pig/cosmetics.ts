@@ -8,13 +8,25 @@ import type { PigRig } from './pigModel';
  * Pack items (KayKit Adventurers / Skeletons / Halloween, CC0) are loaded as GLB; the rest are hand-modelled here
  * in the same cel-shaded style as the pig. Every item attaches to an anchor of the pig rig.
  */
-export type Slot = 'skin' | 'hat' | 'hair' | 'face' | 'eyes' | 'neck' | 'back';
-export interface Outfit { skin: string; hat: string; hair: string; face: string; eyes: string; neck: string; back: string }
-export const SLOTS: Slot[] = ['skin', 'hat', 'hair', 'face', 'eyes', 'neck', 'back'];
-export const defaultOutfit = (): Outfit => ({ skin: 'pink', hat: 'party', hair: '', face: '', eyes: '', neck: '', back: '' });
+export type Slot = 'skin' | 'hat' | 'hair' | 'face' | 'eyes' | 'neck' | 'back' | 'brows' | 'lashes' | 'lips' | 'makeup';
+export interface Outfit {
+  skin: string; hat: string; hair: string; face: string; eyes: string; neck: string; back: string;
+  /** (s54, user: "a cosmetics section: makeup, eyebrows, eyelashes, thick lips") — old saves lack them (= none). */
+  brows?: string; lashes?: string; lips?: string; makeup?: string;
+}
+export const SLOTS: Slot[] = ['skin', 'hat', 'hair', 'face', 'eyes', 'neck', 'back', 'brows', 'lashes', 'lips', 'makeup'];
+/** Every slot but the skin (= the ones with items). */
+export const ITEM_SLOTS = SLOTS.filter((s) => s !== 'skin') as Exclude<Slot, 'skin'>[];
+/** The cosmetics: one "beauty" tab in the wardrobe / shop, a section per slot. */
+export const BEAUTY: Slot[] = ['brows', 'lashes', 'lips', 'makeup'];
+export const defaultOutfit = (): Outfit => ({ skin: 'pink', hat: 'party', hair: '', face: '', eyes: '', neck: '', back: '', brows: '', lashes: '', lips: '', makeup: '' });
 
 type Anchor = keyof PigRig['anchors'];
-interface Item { id: string; anchor: Anchor; build: (color: number) => THREE.Object3D; pack?: boolean; hidesHair?: boolean }
+interface Item {
+  id: string; anchor: Anchor; build: (color: number) => THREE.Object3D; pack?: boolean; hidesHair?: boolean;
+  /** Built on each eyeball (s = -1 / 1 = which side; +s·x = the outer corner): blinks + looks with the eye. */
+  eye?: (s: number) => THREE.Object3D;
+}
 
 export const SKINS: Record<string, { body: number; snout: number; extra?: 'spots' | 'boar' }> = {
   pink: { body: 0xffa9c2, snout: 0xff8fb0 }, rose: { body: 0xff8fb0, snout: 0xff6f98 }, peach: { body: 0xffc9a8, snout: 0xffaa88 },
@@ -366,14 +378,176 @@ const BACK: Item[] = [
   } },
 ];
 
-export const ITEMS: Record<Exclude<Slot, 'skin'>, Item[]> = { hat: HATS, hair: HAIR, face: FACE, eyes: EYES, neck: NECK, back: BACK };
+// ---------------------------------------------------------------- cosmetics (s54): brows, lashes, lips, makeup
+// Face surface helpers in the EYES anchor's frame: the head sphere's centre sits at FC (r 0.28).
+const FC = new THREE.Vector3(0, -0.115, -0.245), _Z = new THREE.Vector3(0, 0, 1);
+/** A point on the head's skin (lifted a little) above (x, y) of the eyes anchor. */
+function skinAt(x: number, y: number, lift = 0.008) {
+  const r = 0.28 + lift, dy = y - FC.y;
+  return new THREE.Vector3(x, y, FC.z + Math.sqrt(Math.max(0.0004, r * r - x * x - dy * dy)));
+}
+/** A group stuck flat on the skin at (x, y): its z = the skin's outward normal. */
+function onSkin(parent: THREE.Object3D, x: number, y: number, lift = 0.008, spin = 0) {
+  const g = G0(), p = skinAt(x, y, lift);
+  g.position.copy(p); g.quaternion.setFromUnitVectors(_Z, p.clone().sub(FC).normalize());
+  if (spin) g.rotateZ(spin);
+  parent.add(g); return g;
+}
+/** A tube that follows the skin through (x, y) points (eyebrows, unibrow). */
+function skinTube(pts: [number, number][], r: number, c: number, parent: THREE.Object3D, lift = 0.012) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(([x, y]) => skinAt(x, y, lift)));
+  const m = add(new THREE.TubeGeometry(curve, 20, r, 7), c, [0, 0, 0], parent);
+  for (const end of [0, 1]) add(new THREE.SphereGeometry(r, 8, 6), c, curve.getPoint(end).toArray() as V, parent);   // round ends
+  return m;
+}
+const BROW = 0x3a2618;
+/** One brow per side: inner end (by the nose) → outer end; dy = how high each end sits (+ = up). */
+function brows(c: number, r: number, inner: number, mid: number, outer: number) {
+  return () => {
+    const g = G0();
+    for (const s of [-1, 1]) skinTube([[s * 0.06, 0.098 + inner], [s * 0.115, 0.112 + mid], [s * 0.175, 0.1 + outer]], r, c, g);
+    return g;
+  };
+}
+const BROWS: Item[] = [
+  { id: 'arched', anchor: 'eyes', build: brows(BROW, 0.011, -0.006, 0.012, -0.012) },
+  { id: 'bold', anchor: 'eyes', build: brows(0x1f140c, 0.018, 0, 0.008, -0.004) },
+  { id: 'angry', anchor: 'eyes', build: brows(0x2a1a10, 0.017, -0.03, 0.0, 0.02) },
+  { id: 'worried', anchor: 'eyes', build: brows(BROW, 0.013, 0.025, 0.008, -0.022) },
+  { id: 'bushy', anchor: 'eyes', build: () => {
+    const g = G0();
+    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
+      const u = i / 5, x = s * (0.055 + u * 0.13), y = 0.1 + Math.sin(u * Math.PI) * 0.014 + (i % 2) * 0.006;
+      add(new THREE.IcosahedronGeometry(0.026 - Math.abs(u - 0.4) * 0.012, 0), 0x6a4a35, skinAt(x, y, 0.014).toArray() as V, g, [1, 0.75, 0.6]);
+    }
+    return g;
+  } },
+  { id: 'uni', anchor: 'eyes', build: () => {
+    const g = G0();
+    skinTube([[-0.18, 0.1], [-0.11, 0.116], [-0.04, 0.104], [0, 0.098], [0.04, 0.104], [0.11, 0.116], [0.18, 0.1]], 0.017, 0x1f140c, g);
+    return g;
+  } },
+  { id: 'pink', anchor: 'eyes', build: brows(0xff4fa3, 0.014, -0.004, 0.014, -0.01) },
+];
+
+// eyeball frame (origin = the eye's centre, radius 0.068, +z = where it looks): the upper lid rim
+const EYE_R = 0.068, LID_TILT = 0.85;
+/** A point on the upper rim of the eye (t 0 = inner corner … 1 = outer corner), mirrored by s. */
+function rim(s: number, t: number, r = EYE_R + 0.002) {
+  const a = Math.PI - t * Math.PI;   // along the upper half circle
+  const x = Math.cos(a) * r * -s, y0 = Math.sin(a) * r;
+  return new THREE.Vector3(x, y0 * Math.cos(LID_TILT), y0 * Math.sin(LID_TILT));
+}
+/** Eyeliner along the upper rim (wing = a flick up past the outer corner). */
+function liner(g: THREE.Object3D, s: number, r: number, wing = 0) {
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 8; i++) pts.push(rim(s, 0.05 + i * 0.11, EYE_R + 0.004));
+  if (wing) { const e = pts[pts.length - 1]; pts.push(e.clone().add(new THREE.Vector3(s * wing * 0.6, wing * 0.55, -wing * 0.2))); }
+  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, r, 6), 0x15090c, [0, 0, 0], g);
+}
+/** Lashes along the rim: ts = where, len = how long; they flick up and out. */
+function lashes(g: THREE.Object3D, s: number, ts: number[], len: (t: number) => number, down = false) {
+  for (const t of ts) {
+    const p = rim(s, t, EYE_R + 0.003), n = p.clone().normalize(), L = len(t);
+    if (down) { p.y = -p.y * 0.55; p.z *= 0.95; n.set(n.x, -Math.abs(n.y) - 0.4, n.z).normalize(); }
+    const d = n.clone().add(new THREE.Vector3(s * t * 0.5, down ? -0.3 : 0.9, 0.15)).normalize();
+    const tip = p.clone().addScaledVector(d, L).add(new THREE.Vector3(0, down ? -L * 0.1 : L * 0.25, -L * 0.15));
+    const midP = p.clone().addScaledVector(d, L * 0.55);
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([p, midP, tip]), 6, 0.0055, 5), 0x15090c, [0, 0, 0], g);
+  }
+}
+const LASHES: Item[] = [
+  { id: 'flirty', anchor: 'eyes', build: G0, eye: (s) => { const g = G0(); liner(g, s, 0.005); lashes(g, s, [0.62, 0.78, 0.94], (t) => 0.026 + t * 0.022); return g; } },
+  { id: 'long', anchor: 'eyes', build: G0, eye: (s) => { const g = G0(); liner(g, s, 0.006); lashes(g, s, [0.2, 0.36, 0.52, 0.68, 0.84, 0.98], (t) => 0.04 + t * 0.02); return g; } },
+  { id: 'doll', anchor: 'eyes', build: G0, eye: (s) => {
+    const g = G0(); liner(g, s, 0.006);
+    lashes(g, s, [0.25, 0.45, 0.65, 0.85, 1], (t) => 0.034 + t * 0.016);
+    lashes(g, s, [0.4, 0.6, 0.8], () => 0.02, true);
+    return g;
+  } },
+  { id: 'cat', anchor: 'eyes', build: G0, eye: (s) => { const g = G0(); liner(g, s, 0.009, 0.045); lashes(g, s, [0.85, 1], () => 0.03); return g; } },
+];
+
+// lips (chin anchor frame: under the snout, +z forward)
+function lipPair(c: number, k = 1, gloss = false) {
+  return () => {
+    const g = G0(); g.position.set(0, -0.012, 0.035);
+    const lipM = gloss ? toonMat(c, { emissive: new THREE.Color(c).multiplyScalar(0.12) }) : M(c);
+    // upper lip = two bumps (a cupid's bow), lower lip = one fat pillow
+    for (const s of [-1, 1]) add(S, lipM, [s * 0.032 * k, 0.012, 0.06], g, [0.05 * k, 0.026 * k, 0.034 * k], [0.25, 0, s * -0.2]);
+    add(S, lipM, [0, -0.026 * k, 0.058], g, [0.068 * k, 0.034 * k, 0.04 * k], [0.15, 0, 0]);
+    add(S, 0x5a1424, [0, -0.006, 0.055], g, [0.07 * k, 0.006, 0.03]);   // the mouth line
+    if (gloss) add(S, 0xffffff, [0.022, -0.02 * k, 0.093 * k], g, [0.014, 0.007, 0.006]);
+    return g;
+  };
+}
+const LIPS: Item[] = [
+  { id: 'gloss', anchor: 'chin', build: lipPair(0xff6f9e, 1, true) },
+  { id: 'pout', anchor: 'chin', build: lipPair(0xd81f3a, 1.3) },
+  { id: 'kiss', anchor: 'chin', build: () => {
+    const g = G0(); g.position.set(0, -0.02, 0.07);
+    add(new THREE.TorusGeometry(0.03, 0.022, 10, 20), 0xe02448, [0, 0, 0.03], g, [1, 0.9, 1.2]);
+    add(S, 0x5a1424, [0, 0, 0.03], g, [0.016, 0.014, 0.01]);
+    // a little heart pops out of the kiss
+    const h = add(shapeGeo((s2) => heart(s2, 0.03), 0.01), 0xff3d6e, [0.07, 0.06, 0.04], g); h.rotation.z = -0.3;
+    return g;
+  } },
+  { id: 'goth', anchor: 'chin', build: lipPair(0x4b1a5a, 1.1, true) },
+  { id: 'gold', anchor: 'chin', build: lipPair(0xffc93c, 1.15, true) },
+];
+
+/** Eyeshadow: a coloured upper lid over the eyeball (blinks with it). */
+function shadow(c: number, s: number, glitter = 0) {
+  const g = G0();
+  const lid = add(new THREE.SphereGeometry(EYE_R + 0.004, 22, 10, 0, Math.PI * 2, 0, 0.78), toonMat(c, { emissive: new THREE.Color(c).multiplyScalar(0.08) }), [0, 0, 0], g);
+  lid.rotation.x = 0.25;
+  for (let i = 0; i < glitter; i++) add(new THREE.SphereGeometry(0.004, 6, 4), 0xffffff, rim(s, 0.15 + (i / glitter) * 0.75, EYE_R + 0.008).add(new THREE.Vector3(0, 0.01, -0.01)).toArray() as V, g);
+  return g;
+}
+const MAKEUP: Item[] = [
+  { id: 'rouge', anchor: 'eyes', build: () => {
+    const g = G0();
+    for (const s of [-1, 1]) add(S, toonMat(0xff4f7e, { transparent: true, opacity: 0.85 }), [0, 0, 0], onSkin(g, s * 0.2, -0.14, 0.006), [0.07, 0.05, 0.01]);
+    return g;
+  } },
+  { id: 'blue', anchor: 'eyes', build: G0, eye: (s) => shadow(0x3a8dff, s) },
+  { id: 'glam', anchor: 'eyes', build: () => {
+    const g = G0();
+    for (const s of [-1, 1]) add(S, toonMat(0xff6f8e, { transparent: true, opacity: 0.8 }), [0, 0, 0], onSkin(g, s * 0.2, -0.14, 0.006), [0.06, 0.045, 0.01]);
+    return g;
+  }, eye: (s) => shadow(0xc98bff, s, 5) },
+  { id: 'hearts', anchor: 'eyes', build: () => {
+    const g = G0(), geo = shapeGeo((s2) => heart(s2, 0.032), 0.006);
+    for (const s of [-1, 1]) add(geo, 0xff2f6a, [0, 0, 0.004], onSkin(g, s * 0.2, -0.14, 0.004, s * 0.25));
+    return g;
+  } },
+  { id: 'stars', anchor: 'eyes', build: () => {
+    const g = G0(), geo = shapeGeo((s2) => star(s2, 0.03), 0.006);
+    for (const [x, y, k] of [[0.19, -0.1, 1], [0.235, -0.155, 0.7], [0.165, -0.17, 0.55]] as const) add(geo, 0xffd23c, [0, 0, 0.004], onSkin(g, x, y, 0.004, x * 3), [k, k, 1]);
+    return g;
+  } },
+  { id: 'freckles', anchor: 'eyes', build: () => {
+    const g = G0(), dot = new THREE.SphereGeometry(1, 8, 6);
+    for (const s of [-1, 1]) for (const [x, y] of [[0.14, -0.1], [0.17, -0.125], [0.2, -0.1], [0.155, -0.15], [0.19, -0.155], [0.225, -0.13], [0.12, -0.13]] as const)
+      add(dot, 0xb5653e, [0, 0, 0], onSkin(g, s * x, y, 0.004), [0.009, 0.009, 0.003]);
+    return g;
+  } },
+  { id: 'mole', anchor: 'eyes', build: () => {
+    const g = G0();
+    add(S, 0x2a1414, [0, 0, 0], onSkin(g, 0.17, -0.2, 0.004), [0.013, 0.013, 0.006]);
+    return g;
+  } },
+  { id: 'gothShadow', anchor: 'eyes', build: G0, eye: (s) => shadow(0x2b1e33, s) },
+];
+
+export const ITEMS: Record<Exclude<Slot, 'skin'>, Item[]> = { hat: HATS, hair: HAIR, face: FACE, eyes: EYES, neck: NECK, back: BACK, brows: BROWS, lashes: LASHES, lips: LIPS, makeup: MAKEUP };
 export const labelKey = (slot: Slot, id: string) => (id ? `${slot === 'skin' ? 'skin' : slot}.${id}` : 'w.none');
 
 export function randomOutfit(): Outfit {
   const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
   const o = defaultOutfit();
   o.skin = pick(Object.keys(SKINS));
-  for (const s of ['hat', 'hair', 'face', 'eyes', 'neck', 'back'] as const) o[s] = Math.random() < (s === 'hat' ? 0.85 : 0.45) ? pick(ITEMS[s]).id : '';
+  for (const s of ITEM_SLOTS) o[s] = Math.random() < (s === 'hat' ? 0.85 : BEAUTY.includes(s) ? 0.2 : 0.45) ? pick(ITEMS[s]).id : '';
   if (o.hat && ITEMS.hat.find((h) => h.id === o.hat)?.hidesHair) o.hair = '';
   return o;
 }
@@ -384,7 +558,7 @@ export function parseOutfit(json: string): Outfit | null {
   if (!o || typeof o !== 'object') return null;
   const out = defaultOutfit();
   if (typeof o.skin === 'string' && SKINS[o.skin]) out.skin = o.skin;
-  for (const s of ['hat', 'hair', 'face', 'eyes', 'neck', 'back'] as const) {
+  for (const s of ITEM_SLOTS) {
     if (o[s] === '' || ITEMS[s].some((i) => i.id === o[s])) out[s] = o[s];
   }
   return out;
@@ -392,7 +566,7 @@ export function parseOutfit(json: string): Outfit | null {
 
 /** Builds / rebuilds the outfit on a pig rig. Returns parts that animate (propeller, wings). */
 export function dress(rig: PigRig, o: Outfit, color: number, spots: THREE.Group) {
-  for (const a of Object.values(rig.anchors)) for (const c of [...a.children]) if (c.userData.cosmetic) a.remove(c);
+  for (const a of [...Object.values(rig.anchors), ...rig.eyes]) for (const c of [...a.children]) if (c.userData.cosmetic) a.remove(c);
   spots.clear();
   const sk = SKINS[o.skin] ?? SKINS.pink;
   rig.bodyMat.color.setHex(sk.body); rig.snoutMat.color.setHex(sk.snout);
@@ -412,9 +586,10 @@ export function dress(rig: PigRig, o: Outfit, color: number, spots: THREE.Group)
   }
   const anim: THREE.Object3D[] = [];
   const hat = ITEMS.hat.find((i) => i.id === o.hat);
-  for (const slot of ['hat', 'hair', 'face', 'eyes', 'neck', 'back'] as const) {
+  for (const slot of ITEM_SLOTS) {
     const it = ITEMS[slot].find((i) => i.id === o[slot]);
     if (!it || (slot === 'hair' && hat?.hidesHair)) continue;
+    if (it.eye) rig.eyes.forEach((e, i) => { const m = it.eye!(i ? 1 : -1); m.userData.cosmetic = true; m.traverse((k) => { k.castShadow = false; }); e.add(m); });
     const obj = it.build(color);
     obj.userData.cosmetic = true;
     obj.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; } if (m.name === 'spin' || m.name.startsWith('wing')) anim.push(m); });

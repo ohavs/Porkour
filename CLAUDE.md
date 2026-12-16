@@ -684,6 +684,11 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    the catapult's basket — fragile things don't burst there (`Prop.cushioned`); F fires the catapult from anywhere round
    its frame; two pumpkins always wait beside each launcher (`ammoAt`, round restock brings a burst one back there);
    the catapultBob arrow sits on the launcher (the X lay on the prize pumpkin = "an arrow on a pumpkin").
+   ✅ **cosmetics** (user: "makeup, eyebrows, eyelashes, thick lips"): 4 new outfit slots `brows` / `lashes` / `lips` /
+   `makeup` (`BEAUTY` in cosmetics.ts, optional in `Outfit` = old saves fine; `ITEM_SLOTS` = every slot with items) = ONE
+   "Cosmetics" tab in the wardrobe + shop (a section per slot); 7 brows + 4 lashes + 5 lips + 8 makeup, drawn on the skin
+   (`skinAt` / `onSkin` / `skinTube` follow the head sphere), lashes / eyeshadow ride each eyeball (`Item.eye(s)`: they
+   blink + look with it); free: arched brows, flirty lashes, pink gloss, rosy cheeks, freckles; the rest 100 → 1,500.
    **NEXT**: (C) only with the user: Render cleanup, a real controller, the font, the PC app on real Windows, Tripo key,
    missing sounds, GPL sounds / signing before a commercial release. Otherwise: wait for the user's next list.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
@@ -984,7 +989,8 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
-- **Session 54 (new)**: **Esc → 👥 invite**: your friends + who's online, invite from there · **wardrobe / shop** = full
+- **Session 54 (new)**: **wardrobe → קוסמטיקה** (the last tab): eyebrows, eyelashes, lips, makeup — cute / funny
+  enough? More ideas (nail polish, a nose ring, tattoos)? · **Esc → 👥 invite**: your friends + who's online, invite from there · **wardrobe / shop** = full
   pages under the top bar (like Fortnite), bigger; **my looks** (5 saved outfits under the pig) · **pumpkin farm**: load
   the mortar / catapult as often as you like (nothing bursts inside), 2 pumpkins always wait next to each, F fires the
   catapult too, the arrow sits on the launcher · PC app 1.2.0 still not seen as a game by ShadowPlay → Desktop capture.
