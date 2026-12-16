@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const init = ipcRenderer.sendSync('desk:init');
-let full = !!init.full, uncapped = !!init.uncapped;
+let full = !!init.full, uncapped = !!init.uncapped, capture = init.capture !== false;
 const fullFs = [];
 ipcRenderer.on('desk:full', (_e, on) => { full = !!on; for (const f of fullFs) { try { f(full); } catch { /* the page's problem */ } } });
 
@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('porkourDesktop', {
   onFull: (f) => { if (typeof f === 'function') fullFs.push(f); },
   uncapped: () => uncapped,
   setUncapped: (on) => { uncapped = !!on; ipcRenderer.send('desk:setUncapped', uncapped); },
+  capture: () => capture,
+  setCapture: (on) => { capture = !!on; ipcRenderer.send('desk:setCapture', capture); },
   quit: () => ipcRenderer.send('desk:quit'),
   update: () => upd,
   onUpdate: (f) => { if (typeof f === 'function') updFs.push(f); },

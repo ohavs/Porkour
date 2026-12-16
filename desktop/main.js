@@ -22,7 +22,7 @@ const isOffline = (u) => { try { return new URL(u).protocol === 'file:' && path.
 
 // ------------------------------------------------------------------ settings (userData/desktop.json)
 const CFG_FILE = path.join(app.getPath('userData'), 'desktop.json');
-let cfg = { full: true, uncapped: false, bounds: null, maximized: false, gpuFor: '' };
+let cfg = { full: true, uncapped: false, capture: true, bounds: null, maximized: false, gpuFor: '' };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) }; } catch { /* first start */ }
 const saveCfg = () => { try { fs.mkdirSync(path.dirname(CFG_FILE), { recursive: true }); fs.writeFileSync(CFG_FILE, JSON.stringify(cfg)); } catch { /* read-only */ } };
 
@@ -34,6 +34,11 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (cfg.uncapped) { app.commandLine.appendSwitch('disable-frame-rate-limit'); app.commandLine.appendSwitch('disable-gpu-vsync'); }
+// Recorders see a game (s54, user: ShadowPlay / Radeon didn't take Porkour for a game): by default Chromium draws in a
+// separate GPU process through DirectComposition, which game-capture hooks (ShadowPlay, Radeon ReLive, the Steam
+// overlay, OBS game capture) don't recognise. Drawing in the main Porkour.exe process into a plain swap chain = what the
+// Electron games on Steam do for the overlay. Settings → More "Recorders see a game" (next start) turns it off.
+if (cfg.capture !== false) { app.commandLine.appendSwitch('in-process-gpu'); app.commandLine.appendSwitch('disable-direct-composition'); }
 
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 app.setAppUserModelId('io.github.ohavs.porkour');
@@ -97,9 +102,10 @@ function createWindow() {
 
 // ------------------------------------------------------------------ the page's bridge (preload.js)
 const fromGame = (e) => { const u = e.senderFrame?.url ?? ''; return isGame(u) || isOffline(u); };
-ipcMain.on('desk:init', (e) => { e.returnValue = { version: app.getVersion(), full: !!win?.isFullScreen(), uncapped: !!cfg.uncapped }; });
+ipcMain.on('desk:init', (e) => { e.returnValue = { version: app.getVersion(), full: !!win?.isFullScreen(), uncapped: !!cfg.uncapped, capture: cfg.capture !== false }; });
 ipcMain.on('desk:setFull', (e, on) => { if (fromGame(e)) win?.setFullScreen(!!on); });
 ipcMain.on('desk:setUncapped', (e, on) => { if (fromGame(e)) { cfg.uncapped = !!on; saveCfg(); } });
+ipcMain.on('desk:setCapture', (e, on) => { if (fromGame(e)) { cfg.capture = !!on; saveCfg(); } });
 ipcMain.on('desk:quit', (e) => { if (fromGame(e)) app.quit(); });
 ipcMain.on('desk:cancelLogin', (e) => { if (fromGame(e)) endLogin(null); });
 

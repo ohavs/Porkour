@@ -16,6 +16,9 @@ export interface DesktopBridge {
   /** No frame-rate cap / v-sync off (Chromium switches: applied at the next start). */
   uncapped(): boolean;
   setUncapped(on: boolean): void;
+  /** Draw like a game (in-process GPU, no DirectComposition) so ShadowPlay / Radeon record it; next start. Shells 1.2.0+. */
+  capture?(): boolean;
+  setCapture?(on: boolean): void;
   quit(): void;
   /** The shell's own update (shells from 1.1.0; older ones don't have these). */
   update?(): DeskUpdate;

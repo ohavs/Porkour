@@ -1,7 +1,7 @@
 {
   "name": "porkour",
   "productName": "Porkour",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Porkour for Windows: the browser game in its own window",
   "main": "main.js",
   "private": true,

@@ -205,6 +205,7 @@ export class Menu {
         f(ui('updown', 20), t('menu.invert'), sw('invert', SETTINGS.invertY)) +
         f(ui('rumble', 20), t('menu.rumble'), sw('rumble', SETTINGS.rumble !== false)) +
         (desk ? `<div class="field" title="${t('desk.uncappedD').replace(/"/g, '&quot;')}"><span class="sl">${ui('fps', 20)}${t('desk.uncapped')}</span>${sw('uncapped', desk.uncapped())}</div>` : '') +
+        (desk?.capture ? `<div class="field" title="${t('desk.captureD').replace(/"/g, '&quot;')}"><span class="sl">${ui('monitor', 20)}${t('desk.capture')}</span>${sw('capture', desk.capture())}</div>` : '') +
         this.graphics() + '</div>' : '');
   }
 
@@ -269,6 +270,7 @@ export class Menu {
       if (name === 'showFps') { SETTINGS.fps = on; saveSettings(); }
       if (name === 'rumble') { SETTINGS.rumble = on; saveSettings(); }
       if (name === 'uncapped') desk?.setUncapped(on);
+      if (name === 'capture') desk?.setCapture?.(on);
       if (name === 'invert') { SETTINGS.invertY = on; saveSettings(); this.game.applySettings(); }
       if (name === 'full') { setFull(on).then(() => this.renderMenu()); return; }
       this.renderMenu();
