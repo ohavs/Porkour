@@ -194,10 +194,14 @@ class Hands {
       if (d < bd) { bd = d; best = t; }
     };
     for (const h of G.holdables) {
-      if (h === (p as unknown) || !p.canGrab(h)) continue;
+      if (h === (p as unknown)) continue;
+      // (s51: far ones out first, by the position kept after the last step — no wasm call, no canGrab for them)
+      const sp = (h as { synced?: { currP: THREE.Vector3 } }).synced?.currP, size = h.radius * 0.8 - ((h as Prop).dockedIn ? 0.15 : 0);
+      if (sp && sp.distanceTo(A) - size >= REACH.pick + 0.3) continue;
+      if (!p.canGrab(h)) continue;
       const t = h.body.translation();
       // (a thing sitting in its place counts as a little further: the spoon in the bowl wins over the bowl)
-      consider({ h }, v1.set(t.x, t.y, t.z), h.radius * 0.8 - ((h as Prop).dockedIn ? 0.15 : 0));
+      consider({ h }, v1.set(t.x, t.y, t.z), size);
     }
     for (const hd of this.handles) if (!hd.heldBy && hd.ready(p)) consider({ handle: hd }, hd.knob(v1), 0.05);
     for (const ds of this.dispensers) if (ds.ready(p)) consider({ disp: ds }, v1.copy(ds.at), ds.r);

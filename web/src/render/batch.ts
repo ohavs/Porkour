@@ -73,7 +73,7 @@ export function instanceStatic(scene: THREE.Scene, roots: THREE.Object3D[], keep
       items.forEach((it, i) => im.setMatrixAt(i, it.world));
       im.castShadow = src.castShadow; im.receiveShadow = src.receiveShadow; im.renderOrder = src.renderOrder;
       im.name = 'inst:' + (src.name || 'mesh');
-      im.computeBoundingSphere();
+      im.computeBoundingSphere(); im.userData.st = true;
       im.matrixAutoUpdate = false; im.updateMatrix();
       scene.add(im);
       if (small) DETAIL.push(im);

@@ -19,16 +19,17 @@ export const WALKABLE = new Set<number>();
 /** Anything a collider belongs to (pig, prop, critter…). */
 export const owners = new Map<number, any>();
 
-/** Pairs that must not collide (carrier ↔ held object). */
-const ignored = new Set<string>();
-const key = (a: number, b: number) => (a < b ? a + ':' + b : b + ':' + a);
+/** Pairs that must not collide (carrier ↔ held object): lower handle → higher handles (no string per contact, s51). */
+const ignored = new Map<number, Set<number>>();
 export function ignorePair(a: RAPIER.RigidBody, b: RAPIER.RigidBody, on: boolean) {
-  const k = key(a.handle, b.handle);
-  if (on) ignored.add(k); else ignored.delete(k);
+  const lo = Math.min(a.handle, b.handle), hi = Math.max(a.handle, b.handle);
+  let s = ignored.get(lo);
+  if (on) { if (!s) ignored.set(lo, (s = new Set())); s.add(hi); }
+  else if (s) { s.delete(hi); if (!s.size) ignored.delete(lo); }
 }
 const hooks: RAPIER.PhysicsHooks = {
   filterContactPair(_c1, _c2, b1, b2) {
-    return ignored.has(key(b1, b2)) ? null : RAPIER.SolverFlags.COMPUTE_IMPULSE;
+    return ignored.get(Math.min(b1, b2))?.has(Math.max(b1, b2)) ? null : RAPIER.SolverFlags.COMPUTE_IMPULSE;
   },
   filterIntersectionPair() { return true; },
 };

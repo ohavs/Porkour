@@ -339,7 +339,7 @@ export class Game {
     this.map.applyHud();
     (window as any).__G = G;
     (window as any).__ADMIN = ADMIN;
-    (window as any).__HANDS = HANDS; (window as any).__SEATS = SEATS; (window as any).__raycast = raycast;
+    (window as any).__HANDS = HANDS; (window as any).__SEATS = SEATS; (window as any).__raycast = raycast; (window as any).__world = () => world;
     (window as any).__world = () => world;
     this.local.yaw = Math.PI;
     if (first) {
@@ -406,7 +406,7 @@ export class Game {
     this.gfx.apply(o);
     this.grass.setLevel(GRASS_LEVEL[o.grass].density, GRASS_LEVEL[o.grass].range);
     this.daynight.setLampLights(LAMP_LIGHTS[o.lamps]);
-    this.detailDist = DETAIL_DIST[o.detail];
+    this.detailDist = DETAIL_DIST[o.detail]; this.gfx.smallDist = this.detailDist;
   }
 
   applySettings() {
@@ -1482,9 +1482,12 @@ export class Game {
     const paused = G.net === 'solo' && (this.menu.menuOpen || this.wardrobeEl.classList.contains('show'));
     if (this.running && !paused) {
       this.acc += dt * (G.net === 'solo' ? ADMIN.gameSpeed : 1);
+      // (s51) solo: at most 4 steps a frame — a slow frame never snowballs into slower ones (the game slows a touch
+      // instead); online the host keeps real time for everyone (up to 12)
+      const cap = G.net === 'solo' ? 4 : 12;
       let first = true, n = 0;
-      while (this.acc >= FIXED && n++ < 12) { this.fixed(true, first); first = false; this.acc -= FIXED; }
-      if (n >= 12) this.acc = 0;
+      while (this.acc >= FIXED && n++ < cap) { this.fixed(true, first); first = false; this.acc -= FIXED; }
+      if (n >= cap) this.acc = Math.min(this.acc, FIXED);
     }
   }
 
