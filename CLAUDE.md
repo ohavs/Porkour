@@ -657,6 +657,10 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    triangles by object), `metrics.cjs` (script / layout / style per frame).
    Session 52 (user: "change the catapult to a mortar"): ✅ **mortar** on farm 4 (see the farm 4 row). Checked headless:
    a pig in the bore flies ~8 m high to the X (mission pigLaunch), a pumpkin hits Bob (catapultBob), no errors.
+   Also (user, angry: "for the thousandth time, no Space"): the escape / get-up prompt showed `IC.mash` = a SPACE BAR
+   picture next to the mouse → it's a click burst now + "×N clicks left" (the code already counted LMB); the fireball
+   missions' arrow points at the nearest BBQ grill (`Flame.grill`), not a lantern / the stove. **Never draw a key as an
+   icon for a mouse action.**
    **NEXT**: (C) only with the user: Render cleanup, a real controller, the font, the PC app on real Windows, Tripo key,
    missing sounds, GPL sounds / signing before a commercial release. Otherwise: wait for the user's next list.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
@@ -959,6 +963,8 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
 - **Session 52 (new)**: the **catapult is a mortar** now (pumpkin farm): jump into the barrel / drop a pumpkin in,
   F next to it = the fuse fizzes ~1 s → BOOM, it lands on the red X (Bob in the X = it homes in). Fun? Loud enough?
+  · caught by a wolf / a trap / knocked over: the prompt is mouse + click sparks + "×6" now (no more space-bar picture) —
+  clear? · fireball missions: the arrow points at the nearest grill now.
 - **Session 51**: **car heist again**: the rings are now only where the jeep can drive, a yellow arrow over
   the jeep points the way, a stuck jeep puts itself back on open ground after a few seconds, real engine / skid /
   crash sounds, Bob's red pickup drives round buildings and doesn't get stuck. Playing online as the driver (not the

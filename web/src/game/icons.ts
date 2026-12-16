@@ -26,7 +26,8 @@ export const IC = {
   check: svg(`<circle cx="12" cy="12" r="10" fill="#7cc95a" ${O}/><path d="m7 12.5 3.4 3.4L17.5 8.6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`),
   lock: svg(`<path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#c9ced8" stroke-width="3"/><rect x="5" y="10.5" width="14" height="11" rx="2.5" fill="#ffd166" ${O}/><circle cx="12" cy="15.5" r="1.6" fill="#3b2412"/><path d="M12 16.5v2.2" ${O}/>`),
   /** Mash the key. */
-  mash: svg(`<rect x="2" y="9" width="20" height="9" rx="3" fill="#fff6e6" ${O}/><path d="M6 6 4.5 3.5M12 5.5V2.5M18 6l1.5-2.5" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round"/>`),
+  // (user s52: the old one was a space bar — read as "press Space") click again and again: a click burst
+  mash: svg(`<circle cx="12" cy="13" r="3.4" fill="#ffd166" ${O}/><path d="M12 6.5V2.5M12 23.5v-3.6M5.5 13H1.8M22.2 13h-3.7M7.4 8.4 4.8 5.8M16.6 8.4l2.6-2.6M7.4 17.6l-2.6 2.6M16.6 17.6l2.6 2.6" stroke="#3b2412" stroke-width="2.4" stroke-linecap="round"/><path d="M12 6.5V2.5M12 23.5v-3.6M5.5 13H1.8M22.2 13h-3.7M7.4 8.4 4.8 5.8M16.6 8.4l2.6-2.6M7.4 17.6l-2.6 2.6M16.6 17.6l2.6 2.6" stroke="#ffd166" stroke-width="1.1" stroke-linecap="round"/>`),
   /** Hidden (closed eye with leaves). */
   hidden: svg(`<path d="M3 11c4 5 14 5 18 0" fill="none" stroke="#9be36a" stroke-width="2.6" stroke-linecap="round"/><path d="M6 14.5 4.5 17M12 16v3M18 14.5l1.5 2.5" stroke="#9be36a" stroke-width="2.2" stroke-linecap="round"/>`),
   /** Seen / head sticking out (open eye). */

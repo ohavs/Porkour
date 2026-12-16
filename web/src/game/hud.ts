@@ -497,7 +497,7 @@ export class Hud {
     else if (pig.out) p = row(P(IC[pig.outReason === 'wolf' ? 'wolf' : 'flame'], `<span class="big">${Math.ceil(pig.outUntil - pig.now)}</span>`));
     else if (gl && !pig.held && !pig.handle) p = row(P(IC.lock), ...gl.jobs(pig).map((j) => P(IC.rmb, j.job === 'wheel' ? IC.circle : IC.grab, `<b>${j.n}/${j.of}</b>`)));
     else if (pig.mode === 'held' && pig.heldBy?.kind === 'farmer') p = row(P(kc('W'), kc('A'), kc('S'), kc('D')), P(kc('Q'), ICONS.fart));
-    else if (pig.mode === 'held') p = row(P(IC.lmb, IC.mash, mashBar(pig.escape, pig.escapeNeed())));   // a wolf / trap / pig: click LMB
+    else if (pig.mode === 'held') p = row(P(IC.lmb, IC.mash, `<b>×${Math.max(1, Math.ceil(pig.escapeNeed() - pig.escape))}</b>`, mashBar(pig.escape, pig.escapeNeed())));   // a wolf / trap / pig: click LMB
     else if (pig.bacon) p = row(P(IC.flame, `<span class="big">${Math.ceil(pig.baconUntil - pig.now)}</span>`));
     else if (pig.mode === 'ragdoll') p = row(P(IC.lmb, IC.mash));
     else if (pig.cage) p = row(P(kc('W'), kc('A'), kc('S'), kc('D'), IC.lock));

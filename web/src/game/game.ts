@@ -316,7 +316,7 @@ export class Game {
     this.gadgets = new Gadgets(scene, this.farm.props);
     this.gadgets.addWorldBombs(scene, this.farm.props, grillSpots.map((g) => g.bomb));
     // the BBQ grill's coals burn all round: a fart next to it goes up in a fireball
-    { const cg = this.farm.cage; G.flames.push({ r: 1.0, at: (o) => o.copy(cg.grillPos).setY(cg.grillPos.y + 0.95) }); }
+    { const cg = this.farm.cage; G.flames.push({ r: 1.0, grill: true, at: (o) => o.copy(cg.grillPos).setY(cg.grillPos.y + 0.95) }); }
     // snacks: food cans (boosts) and cigarette packs scattered around (same spots on every machine)
     scatterSnacks(scene, this.farm.props, this.nav, FARM_IDS.indexOf(farmId()) + 1, this.farm.inWater, this.farm.places.stash);
     this.snackGlow = new SnackGlow(scene, this.farm.props);
