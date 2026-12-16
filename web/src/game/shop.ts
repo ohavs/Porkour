@@ -28,6 +28,11 @@ const P: Record<string, [number, number?]> = {
   'hat:wizard': [1000, 4], 'hat:pumpkin': [1000, 4], 'neck:pearls': [1100, 4], 'hat:viking': [1200, 5], 'back:capeKnight': [1300, 5],
   'back:capeMage': [1300, 5], 'neck:chain': [1500, 5], 'back:capeBarbarian': [1600, 6], 'hat:knight': [1800, 6],
   // tier 5: the big goals
+  // (s54) cosmetics: free = arched brows, flirty lashes, pink gloss, rosy cheeks, freckles
+  'brows:bold': [100], 'brows:angry': [150], 'brows:worried': [150], 'makeup:mole': [100], 'lips:pout': [200], 'lashes:long': [200],
+  'makeup:hearts': [250], 'makeup:blue': [250], 'brows:bushy': [300], 'lashes:doll': [350], 'lips:kiss': [400], 'makeup:stars': [400],
+  'brows:uni': [450, 2], 'lashes:cat': [500, 2], 'lips:goth': [600, 3], 'makeup:gothShadow': [600, 3], 'brows:pink': [700, 3],
+  'makeup:glam': [900, 4], 'lips:gold': [1500, 6],
   'hat:skull': [2200, 7], 'hat:darkWizard': [2400, 7], 'back:wings': [3500, 9], 'skin:gold': [5000, 10], 'hat:crown': [8000, 12],
 };
 /** Free from the start = everything not in P (s45, user: "some of it in the wardrobe, the rest in the shop"): 4 skins,
@@ -74,7 +79,7 @@ export function buyItem(slot: Slot, id: string): BuyResult {
 export function ownedOnly(o: Outfit): Outfit {
   const out = { ...o };
   if (!isOwned('skin', out.skin)) out.skin = defaultOutfit().skin;
-  for (const s of SLOTS) if (s !== 'skin' && !isOwned(s, out[s])) out[s] = '';
+  for (const s of SLOTS) if (s !== 'skin' && !isOwned(s, out[s] ?? '')) out[s] = '';
   return out;
 }
 /** Every item the player owns in a slot (random outfits). */
