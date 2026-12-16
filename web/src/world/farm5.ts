@@ -258,7 +258,7 @@ export function buildFarm5(scene: THREE.Scene): FarmDef {
     prop('pie', -4.2, -84.2, 0, 0.9);
     prop('undies', -12.4, -77.6, 0.4);
     prop('gnome', 23, -95, 2.2);
-    for (const [x, z] of [[-23.2, -6.6], [-23.5, -6.8], [-23.3, -7.0], [-32.4, 2], [-32.1, 2.2]] as const) prop('egg', x, z, rng.range(0, 6));
+    for (const [i, [x, z]] of ([[-23.2, -6.6], [-23.5, -6.8], [-23.3, -7.0], [-32.4, 2], [-32.1, 2.2], [-22.85, -6.3], [-32.7, 2.3], [-32.1, 1.7]] as const).entries()) prop('egg', x, z, i < 5 ? rng.range(0, 6) : i * 1.7);   // (s53: 3 more, no rng: the farm's layout stays)
     for (const [x, z] of [[-1.4, -85.6], [1, -85.6], [5, -84.6], [-6.6, -85.4]] as const) prop('flowerPot', x, z, 0);
 
     // ---------------------------------------------------------------- animals

@@ -96,6 +96,8 @@ interface Mission { id: MissionId; req: boolean; done: boolean; n: number }
 /** Places things get taken to (waypoint when you hold the thing). */
 export type Where = 'pond' | 'well' | 'stash' | 'porch' | 'bob' | 'press' | 'hole' | 'river';
 /** Counted pranks (progress shown as n / need). */
+/** Things that come back by themselves while fewer than this many are about (the hens lay new eggs). */
+const KEEP_MIN: Record<string, number> = { egg: 5 };
 const NEED: Partial<Record<MissionId, number>> = { fridgeRaid: 3, yardSale: 3, toiletFlush: 2, visions: 6, munchies: 5, smashPots: 4, melonSmash: 3, eggBob: 2, shakeTrees: 5, appleBob: 3, ciderPress: 6, cowTip: 3, spillMilk: 3, lanternsOut: 6, pumpkinSmash: 5, snowballBob: 4, iceHole: 3 };
 /** Which props / critters a prank is about, and where they go. */
 /** Big pasture animals (they walk out on their own when the pasture gate is open). */
@@ -576,6 +578,14 @@ export class Round {
       const usable = mine.filter((p) => !p.banked && !p.smashed && !lost(p) && !p.pooled);
       if (usable.length >= need) continue;
       const back = mine.find((p) => (p.banked || p.smashed || lost(p)) && !p.heldBy && !p.pooled && !inPocket(p));
+      if (back) back.reset();
+    }
+    // (user s53: "not enough eggs — respawn under a certain amount") the hens lay: under KEEP_MIN usable, one comes back
+    for (const id in KEEP_MIN) {
+      const mine = props.filter((p) => p.def?.id === id);
+      const ok = mine.filter((p) => !p.banked && !p.smashed && !p.pooled && p.synced.currP.y > -20);
+      if (ok.length >= KEEP_MIN[id]) continue;
+      const back = mine.find((p) => (p.banked || p.smashed || p.synced.currP.y < -20) && !p.heldBy && !p.pooled && !inPocket(p));
       if (back) back.reset();
     }
   }

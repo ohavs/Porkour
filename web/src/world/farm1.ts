@@ -207,7 +207,7 @@ export function buildFarm1(scene: THREE.Scene, mode?: FarmMode): FarmDef {
     prop('undies', -29.4, -27.4, 0.4);
     prop('gnome', -28.6, -55.4, 2.2);
     prop('bigPumpkin', -48.6, -65.2); prop('bigPumpkin', -31.4, -65.3);   // prize pumpkins behind the garden gate
-    for (const [x, z] of [[18.9, -20.6], [19.25, -20.75], [19.05, -21.0], [28.2, -29.3], [28.5, -29.0]] as const) prop('egg', x, z, rng.range(0, 6));
+    for (const [i, [x, z]] of ([[18.9, -20.6], [19.25, -20.75], [19.05, -21.0], [28.2, -29.3], [28.5, -29.0], [19.25, -20.3], [27.9, -29.0], [28.5, -29.6]] as const).entries()) prop('egg', x, z, i < 5 ? rng.range(0, 6) : i * 1.7);   // (s53: 3 more, no rng: the farm's layout stays)
     for (const [x, z] of [[-15.9, -31.6], [-16.6, -31.9], [-12.2, -32.6]] as const) prop('flowerPot', x, z, 0);
     for (const [x, z] of [[-34.4, -50.6], [-40.2, -50.8], [-29.4, -60.2]] as const) prop('melon', x, z);
     for (let i = 0; i < 4; i++) prop('crate', 34 + (i % 2) * 1.05, -84 + Math.floor(i / 2) * 1.05, 0);

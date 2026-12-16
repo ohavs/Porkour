@@ -264,7 +264,7 @@ export class Farmer {
    * The siesta (world/hammock.ts): the game hour he naps after, whether he had it this round, when he wakes up, a noise
    * that will wake him (groggy first), what he does once he's up after being flipped out; mud marks on his face (synced).
    */
-  private napHour = -1; private napped = false; private napUntil = 0; private napWake = 0;
+  private napAt = -1; private napped = false; private napUntil = 0; private napWake = 0;
   private napHeard: THREE.Vector3 | null = null; private afterStun: (() => void) | null = null; mudMarks = 0;
   /**
    * s26: asleep in his own bed in the farmhouse (seen lying there, not hidden indoors): where the bed was when he lay
@@ -424,7 +424,7 @@ export class Farmer {
     if (this.state === 'hammock') { (G.hammock as Hammock | null)?.climbOut(); this.body.setEnabled(true); this.parts.setEnabled(true); }
     if (this.state === 'drive' || this.state === 'toCar') { (G.heist as Heist | null)?.bobOut(); this.state = 'routine'; this.body.setEnabled(true); this.parts.setEnabled(true); }
     this.carWant = false;
-    this.napped = false; this.napHour = -1; this.napHeard = null; this.afterStun = null; this.setMud(0);
+    this.napped = false; this.napAt = -1; this.napHeard = null; this.afterStun = null; this.setMud(0);
     if (this.level) { this.level = 0; G.events.push({ type: 'alert', why: '0', text: 'down' }); }
     this.parts.snap();
     this.go('routine');
@@ -1385,13 +1385,10 @@ export class Farmer {
 
   // ================================================================== lunch in the kitchen (world/lunch.ts)
   /** It's lunchtime (day farms: after ~11:30; a night farm: 1.6 h into its evening = dinner). */
-  /** Time for his siesta? Day farms: after NAP.hour (+ spread). The night farm (farm 4): ~3.3 h into its night, after dinner. */
-  private napHourPast() {
-    const h = G.hour;
-    if (this.napHour < 0) this.napHour = this.nightFarm ? (h + NAP.night + Math.random() * 0.6) % 24 : NAP.hour + Math.random() * NAP.spread;
-    const m = this.napHour;
-    if (!this.nightFarm) return h >= m;
-    return m >= 15 ? h >= m || h < 12 : h >= m && h < 12;
+  /** Time for his siesta? (s53) on a clock of its own: the first one ~1.5 min into the round, then every ~4 min. */
+  private napDue() {
+    if (this.napAt < 0) this.napAt = this.now + NAP.first[0] + Math.random() * (NAP.first[1] - NAP.first[0]);
+    return this.now >= this.napAt;
   }
   private mealHourPast() {
     const h = G.hour;
@@ -1609,11 +1606,9 @@ export class Farmer {
     //  used to eat the whole day and his coffee never came)
     const lunchOk = this.mealHourPast() && (phase !== 'night' || this.mealHour >= 15) && !marketHours() && !!(G.lunch as Lunch | null)?.usable;
     const mealAgain = this.mealDone && this.now > this.mealAgainAt && (G.hour < 20 || this.nightFarm) && ['chairPull', 'lunchSteal', 'lunchSpike'].some((id) => G.missionOpen(id));
-    const napOk = (phase === 'day' || this.nightFarm) && this.napHourPast() && !!(G.hammock as Hammock | null)?.usable;
-    // (user s35: a mission that needs his nap / his lunch must stay doable: while one is open he does it again later)
-    const napAgain = this.napped && (G.missionOpen('hammockFlip') || (G.missionOpen('mudFace') && !(G as { house?: unknown }).house));
+    const napOk = (phase === 'day' || this.nightFarm) && this.napDue() && !!(G.hammock as Hammock | null)?.usable;
     const meal = () => { this.mealDone = true; this.mealAgainAt = this.now + 150; this.startMeal(); return true; };
-    const nap = () => { this.napped = true; this.napHour = (G.hour + 3.5) % 24; this.go('toHammock'); this.voice('yawn', 0.8); G.events.push({ type: 'bobNap' }); return true; };
+    const nap = () => { this.napped = true; this.napAt = this.now + NAP.every[0] + Math.random() * (NAP.every[1] - NAP.every[0]); this.go('toHammock'); this.voice('yawn', 0.8); G.events.push({ type: 'bobNap' }); return true; };
     // coffee on the porch (the `paper` chore): at set hours, and again a while later while a mission needs it
     const pi = G.porch ? this.chores.findIndex((c) => c.id === 'paper') : -1;
     const coffeeOk = pi >= 0 && phase === 'day' && !(this.choreIdx === pi && this.doing) && !marketHours();
@@ -1629,7 +1624,7 @@ export class Farmer {
     };
     // lunch in the kitchen (once a round, before his nap), then the nap in the hammock (once a round)
     if (lunchOk && !this.mealDone) return meal();
-    if (napOk && !this.napped) return nap();
+    if (napOk) return nap();
     if (coffee(false)) return false;          // (the chore itself runs next)
     // nature calls: between two chores, off to the outhouse (a breathing window for the pigs)
     if (this.now > this.looNext && !marketHours()) {   // (s50: at night too — he'd go before bed / gets up for it)
@@ -1638,7 +1633,6 @@ export class Farmer {
       this.looNext = this.now + 20;
     }
     if (lunchOk && mealAgain) return meal();
-    if (napOk && napAgain) return nap();
     coffee(true);
     return false;
   }
@@ -1938,7 +1932,7 @@ export class Farmer {
     if (!h || this.state === 'hammock' || this.state === 'off' || this.state === 'down') return;
     if (this.gone) this.wake();
     if (this.carrying) this.release(false);
-    this.stopRiding(); this.doing = false; this.path = []; this.target = null; this.hunt = null; this.napped = true;
+    this.stopRiding(); this.doing = false; this.path = []; this.target = null; this.hunt = null; this.napped = true; this.napAt = this.now + NAP.every[0];
     if (inside) this.enterNap(h); else { this.go('toHammock'); G.events.push({ type: 'bobNap' }); }
   }
   // ================================================================== his jeep stolen (world/heist.ts)
@@ -2012,7 +2006,7 @@ export class Farmer {
     this.stopRiding(); this.dropProp(); this.doing = false; this.path = [];
     h.climbIn();
     this.go('hammock'); this.activity = 'bob.nap';
-    this.napUntil = this.now + NAP.time * (0.85 + Math.random() * 0.3); this.napWake = 0; this.napHeard = null;
+    this.napUntil = this.now + NAP.time * (0.9 + Math.random() * 0.2); this.napWake = 0; this.napHeard = null;
     this.body.setEnabled(false); this.parts.setEnabled(false);
     this.vel.set(0, 0, 0);
   }
@@ -2209,8 +2203,9 @@ export class Farmer {
     if (this.state === 'hammock') return [this.napUntil, 1];
     if (this.state === 'toHammock' || !G.hammock) return [0, 0];
     if (!G.missionOpen('hammockFlip') && !(G.missionOpen('mudFace') && !(G as { house?: unknown }).house)) return [0, 0];
-    if (this.napHourPast()) return [0, 0];   // overdue = at his next break: no number
-    return [this.now + ((this.napHour - G.hour + 24) % 24) * G.secsPerHour, 0];
+    if (!this.nightFarm && this.phaseNow() !== 'day') return [0, 0];
+    if (this.napDue()) return [1, 2];   // due: at his next break (⏳, no number)
+    return [this.napAt, 0];
   }
   /** The outhouse's timer (user s35): [when, 0] = his next visit, [when, 1] = when he comes out; [0, 0] = none. */
   looTimer(o: Outhouse): [number, number] {
