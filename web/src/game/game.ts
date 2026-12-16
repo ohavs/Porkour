@@ -1154,7 +1154,10 @@ export class Game {
       case 'lanterns:on': { const pk = this.farm.pumpkins; if (pk) for (const l of pk.lanterns) pk.relight(l); break; }
       case 'bob:relight': { const pk = this.farm.pumpkins, l = pk?.nearest(L.pos, false); if (pk && l && f) f.jobNow(pk.jobOf(l, f.pos)); break; }
       case 'catapult:fire': this.farm.pumpkins?.cat?.fire(L); break;
-      case 'catapult:me': { const c = this.farm.pumpkins?.cat; if (c) { if (L.heldBy) L.heldBy.release(false); const m = c.muzzle(); L.body.setTranslation({ x: m.x, y: m.y + 0.8, z: m.z }, true); L.body.setLinvel({ x: 0, y: 0, z: 0 }, true); } break; }
+      case 'catapult:me': { const c = this.farm.pumpkins?.cat; if (c) { const b = c.basket(); tp(b.x, b.z); } break; }
+      case 'mortar:fire': this.farm.pumpkins?.mortar?.fire(L); break;
+      case 'mortar:me': { const c = this.farm.pumpkins?.mortar; if (c) { if (L.heldBy) L.heldBy.release(false); const m = c.muzzle(); L.body.setTranslation({ x: m.x, y: m.y + 0.8, z: m.z }, true); L.body.setLinvel({ x: 0, y: 0, z: 0 }, true); } break; }
+      case 'mortar:bob': { const c = this.farm.pumpkins?.mortar; if (c && f) c.setYaw(Math.atan2(f.pos.x - c.x, f.pos.z - c.z)); break; }
       case 'catapult:bob': { const c = this.farm.pumpkins?.cat; if (c && f) c.setYaw(Math.atan2(f.pos.x - c.x, f.pos.z - c.z)); break; }
       case 'giant:me': {
         const g = this.farm.props.find((p) => p.def.id === 'giantPumpkin' && !p.banked); if (!g) break;

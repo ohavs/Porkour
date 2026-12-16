@@ -25,9 +25,9 @@ export const FARM4_MODELS = [
 /**
  * Farm 4 — the pumpkin farm, played at NIGHT (harvest night before the county fair: Bob is up all night guarding his
  * giant prize pumpkin). North = −z, the road gate in the south (x = 0). The round runs from dusk (19:30) to just
- * before dawn. Jack-o'-lanterns light pools Bob sees you in (snuff them!), a mortar lobs pumpkins / hens / pigs.
+ * before dawn. Jack-o'-lanterns light pools Bob sees you in (snuff them!), a catapult + a mortar fling pumpkins / hens / pigs.
  * Layout: sty (start, south-east) · yard + barn (south-centre) · chicken pen + duck pond (south-west) · the pumpkin
- * patch (west, the giant pumpkin at its east edge by the lane) · the mortar (centre) · the corn maze (north-west, a
+ * patch (west, the giant pumpkin at its east edge by the lane) · the catapult (centre) · the mortar (south-west, by the yard) · the corn maze (north-west, a
  * trophy in the middle) · the farmhouse + porch where Bob carves pumpkins (north) · cage + grill by the porch ·
  * the old family plot with a crypt (north-east) · Bob's garden (north, behind the cage).
  */
@@ -37,6 +37,8 @@ const MAZE = { x0: -58, z0: -102, cols: 21, rows: 19, cell: 1.6 };
 const GRAVES: Rect = { x0: 30, x1: 54, z0: -102, z1: -84 };
 const GIANT = { x: -12.5, z: -40 };
 const CATAPULT = { x: 14, z: -46 };
+/** The mortar (s52): open grass south-west of the patch, aimed at Bob's prize pumpkin (his evening stop) = its own red X. */
+const MORTAR = { x: -14, z: -11 };
 const PORCH = { x: -6, z: -79.6 };   // the carving table
 /**
  * The bog (east half, user: "the maps should differ more"): murky pools joined by channels, a boardwalk over them,
@@ -117,7 +119,8 @@ export function buildFarm4(scene: THREE.Scene): FarmDef {
   P([[-34, -24], [-34, -60]], 2);
   P([[1, -66], [-18, -74], [-23, -80]], 2.2);                       // lane → maze exit
   P([[3, -78], [24, -80], [42, -82]], 2.4);                         // porch → graveyard
-  P([[4, -50], [CATAPULT.x - 2, CATAPULT.z + 1]], 2);                // lane → mortar
+  P([[4, -50], [CATAPULT.x - 2, CATAPULT.z + 1]], 2);                // lane → catapult
+  P([[-6, -2], [MORTAR.x + 1, MORTAR.z + 2]], 2);                    // yard path → mortar
   terrain.dirt({ x0: -10, x1: 12, z0: -10, z1: 6 }, 3);             // yard
   terrain.dirt({ x0: 37, x1: 50, z0: -4, z1: 8 }, 1.5);             // sty floor
   terrain.dirt({ x0: -34, x1: -22, z0: -8, z1: 4 }, 2);             // chicken pen
@@ -125,6 +128,7 @@ export function buildFarm4(scene: THREE.Scene): FarmDef {
   terrain.dirt({ x0: MAZE.x0 - 1, x1: MAZE.x0 + MAZE.cols * MAZE.cell + 1, z0: MAZE.z0 - 1, z1: MAZE.z0 + MAZE.rows * MAZE.cell + 1 }, 1);
   terrain.dirt({ x0: 14, x1: 26, z0: -102, z1: -92 }, 1);           // garden soil
   terrain.dirt({ x0: CATAPULT.x - 3, x1: CATAPULT.x + 3, z0: CATAPULT.z - 4, z1: CATAPULT.z + 4 }, 1.5);
+  terrain.dirt({ x0: MORTAR.x - 2.5, x1: MORTAR.x + 2.5, z0: MORTAR.z - 2.5, z1: MORTAR.z + 2.5 }, 1.5);
   terrain.mud(45, 4.5, 3, 2.2);                                     // the sty wallow
   terrain.mud(-6, -54, 2.2, 1.6); terrain.mud(24, -40, 2, 1.5); terrain.mud(-44, -16, 2.4, 1.8); terrain.mud(30, -66, 2.2, 1.6);
   const POND = { x: -48, z: -8, r: 6 };
@@ -147,7 +151,7 @@ export function buildFarm4(scene: THREE.Scene): FarmDef {
         pond: POND, well: { x: -6, z: -62 },
         coop: { x0: -34, x1: -22, z0: -8, z1: 4 }, sheepPen: null, pasture: null,
         stash: V3(41.5, t.height(41.5, 1), 1), roadGate: V3(0, t.height(0, 12.5), 12.5), dogPatrol: { x: 0, z: -44, r: 46 },
-        tp: [['sty', 40, 1], ['cage', 14, -75], ['house', 0, -78], ['patch', -30, -36], ['giant', GIANT.x + 3, GIANT.z + 2], ['catapult', CATAPULT.x - 3, CATAPULT.z + 4],
+        tp: [['sty', 40, 1], ['cage', 14, -75], ['house', 0, -78], ['patch', -30, -36], ['giant', GIANT.x + 3, GIANT.z + 2], ['catapult', CATAPULT.x - 3, CATAPULT.z + 4], ['mortar', MORTAR.x + 2.5, MORTAR.z + 3],
           ['maze', -56, -68], ['graves', 42, -80], ['bog', 30, -62], ['pond', -40, -10], ['garden', 12, -96]],
       },
       missions: MISSIONS,
@@ -230,10 +234,14 @@ export function buildFarm4(scene: THREE.Scene): FarmDef {
     decor('kenney/sign', GIANT.x + 1.8, GIANT.z + 1.6, { height: 1.1, yaw: -0.4 });   // "1st prize"
     prop('pumpkin', -18, -24); prop('pumpkin', -48, -58); prop('bigPumpkin', -44, -26);
 
-    // ---------------------------------------------------------------- the mortar (aimed at the porch) + a pile of ammo
+    // ---------------------------------------------------------------- the catapult (aimed at the porch) + a pile of ammo
     const yawToPorch = Math.atan2(PORCH.x - CATAPULT.x, PORCH.z - CATAPULT.z);
-    pumpkins.buildMortar(CATAPULT.x, CATAPULT.z, yawToPorch);
+    pumpkins.buildCatapult(CATAPULT.x, CATAPULT.z, yawToPorch);
     blocked.push({ x0: CATAPULT.x - 4, x1: CATAPULT.x + 4, z0: CATAPULT.z - 5, z1: CATAPULT.z + 5 });
+    // ---------------------------------------------------------------- the mortar (aimed at the prize pumpkin) + its ammo
+    pumpkins.buildMortar(MORTAR.x, MORTAR.z, Math.atan2(GIANT.x + 2 - MORTAR.x, GIANT.z - MORTAR.z));
+    blocked.push({ x0: MORTAR.x - 3, x1: MORTAR.x + 3, z0: MORTAR.z - 3, z1: MORTAR.z + 3 });
+    for (const [x, z] of [[MORTAR.x + 2.2, MORTAR.z + 1.6], [MORTAR.x + 2.6, MORTAR.z + 0.9], [MORTAR.x + 1.8, MORTAR.z + 2.3]] as const) prop('patchPumpkin', x, z);
     for (const [x, z] of [[18.4, -47.5], [18.9, -46.6], [18.2, -46.2], [19, -48.3]] as const) prop('patchPumpkin', x, z);
 
     // ---------------------------------------------------------------- the corn maze (soft cover walls) + the trophy in the middle

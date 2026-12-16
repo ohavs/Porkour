@@ -796,8 +796,8 @@ export class Round {
       case 'spillMilk': return I('fist', 'splash');
       case 'milkSlip': return I('fist', 'splash', 'bob');
       case 'lanternsOut': return I('fist', 'light');
-      case 'catapultBob': return g.farm.pumpkins?.cat?.bobInZone() ? I('F', 'bang', 'bob') : I('bob', 'walk', 'bang');
-      case 'pigLaunch': return I('pig', 'F', 'bang');
+      case 'catapultBob': return g.farm.pumpkins?.launchers().some((l) => l.bobInZone()) ? I('F', 'aim', 'bob') : I('bob', 'walk', 'aim');
+      case 'pigLaunch': return I('pig', 'F', 'aim');
       case 'snowmanDown': return I('fist', 'snow');
       case 'bobIce': return I('bob', 'walk', 'snow');
       case 'iceHole': return held?.kind === 'prop' ? I('walk', 'water') : I('rmb', 'grab', 'water');
@@ -867,8 +867,15 @@ export class Round {
       switch (m.id) {
         case 'gateBreak': { const gt = near(((G.gates?.list ?? []) as Gate[]).filter((x) => x.state !== 'broken'), (x) => x.center); mark(i, gt?.markPos); return; }
         case 'lanternsOut': { const sp = near(g.farm.pumpkins?.litSpots() ?? [], (x) => x.markPos); mark(i, sp?.markPos); return; }
-        case 'catapultBob': { const c = g.farm.pumpkins?.cat; if (c && !c.bobInZone()) { mark(i, c.zoneAt, 0.5); return; } mark(i, c?.spot.markPos); return; }   // lure him to the red X first, then the catapult
-        case 'pigLaunch': mark(i, g.farm.pumpkins?.cat?.spot.markPos); return;
+        case 'catapultBob': {   // (s52: catapult + mortar) Bob in a red X = that one's launcher; else the red X nearest to Bob (lure him there)
+          const ls = g.farm.pumpkins?.launchers() ?? [], hot = ls.find((l) => l.bobInZone());
+          if (hot) { mark(i, hot.spot.markPos); return; }
+          const bp = (G.farmer as { pos: THREE.Vector3 } | null)?.pos ?? L.pos;
+          const z = ls.slice().sort((a, b) => a.zoneAt.distanceToSquared(bp) - b.zoneAt.distanceToSquared(bp))[0];
+          if (z) mark(i, z.zoneAt, 0.5);
+          return;
+        }
+        case 'pigLaunch': { const ls = (g.farm.pumpkins?.launchers() ?? []).slice().sort((a, b) => Math.hypot(a.x - L.pos.x, a.z - L.pos.z) - Math.hypot(b.x - L.pos.x, b.z - L.pos.z)); mark(i, ls[0]?.spot.markPos); return; }
         case 'snowmanDown': mark(i, g.farm.winter?.snowmanSpots()[0]?.markPos); return;
         case 'iceHole': if (L.held?.kind === 'prop') { mark(i, this.wherePos('hole', new THREE.Vector3()), 0.6); return; } mark(i, g.farm.winter?.holeSpot?.markPos); return;
         case 'bobIce': atBob(i); return;
