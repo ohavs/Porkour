@@ -662,6 +662,12 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    picture next to the mouse → it's a click burst now + "×N clicks left" (the code already counted LMB); the fireball
    missions' arrow points at the nearest BBQ grill (`Flame.grill`), not a lantern / the stove. **Never draw a key as an
    icon for a mouse action.**
+   Session 53 (user tested): ✅ **things thrown at Bob splat again** (pie, eggs, apples, snowballs… — since s42 every
+   prop touching Bob in the physics step was marked "his own bump" and fragile ones burst before his check: a thing flying
+   > 2.4 m/s at him is now left to `Farmer.postStep`), ✅ **oven countdown** (🥧 0:16 sign over a baking oven,
+   `TimerSign`), ✅ **phone**: a call that's due while Bob is busy waits (sign ☎️ ⏳ = `TimerSign` kind 2) and rings the
+   moment he's free (was: +15 s countdowns over and over); on a real call he's absorbed (`Farmer.onCall`: suspicion
+   capped under "?", a noise = only a glance, a fart within ~1.6 m spoils it), talks 16–19 s.
    **NEXT**: (C) only with the user: Render cleanup, a real controller, the font, the PC app on real Windows, Tripo key,
    missing sounds, GPL sounds / signing before a commercial release. Otherwise: wait for the user's next list.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
@@ -962,7 +968,10 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
-- **Session 52 (new)**: pumpkin farm: the old **catapult is back, called "מרגמה"**, + a new **"תותח"** (iron barrel by the
+- **Session 53 (new)**: the pie (and eggs / apples) thrown at Bob counts again · a 🥧 countdown over the oven ·
+  phone: the ☎️ sign shows ⏳ when the call is due but Bob is busy, then it rings · on the phone (16–19 s) he only glances
+  round — walk up and fart / ram / punch him. Easy enough now? Too easy?
+- **Session 52**: pumpkin farm: the old **catapult is back, called "מרגמה"**, + a new **"תותח"** (iron barrel by the
   yard: jump in / drop a pumpkin, F = fuse ~1 s → BOOM) with its own red X by the prize pumpkin; both count for the same
   missions and the arrow picks the right one. A shot with Bob in the X now really hits him even when he walks. Good?
   · caught by a wolf / a trap / knocked over: the prompt is mouse + click sparks + "×6" now (no more space-bar picture) —

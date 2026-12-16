@@ -25,7 +25,7 @@ export const PHONE = {
   first: [55, 75] as [number, number], every: [90, 120] as [number, number], retry: 15,   // (user s50: a call every 1.5–2 min, with a timer)
     // (s35: often enough that "unplug it mid-call" is always doable)
   /** The caller gives up after … s of ringing; a real call lasts … s; a noise this close (m) cuts it short. */
-  ringMax: 30, talk: [10, 12] as [number, number], hear: 9,   // (user s50: ~10 s on the line)
+  ringMax: 30, talk: [16, 19] as [number, number], hear: 9,   // (user s50: ~10 s on the line; s53: too short to get there → 16–19 s)
   /** Ring cadence: a burst at 0 and at `gap` s, every `period` s. */
   period: 3, gap: 0.8,
   /** Prank calls: the coin drops, the line connects after … s; the payphone works again after … s. */
@@ -306,10 +306,12 @@ export class Phones {
     const now = G.time, bob = G.farmer as { phoneFree?(): boolean; chores?: { id: string }[] } | null;
     // a real call now and then (when Bob can take it) — nobody rings a farmer at night (s42 audit: calls at 23:00 and
     // 3:30 kept him out of his bed = "tip him out of his bed" / mud on his face in bed had no chance); a night farm (no bed) still gets them
-    const late = (G.hour >= 22 || G.hour < 6) && !!bob?.chores?.some((c) => c.id === 'bed');
+    const late = this.late();
     if (now > this.nextCall && !this.ring && !this.off && !this.dialAt) {
       if (this.plugged && !late && bob?.phoneFree?.()) { this.startRing(1, -1); this.nextCall = now + rand(PHONE.every); }
-      else this.nextCall = now + PHONE.retry;
+      // (user s53: "the timer counts down to 0 again and again and it never rings") Bob busy (loo, lunch, a chase…):
+      // the call is due — it rings the moment he's free (the sign shows ⏳, not a fresh countdown)
+      else if (late || !this.plugged) this.nextCall = now + PHONE.retry;
     }
     // ringing: two bursts, a pause… until he picks up or the caller gives up
     if (this.ringing) {
@@ -374,8 +376,14 @@ export class Phones {
     if (!this.wall || !G.missionOpen('hangUp')) return [0, 0];
     const bob = G.farmer as { state?: string; phoneUntil?: number; now?: number } | null;
     if (this.off && this.ring === 1 && bob?.state === 'onPhone' && bob.phoneUntil) return [G.time + Math.max(0, bob.phoneUntil - (bob.now ?? G.time)), 1];
-    if (this.ring || this.off || this.nextCall <= G.time) return [0, 0];
+    if (this.ring || this.off || !this.plugged || this.late()) return [0, 0];
+    if (this.nextCall <= G.time) return [1, 2];   // due: rings as soon as Bob is free (⏳)
     return [this.nextCall, 0];
+  }
+  /** Nobody rings a farmer at night (on farms where he goes to bed). */
+  private late() {
+    const bob = G.farmer as { chores?: { id: string }[] } | null;
+    return (G.hour >= 22 || G.hour < 6) && !!bob?.chores?.some((c) => c.id === 'bed');
   }
   private timerAt = 0; private timerKind = 0; private sign: TimerSign | null = null;
   netApply(n: number[]) {
