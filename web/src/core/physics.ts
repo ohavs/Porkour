@@ -3,7 +3,6 @@ import * as THREE from 'three';
 
 export { RAPIER };
 export let world: RAPIER.World;
-export const eventQueue = () => queue;
 let queue: RAPIER.EventQueue;
 
 /** Collision layers (membership bits). */
@@ -20,16 +19,17 @@ export const WALKABLE = new Set<number>();
 /** Anything a collider belongs to (pig, prop, critter…). */
 export const owners = new Map<number, any>();
 
-/** Pairs that must not collide (carrier ↔ held object). */
-const ignored = new Set<string>();
-const key = (a: number, b: number) => (a < b ? a + ':' + b : b + ':' + a);
+/** Pairs that must not collide (carrier ↔ held object): lower handle → higher handles (no string per contact, s51). */
+const ignored = new Map<number, Set<number>>();
 export function ignorePair(a: RAPIER.RigidBody, b: RAPIER.RigidBody, on: boolean) {
-  const k = key(a.handle, b.handle);
-  if (on) ignored.add(k); else ignored.delete(k);
+  const lo = Math.min(a.handle, b.handle), hi = Math.max(a.handle, b.handle);
+  let s = ignored.get(lo);
+  if (on) { if (!s) ignored.set(lo, (s = new Set())); s.add(hi); }
+  else if (s) { s.delete(hi); if (!s.size) ignored.delete(lo); }
 }
 const hooks: RAPIER.PhysicsHooks = {
   filterContactPair(_c1, _c2, b1, b2) {
-    return ignored.has(key(b1, b2)) ? null : RAPIER.SolverFlags.COMPUTE_IMPULSE;
+    return ignored.get(Math.min(b1, b2))?.has(Math.max(b1, b2)) ? null : RAPIER.SolverFlags.COMPUTE_IMPULSE;
   },
   filterIntersectionPair() { return true; },
 };
@@ -107,5 +107,3 @@ export function raycast(from: THREE.Vector3, dir: THREE.Vector3, max: number, fi
   return { dist: hit.timeOfImpact, normal: new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z), collider: hit.collider };
 }
 
-export const toV = (v: { x: number; y: number; z: number }, out = new THREE.Vector3()) => out.set(v.x, v.y, v.z);
-export const toQ = (q: { x: number; y: number; z: number; w: number }, out = new THREE.Quaternion()) => out.set(q.x, q.y, q.z, q.w);

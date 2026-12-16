@@ -25,8 +25,8 @@ export interface AnimalRig {
   height: number;
 }
 
-const sphere = new THREE.SphereGeometry(1, 28, 20);
-const small = new THREE.SphereGeometry(1, 14, 10);
+const sphere = new THREE.SphereGeometry(1, 20, 14);   // (s51: 28 × 20 made a turkey 45k triangles)
+const small = new THREE.SphereGeometry(1, 10, 8);
 const mats = new Map<number, THREE.MeshToonMaterial>();
 const M = (c: number) => { let m = mats.get(c); if (!m) { m = toonMat(c); mats.set(c, m); } return m; };
 
@@ -119,15 +119,15 @@ function fowl(kind: 'rooster' | 'turkey', outer: THREE.Group): AnimalRig {
   if (T) {
     for (let i = 0; i < 11; i++) {
       const f = group(tail, [0, 0, 0]); f.rotation.z = -1.3 + (i / 10) * 2.6;
-      mesh(sphere, i % 2 ? 0x7d5233 : 0x6b4329, [0, 0.24, 0], f, [0.065, 0.25, 0.022]);
-      mesh(sphere, 0x2b1c12, [0, 0.4, 0.003], f, [0.06, 0.035, 0.022]);
-      mesh(sphere, 0xeadfc6, [0, 0.46, 0.004], f, [0.055, 0.035, 0.022]);
+      mesh(small, i % 2 ? 0x7d5233 : 0x6b4329, [0, 0.24, 0], f, [0.065, 0.25, 0.022]);   // (flat feathers: the low-poly ball)
+      mesh(small, 0x2b1c12, [0, 0.4, 0.003], f, [0.06, 0.035, 0.022]);
+      mesh(small, 0xeadfc6, [0, 0.46, 0.004], f, [0.055, 0.035, 0.022]);
     }
     tail.rotation.x = 0.9; tail.scale.setScalar(0.6);
   } else {
     for (let i = 0; i < 5; i++) {
       const f = group(tail, [(i - 2) * 0.025, 0, 0]); f.rotation.set(-0.15 - i * 0.22, 0, (i - 2) * 0.12);
-      mesh(sphere, i % 2 ? 0x15302a : 0x1f4a3a, [0, 0.17, -0.02], f, [0.03, 0.2, 0.055], [-0.35, 0, 0]);
+      mesh(small, i % 2 ? 0x15302a : 0x1f4a3a, [0, 0.17, -0.02], f, [0.03, 0.2, 0.055], [-0.35, 0, 0]);
     }
   }
   const wings = [-1, 1].map((sd) => {

@@ -209,13 +209,6 @@ export function makeSheaf() {
   add(g, new THREE.TorusGeometry(0.08, 0.018, 5, 12), 0x8a5a2a, 0, 0.3, 0, Math.PI / 2);
   return g;
 }
-export function makeMug(full: boolean) {
-  const g = new THREE.Group();
-  add(g, new THREE.CylinderGeometry(0.075, 0.07, 0.17, 14), 0xd8e8ee, 0, 0.085, 0);
-  if (full) { add(g, new THREE.CylinderGeometry(0.068, 0.064, 0.15, 14), 0xffb42a, 0, 0.08, 0); add(g, new THREE.SphereGeometry(0.078, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xfffaf0, 0, 0.165, 0); }
-  add(g, new THREE.TorusGeometry(0.05, 0.015, 6, 12), 0xd8e8ee, 0.085, 0.09, 0, 0, 0, Math.PI / 2);
-  return g;
-}
 /** Bob's beer barrel (rolls; a tap on the front). */
 export function makeBeerBarrel() {
   const g = new THREE.Group();

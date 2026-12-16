@@ -22,6 +22,10 @@ void main() {
 }`;
 
 /** Cartoon renderer: gradient sky + puffy clouds, warm sun + hemisphere light, cel shading, ink outlines, light bloom. */
+const SV = new THREE.Vector3(), SO = new THREE.Vector3(), SD = new THREE.Vector3(), SU = new THREE.Vector3(0, 1, 0), SM = new THREE.Matrix4(), SMI = new THREE.Matrix4(), SS = new THREE.Sphere();
+/** How far from the action a 0-size thing still casts a shadow, per shadow level (+ 6 × its radius). */
+const CAST_NEAR = [0, 16, 24, 34, 60];
+
 export class Gfx {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -225,13 +229,54 @@ export class Gfx {
   /** Keep the shadow map centred on the action, snapped to texels (no shimmering). */
   focusShadows(p: THREE.Vector3) {
     const texel = 80 / this.sun.shadow.mapSize.x;
-    const f = p.clone();
-    const lightRot = new THREE.Matrix4().lookAt(new THREE.Vector3(), this.sunDir.clone().negate(), new THREE.Vector3(0, 1, 0));
-    f.applyMatrix4(lightRot.clone().invert());
+    this.shadowAt.copy(p);
+    const f = SV.copy(p);
+    SM.lookAt(SO, SD.copy(this.sunDir).negate(), SU); SMI.copy(SM).invert();
+    f.applyMatrix4(SMI);
     f.x = Math.round(f.x / texel) * texel; f.y = Math.round(f.y / texel) * texel;
-    f.applyMatrix4(lightRot);
+    f.applyMatrix4(SM);
     this.sun.target.position.copy(f);
     this.sun.position.copy(f).addScaledVector(this.sunDir, 110);
+  }
+  /**
+   * Shadow casters (s51: the shadow pass drew more than the picture itself — 1,050 draw calls vs 600, every crumb within
+   * 56 m, behind the camera too): things smaller than a hand cast none, the rest only within a distance of the action
+   * that grows with their size (a barn's shadow far off, a bucket's only close by); characters / animals a bit further.
+   * The list is refreshed every 2 s (new / moved things), 1/6 of it is checked per frame.
+   */
+  private shadowAt = new THREE.Vector3();
+  private casters: { o: THREE.Mesh; sp: THREE.Sphere; sk: boolean }[] = [];
+  private castT = 0; private castI = 0;
+  /** Small things (< 0.6 m) further than this × (0.5 + their radius) from the camera aren't drawn (the detail setting). */
+  smallDist = Infinity;
+  private cullShadows(dt: number) {
+    const lvl = this.opts.shadows;
+    if ((this.castT -= dt) <= 0) {
+      this.castT = 2; this.casters.length = 0;
+      this.scene.traverse((m) => {
+        const o = m as THREE.Mesh;
+        if (!o.isMesh) return;
+        if (o.userData.cs === undefined) o.userData.cs = o.castShadow;
+        const im = o as unknown as THREE.InstancedMesh;
+        let sp: THREE.Sphere | null;
+        // instanced: only the static chunks (moving ones — googly eyes, mines, prints, mud — have stale bounds)
+        if (im.isInstancedMesh) { if (!o.userData.st) return; sp = im.boundingSphere; }
+        else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); sp = o.geometry.boundingSphere; }
+        if (!sp) return;
+        this.casters.push({ o, sp, sk: !!(o as unknown as THREE.SkinnedMesh).isSkinnedMesh });
+      });
+      this.castI = 0;
+    }
+    const L = this.casters, n = Math.ceil(L.length / 6), base = CAST_NEAR[lvl] ?? 0, tiny = lvl >= 4 ? 0 : lvl >= 3 ? 0.14 : 0.24;
+    for (let k = 0; k < n && L.length; k++) {
+      const c = L[this.castI++ % L.length], o = c.o;
+      SS.copy(c.sp).applyMatrix4(o.matrixWorld);
+      const r = SS.radius;
+      // (skinned = characters / animals / built props: their parts move with bones, so a little more room)
+      if (o.userData.cs) o.castShadow = !!lvl && (c.sk ? r > 12 || SS.center.distanceTo(this.shadowAt) - r < base + 12 + r * 6 : r >= tiny && SS.center.distanceTo(this.shadowAt) - r < base + r * 6);
+      // far crumbs: not drawn at all (layer 0 off; `visible` stays the game's own switch)
+      if (!c.sk && r < 0.6) o.layers.mask = SS.center.distanceTo(this.camera.position) < this.smallDist * (0.5 + r) ? 1 : 0;
+    }
   }
 
   /** Tests only (`?draw=0`): run everything but skip drawing (several headless browsers on one machine). */
@@ -240,6 +285,7 @@ export class Gfx {
     if (this.lost || this.noDraw) return;
     this.clouds.rotation.y += dt * 0.004;
     this.sky.position.copy(this.camera.position); this.clouds.position.set(this.camera.position.x, 0, this.camera.position.z);
+    this.cullShadows(dt);
     this.composer.render(dt);
   }
 }

@@ -177,8 +177,9 @@ export class Nav {
   }
 
   /** Closest walkable cell centre to a point (spiral search), or null. */
-  nearestFree(x: number, z: number, maxR = 8): THREE.Vector3 | null {
-    if (this.free(x, z)) { const k = this.idx(x, z); return this.center(k); }
+  nearestFree(x: number, z: number, maxR = 8, grid?: Uint8Array): THREE.Vector3 | null {
+    const B = grid ?? this.blocked;
+    { const k = this.idx(x, z); if (k >= 0 && !B[k]) return this.center(k); }
     const ci = Math.floor((x - this.x0) / this.cell), cj = Math.floor((z - this.z0) / this.cell);
     const R = Math.ceil(maxR / this.cell);
     let best = -1, bd = Infinity;
@@ -186,7 +187,7 @@ export class Nav {
       for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
         if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
         const i = ci + di, j = cj + dj;
-        if (i < 0 || j < 0 || i >= this.w || j >= this.h || this.blocked[j * this.w + i]) continue;
+        if (i < 0 || j < 0 || i >= this.w || j >= this.h || B[j * this.w + i]) continue;
         const d = di * di + dj * dj;
         if (d < bd) { bd = d; best = j * this.w + i; }
       }
@@ -196,8 +197,12 @@ export class Nav {
   }
 
   /** Straight walkable line between two points (samples every quarter cell). */
-  los(ax: number, az: number, bx: number, bz: number) {
+  los(ax: number, az: number, bx: number, bz: number, grid?: Uint8Array) {
     const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / (this.cell * 0.5));
+    if (grid) {   // a car's grid: only its own cells block
+      for (let s = 0; s <= n; s++) { const t = n ? s / n : 0, k = this.idx(ax + (bx - ax) * t, az + (bz - az) * t); if (k < 0 || grid[k]) return false; }
+      return true;
+    }
     const k0 = this.idx(ax, az), dry = k0 < 0 || !this.wet[k0], open = k0 < 0 || !this.soft[k0];   // (already in the water / a bush: on is fine)
     for (let s = 0; s <= n; s++) {
       const t = n ? s / n : 0;
@@ -207,9 +212,51 @@ export class Nav {
     return true;
   }
 
+  /**
+   * A grid for something wider than Bob (a car): blocked + wet cells grown by `r` m (soft cover is fine: a jeep drives
+   * through a bush). Use it with `los` / `path` / `nearestFree` (their `grid` argument).
+   */
+  grow(r: number, slope = 0): Uint8Array {
+    const W = this.w, H = this.h, R = Math.ceil(r / this.cell), R2 = (r / this.cell) ** 2, out = new Uint8Array(W * H);
+    const off: number[][] = [];
+    for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) if (di * di + dj * dj <= R2) off.push([di, dj]);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const k = j * W + i;
+      if (!this.blocked[k] && !this.wet[k]) continue;
+      for (const [di, dj] of off) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < W && b < H) out[b * W + a] = 1; }
+    }
+    // ground too steep for wheels (a terrace wall, a hillside): > ~24°
+    if (slope > 0) {
+      const T = this.terrain, cs = this.cell;
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+        const x = this.x0 + (i + 0.5) * cs, z = this.z0 + (j + 0.5) * cs;
+        const gx = T.height(x + 0.5, z) - T.height(x - 0.5, z), gz = T.height(x, z + 0.5) - T.height(x, z - 0.5);
+        if (Math.hypot(gx, gz) > slope) for (const [di, dj] of off) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < W && b < H) out[b * W + a] = 1; }
+      }
+    }
+    // the grid's own edge (the outer fence's line) blocks too
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (i < R || j < R || i >= W - R || j >= H - R) out[j * W + i] = 1;
+    return out;
+  }
+  /** Cells reachable from (x, z) on a grid (flood fill): 1 = reachable. */
+  reach(x: number, z: number, grid: Uint8Array): Uint8Array {
+    const W = this.w, H = this.h, out = new Uint8Array(W * H), k0 = this.idx(x, z);
+    if (k0 < 0 || grid[k0]) return out;
+    const q = new Int32Array(W * H); let a = 0, b = 0; q[b++] = k0; out[k0] = 1;
+    while (a < b) {
+      const k = q[a++], i = k % W, j = (k / W) | 0;
+      if (i > 0 && !out[k - 1] && !grid[k - 1]) { out[k - 1] = 1; q[b++] = k - 1; }
+      if (i < W - 1 && !out[k + 1] && !grid[k + 1]) { out[k + 1] = 1; q[b++] = k + 1; }
+      if (j > 0 && !out[k - W] && !grid[k - W]) { out[k - W] = 1; q[b++] = k - W; }
+      if (j < H - 1 && !out[k + W] && !grid[k + W]) { out[k + W] = 1; q[b++] = k + W; }
+    }
+    return out;
+  }
+
   /** A* path from → to (both snapped to walkable cells). Returns smoothed waypoints (excluding the start) or null. */
-  path(from: THREE.Vector3, to: THREE.Vector3, maxIter = 60000): THREE.Vector3[] | null {
-    const a = this.nearestFree(from.x, from.z, 3), b = this.nearestFree(to.x, to.z, 6);
+  path(from: THREE.Vector3, to: THREE.Vector3, maxIter = 60000, grid?: Uint8Array, cost?: Uint8Array): THREE.Vector3[] | null {
+    const B = grid ?? this.blocked, wet = grid ? null : this.wet, soft = grid ? null : this.soft;
+    const a = this.nearestFree(from.x, from.z, 3, grid), b = this.nearestFree(to.x, to.z, 6, grid);
     if (!a || !b) return null;
     const s = this.idx(a.x, a.z), e = this.idx(b.x, b.z);
     if (s === e) return [b];
@@ -250,9 +297,9 @@ export class Nav {
         const ni = i + di, nj = j + dj;
         if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
         const nk = nj * W + ni;
-        if (this.blocked[nk] || this.closed[nk] === gen) continue;
-        if (di && dj && (this.blocked[j * W + ni] || this.blocked[nj * W + i])) continue;
-        const ng = this.g[k] + (di && dj ? Math.SQRT2 : 1) * (this.wet[nk] ? 6 : this.soft[nk] ? 4 : 1);   // wading: only if no bridge is near; bushes: round them
+        if (B[nk] || this.closed[nk] === gen) continue;
+        if (di && dj && (B[j * W + ni] || B[nj * W + i])) continue;
+        const ng = this.g[k] + (di && dj ? Math.SQRT2 : 1) * (cost ? cost[nk] || 1 : wet?.[nk] ? 6 : soft?.[nk] ? 4 : 1);   // wading: only if no bridge is near; bushes: round them
         if (this.stamp[nk] === gen && ng >= this.g[nk]) continue;
         this.stamp[nk] = gen; this.g[nk] = ng; this.f[nk] = ng + hfn(nk) * 1.05; this.from[nk] = k; push(nk);
       }
@@ -268,7 +315,7 @@ export class Nav {
     let anchor = pts[0], i = 0;
     while (i < pts.length - 1) {
       let j = i + 1;
-      while (j + 1 < pts.length && this.los(anchor.x, anchor.z, pts[j + 1].x, pts[j + 1].z)) j++;
+      while (j + 1 < pts.length && this.los(anchor.x, anchor.z, pts[j + 1].x, pts[j + 1].z, grid)) j++;
       out.push(pts[j]); anchor = pts[j]; i = j;
     }
     return out;

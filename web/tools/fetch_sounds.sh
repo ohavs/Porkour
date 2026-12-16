@@ -9,6 +9,7 @@
 #   Minetest Game github.com/minetest/minetest_game  tnt sounds (firecracker gadget), CC0 (TumeniNodes, from freesound)
 #   CDDA CC-Sounds github.com/Fris0uman/CDDA-Soundpacks  per-file credits.md (CC0 / CC BY 3.0 / 4.0, freesound authors)
 #   AntumMT sounds  github.com/AntumMT/mod-sounds     sources.md (CC0 / CC BY 3.0, freesound / OGA authors)
+#   automobiles_pck github.com/APercy/automobiles_pck  car engines / skid / crash, CC BY-SA 3.0
 #   Hedgewars  github.com/hedgewars/hw          sounds GNU FDL 1.2 — Bob's voice = the "HillBilly" voice pack v2 (sloan2189)
 # Drop-in replacements: put <name>.ogg (or .mp3/.wav, converted by this script from web/sfx_user/) — see SOUNDS in src/core/sounds.ts.
 # Usage: cd web && bash tools/fetch_sounds.sh        (idempotent; output is committed)
@@ -223,6 +224,13 @@ snd "$VI/mcl_fire/sounds/fire_fire.1.ogg" fire -6 0 "Dynamicell (freesound 17548
 snd "$VI/mcl_fire/sounds/fire_extinguish_flame.1.ogg" hiss -5 0 "Perttu Ahola (celeron55) via VoxeLibre mcl_fire, CC BY-SA 3.0"
 snd "$VI/REDSTONE/mesecons_noteblock/sounds/mesecons_noteblock_bell.ogg" ding -4 0 "Brandon75689 (opengameart point-bell) via VoxeLibre mesecons_noteblock, CC0"
 snd "$VI/REDSTONE/mesecons_noteblock/sounds/mesecons_noteblock_bass_drum.ogg" drum -3 0 "Mattc90 (freesound 264285) via VoxeLibre mesecons_noteblock, CC0"
+# the car heist (s51): engines, tyre skid, a crash (APercy automobiles_pck, media CC BY-SA 3.0)
+pack https://github.com/APercy/automobiles_pck automobiles_pck '/automobiles_lib/sounds/' '/automobiles_beetle/sounds/' '/license_media.txt'
+AP=$CACHE/automobiles_pck; APn="APercy automobiles_pck (Minetest), CC BY-SA 3.0"
+snd "$AP/automobiles_lib/sounds/automobiles_engine.ogg" engine -4 0 "$APn"
+snd "$AP/automobiles_beetle/sounds/beetle_engine.ogg" engine2 -4 0 "$APn"
+snd "$AP/automobiles_lib/sounds/automobiles_drifting.ogg" skid -5 0 "$APn"
+snd "$AP/automobiles_lib/sounds/automobiles_collision.ogg" crash -2 0 "$APn"
 
 {
   echo "# Sound credits"
@@ -243,5 +251,6 @@ snd "$VI/REDSTONE/mesecons_noteblock/sounds/mesecons_noteblock_bass_drum.ogg" dr
   echo "- Minetest Game: https://github.com/minetest/minetest_game (mods/tnt/README.md) — CC0 audio"
   echo "- CDDA CC-Sounds: https://github.com/Fris0uman/CDDA-Soundpacks (sound/CC-Sounds/*/credits.md, freesound authors)"
   echo "- AntumMT sounds: https://github.com/AntumMT/mod-sounds (sources.md)"
+  echo "- automobiles_pck: https://github.com/APercy/automobiles_pck (license_media.txt) — © APercy, https://creativecommons.org/licenses/by-sa/3.0/"
 } > "$CREDITS"
 echo "sfx: $(ls "$OUT"/*.ogg | wc -l) files, $(du -sh "$OUT" | cut -f1)"

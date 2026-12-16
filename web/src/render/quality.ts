@@ -71,6 +71,5 @@ export function detectPreset(): { preset: Preset; gpu: string } {
  */
 let tuned: Preset | null = null;
 export const setTuned = (p: Preset | null) => { tuned = p; };
-export const tunedPreset = () => tuned;
 /** The preset in use for a choice ("auto" → measured / detected, "custom" → none). */
 export const presetOf = (c: PresetChoice): Preset | null => (c === 'auto' ? tuned ?? detectPreset().preset : c === 'custom' ? null : c);

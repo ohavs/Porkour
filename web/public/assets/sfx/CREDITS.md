@@ -66,6 +66,7 @@ GPL-2.0-or-later (Battle for Wesnoth). Replace the GPL files before any closed-s
 | coins.ogg | Battle for Wesnoth, GPL-2.0-or-later |
 | cowhurt.ogg | Animalia by ElCeejo, MIT |
 | crackle.ogg | 0 A.D. by Wildfire Games, CC BY-SA 3.0 |
+| crash.ogg | APercy automobiles_pck (Minetest), CC BY-SA 3.0 |
 | creak.ogg | Battle for Wesnoth, GPL-2.0-or-later |
 | cricket1.ogg | Veloren (DaforLynx), CC BY 4.0 |
 | cricket2.ogg | Veloren (DaforLynx), CC BY 4.0 |
@@ -73,6 +74,8 @@ GPL-2.0-or-later (Battle for Wesnoth). Replace the GPL files before any closed-s
 | ding.ogg | Brandon75689 (opengameart point-bell) via VoxeLibre mesecons_noteblock, CC0 |
 | drink.ogg | VoxeLibre mcl_potions, CC0 |
 | drum.ogg | Mattc90 (freesound 264285) via VoxeLibre mesecons_noteblock, CC0 |
+| engine.ogg | APercy automobiles_pck (Minetest), CC BY-SA 3.0 |
+| engine2.ogg | APercy automobiles_pck (Minetest), CC BY-SA 3.0 |
 | fanfare.ogg | Battle for Wesnoth, GPL-2.0-or-later |
 | fart_deep.ogg | User's own audio (Assets/Audio) |
 | fart_short.ogg | User's own audio (Assets/Audio) |
@@ -103,8 +106,8 @@ GPL-2.0-or-later (Battle for Wesnoth). Replace the GPL files before any closed-s
 | metal1.ogg | 0 A.D. by Wildfire Games, CC BY-SA 3.0 |
 | metal2.ogg | 0 A.D. by Wildfire Games, CC BY-SA 3.0 |
 | metal3.ogg | 0 A.D. by Wildfire Games, CC BY-SA 3.0 |
-| metalpipe.ogg | User-supplied (sfx_user/metalpipe.mp3) |
 | metal4.ogg | 0 A.D. by Wildfire Games, CC BY-SA 3.0 |
+| metalpipe.ogg | User-supplied (sfx_user/metalpipe.mp3) |
 | milk.ogg | Klaraschick (freesound 415312) via VoxeLibre, CC0 |
 | moo1.ogg | VoxeLibre mobs_mc, CC0 |
 | moo2.ogg | 0 A.D. by Wildfire Games, CC BY-SA 3.0 |
@@ -141,6 +144,7 @@ GPL-2.0-or-later (Battle for Wesnoth). Replace the GPL files before any closed-s
 | shot1.ogg | Battle for Wesnoth, GPL-2.0-or-later |
 | shot2.ogg | Battle for Wesnoth, GPL-2.0-or-later |
 | sizzle.ogg | 0 A.D. by Wildfire Games, CC BY-SA 3.0 |
+| skid.ogg | APercy automobiles_pck (Minetest), CC BY-SA 3.0 |
 | slap1.ogg | Battle for Wesnoth, GPL-2.0-or-later |
 | slap2.ogg | Battle for Wesnoth, GPL-2.0-or-later |
 | snap.ogg | Battle for Wesnoth, GPL-2.0-or-later |
@@ -193,3 +197,4 @@ GPL-2.0-or-later (Battle for Wesnoth). Replace the GPL files before any closed-s
 - Minetest Game: https://github.com/minetest/minetest_game (mods/tnt/README.md) — CC0 audio
 - CDDA CC-Sounds: https://github.com/Fris0uman/CDDA-Soundpacks (sound/CC-Sounds/*/credits.md, freesound authors)
 - AntumMT sounds: https://github.com/AntumMT/mod-sounds (sources.md)
+- automobiles_pck: https://github.com/APercy/automobiles_pck (license_media.txt) — © APercy, https://creativecommons.org/licenses/by-sa/3.0/

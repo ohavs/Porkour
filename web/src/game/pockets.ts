@@ -52,7 +52,10 @@ export function pocketThumb(pr: Prop): string {
     const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), len = Math.max(0.05, box.getSize(new THREE.Vector3()).length());
     cam.position.copy(c).add(new THREE.Vector3(0, 0.25, 1).normalize().multiplyScalar((len * 0.5) / Math.tan((cam.fov * Math.PI) / 360) * 1.05));
     cam.lookAt(c);
+    const masks: [THREE.Object3D, number][] = [];   // (far crumbs are switched off on layer 0 by Gfx: on for the picture)
+    obj.traverse((o) => { masks.push([o, o.layers.mask]); o.layers.mask = 1; });
     r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(); r.render(scene, cam);
+    for (const [o, m] of masks) o.layers.mask = m;
     r.readRenderTargetPixels(rt, 0, 0, SIZE, SIZE, buf);
     const cv = document.createElement('canvas'); cv.width = cv.height = SIZE;
     const g = cv.getContext('2d')!, img = g.createImageData(SIZE, SIZE);

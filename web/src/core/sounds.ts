@@ -43,6 +43,8 @@ export const SOUND_SETS: Record<string, string[]> = {
   drink: ['drink'], pour: ['pour'], fill: ['fill'], flint: ['flint'], fire: ['fire'], hiss: ['hiss'], ding: ['ding'], drum: ['drum'],
   // heavy loot: the grandfather clock (ticks, strikes the hours), the old TV's screen
   tick: ['tick'], bong: ['bong'], glass: n('glass', 2),
+  // the car heist: his jeep's engine, Bob's old pickup, tyres skidding, a crash
+  engine: ['engine'], engine2: ['engine2'], skid: ['skid'], crash: ['crash'],
 };
 
 /** Wanted but no free recording found yet (see the user's to-do list). */

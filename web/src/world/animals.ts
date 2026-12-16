@@ -293,7 +293,9 @@ export class Critter implements Holdable {
     const dx = (goal.x - p.x) / gl * d, dz = (goal.z - p.z) / gl * d;
     const speed = ov ? (d > 0.4 ? ov.speed : 0) : d > 0.4 && G.time > this.eatUntil ? (this.fleeing ? this.def.speed * 2 : this.chasePig ? BIRD.chase : this.def.speed * (this.excite > 0 ? 2 : 1)) : 0;
     const tx = d > 0.01 ? (dx / d) * speed : 0, tz = d > 0.01 ? (dz / d) * speed : 0;
-    const grounded = !!raycast(v1.set(p.x, p.y, p.z), DOWN, this.height / 2 + 0.15, L.STATIC, this.body);
+    // standing on the ground itself (most of the time): no ray needed (s51: these rays were 2 % of the sim)
+    const onTerrain = Math.abs(p.y - this.height / 2 - G.terrain.height(p.x, p.z)) < 0.12;
+    const grounded = onTerrain || !!raycast(v1.set(p.x, p.y, p.z), DOWN, this.height / 2 + 0.15, L.STATIC, this.body);
     const k = grounded ? 1 - Math.exp(-8 * dt) : 0.02;
     this.vel.x += (tx - this.vel.x) * k; this.vel.z += (tz - this.vel.z) * k;
     if (grounded && this.fleeing && rng.next() < dt * 0.8 && this.def.mass < 5) this.vel.y = 4;   // panic hop
@@ -505,14 +507,34 @@ export class Critter implements Holdable {
     const mode = this.heldBy ? 'held' : G.time < this.tumbleUntil ? 'tumble' : bm ? bm : G.time < this.eatUntil ? 'eat' : sp > 0.15 ? 'move' : 'idle';
     const limp = mode === 'held' || mode === 'tumble';
     if (limp) this.relQ.forEach((q, i) => this.parts.rel(i, q, G.net === 'client'));
-    this.visual.update({ speed: sp, run: this.fleeing || sp > this.def.speed * 1.4, t: G.time, dt, mode, excite: this.excite, limp, rel: this.relQ });
+    const adt = this.lod.step(r.position, dt, limp);
+    if (adt >= 0) this.visual.update({ speed: sp, run: this.fleeing || sp > this.def.speed * 1.4, t: G.time, dt: adt, mode, excite: this.excite, limp, rel: this.relQ });
+  }
+  private lod = new AnimLod();
+}
+
+/**
+ * Far animals animate less often (s51: their mixers / bone sets were 5 % of a frame, mostly for ones 60 m off or
+ * behind the camera): every frame within 30 m (or tumbling), every 2nd to 40 m, 3rd to 70 m, then every 5th; the
+ * skipped time is handed over so they don't slow down.
+ */
+export class AnimLod {
+  private acc = 0; private n = 0;
+  step(at: THREE.Vector3, dt: number, always = false) {
+    this.acc += dt;
+    const c = G.cam;
+    const d = c ? Math.hypot(at.x - c.position.x, at.z - c.position.z) : 0;
+    const every = always || d < 30 ? 1 : d < 40 ? 2 : d < 70 ? 3 : 5;
+    if (++this.n < every) return -1;
+    const a = this.acc; this.n = 0; this.acc = 0;
+    return a;
   }
 }
 
 /** Static decor animal (no physics): idles, looks around, eats. */
 export class DecorAnimal {
   visual: AnyAnimalVisual;
-  private eatT = rng.range(0, 5);
+  private eatT = rng.range(0, 5); private lod = new AnimLod();
   constructor(scene: THREE.Scene, kind: AnimalKind, at: THREE.Vector3, yaw: number, scale = 1) {
     this.visual = animalVisual(kind);
     this.visual.root.position.copy(at); this.visual.root.rotation.y = yaw; this.visual.root.scale.setScalar(scale);
@@ -522,6 +544,7 @@ export class DecorAnimal {
     this.eatT -= dt;
     const eat = this.eatT < 0 && this.eatT > -3;
     if (this.eatT < -3) this.eatT = rng.range(3, 9);
-    this.visual.update({ speed: 0, run: false, t: G.time, dt, mode: eat ? 'eat' : 'idle', excite: 0 });
+    const adt = this.lod.step(this.visual.root.position, dt);
+    if (adt >= 0) this.visual.update({ speed: 0, run: false, t: G.time, dt: adt, mode: eat ? 'eat' : 'idle', excite: 0 });
   }
 }

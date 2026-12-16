@@ -267,4 +267,3 @@ function sigOf(el: HTMLElement) {
   if (s === el.tagName) s += ':' + (el.textContent ?? '').trim().slice(0, 24);
   return s;
 }
-export const padActive = () => PADDEV.on;

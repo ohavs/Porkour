@@ -93,7 +93,6 @@ export const GADGETS: GadgetDef[] = [
   { id: 'horseshoe', price: 100, lvl: 3, model: '', prop: false },
   { id: 'key', price: 120, lvl: 4, model: 'loot/Key2', prop: false },
 ];
-export const GADGET_IDS = GADGETS.map((g) => g.id);
 export const gadget = (id: string) => GADGETS.find((g) => g.id === id);
 export const HORSESHOE_BONUS = 1.25;
 

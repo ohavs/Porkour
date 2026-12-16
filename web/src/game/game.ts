@@ -302,7 +302,8 @@ export class Game {
       // s50: Bob's jeep by the house (the key on his dresser) + his old pickup, and the ring course over the farm
       if (h && !f.chain && f.props.some((pr) => pr.def === PROPS.carKey)) {
         try {
-          this.heist = new Heist(scene, this.nav, bounds, h, f.props, f.inWater, [...avoid, ...(gs ? [gs.at] : []), ...grillSpots.map((g) => g.at)]);
+          const y = this.yard, yardAt = [y?.line?.mid, y?.mail?.base, ...(y?.crows ?? [])].filter((v): v is THREE.Vector3 => !!v);
+          this.heist = new Heist(scene, this.nav, bounds, h, f.props, f.inWater, [...avoid, ...yardAt, ...(gs ? [gs.at] : []), ...grillSpots.map((g) => g.at)]);
           f.places.tp.push(['jeep', this.heist.jeep.home.p.x + 3, this.heist.jeep.home.p.z]);
         } catch (e) { console.error('heist', e); this.heist = null; }
       }
@@ -338,7 +339,7 @@ export class Game {
     this.map.applyHud();
     (window as any).__G = G;
     (window as any).__ADMIN = ADMIN;
-    (window as any).__HANDS = HANDS; (window as any).__SEATS = SEATS; (window as any).__raycast = raycast;
+    (window as any).__HANDS = HANDS; (window as any).__SEATS = SEATS; (window as any).__raycast = raycast; (window as any).__world = () => world;
     (window as any).__world = () => world;
     this.local.yaw = Math.PI;
     if (first) {
@@ -405,7 +406,7 @@ export class Game {
     this.gfx.apply(o);
     this.grass.setLevel(GRASS_LEVEL[o.grass].density, GRASS_LEVEL[o.grass].range);
     this.daynight.setLampLights(LAMP_LIGHTS[o.lamps]);
-    this.detailDist = DETAIL_DIST[o.detail];
+    this.detailDist = DETAIL_DIST[o.detail]; this.gfx.smallDist = this.detailDist;
   }
 
   applySettings() {
@@ -536,7 +537,7 @@ export class Game {
     if (this.mode !== 'lobby') this.daynight.tick(FIXED);
     for (const p of this.pigs) p.input = emptyInput();
     if (withInput) this.local.input = this.menu.blocking && G.net === 'host' ? emptyInput() : this.buildInput(first);
-    if (host) this.pigs.forEach((p, i) => { if (p !== this.local && !p.absent) { p.input = host.inputFor(i) ?? p.input; p.remote = host.poseFor(i); } });
+    if (host) this.pigs.forEach((p, i) => { if (p !== this.local && !p.absent) { p.input = host.inputFor(i) ?? p.input; p.remote = host.poseFor(i); p.remoteCar = host.carPoseFor(i); } });
     for (const p of this.pigs) p.preStep(FIXED);
     this.farmer?.preStep(FIXED);
     for (const c of this.farm.critters) c.preStep(FIXED);
@@ -1481,9 +1482,12 @@ export class Game {
     const paused = G.net === 'solo' && (this.menu.menuOpen || this.wardrobeEl.classList.contains('show'));
     if (this.running && !paused) {
       this.acc += dt * (G.net === 'solo' ? ADMIN.gameSpeed : 1);
+      // (s51) solo: at most 4 steps a frame — a slow frame never snowballs into slower ones (the game slows a touch
+      // instead); online the host keeps real time for everyone (up to 12)
+      const cap = G.net === 'solo' ? 4 : 12;
       let first = true, n = 0;
-      while (this.acc >= FIXED && n++ < 12) { this.fixed(true, first); first = false; this.acc -= FIXED; }
-      if (n >= 12) this.acc = 0;
+      while (this.acc >= FIXED && n++ < cap) { this.fixed(true, first); first = false; this.acc -= FIXED; }
+      if (n >= cap) this.acc = Math.min(this.acc, FIXED);
     }
   }
 
@@ -1550,11 +1554,13 @@ export class Game {
       if (this.running) {
         const inp = this.menu.blocking ? emptyInput() : this.buildInput(true);
         this.predict(dt, inp);
-        this.net.sendInput(inp, this.local.predicting ? this.local.pose() : null);
+        const drives = !!this.heist?.predict(dt, inp);   // (s51: the jeep I drive runs here too)
+        this.net.sendInput(inp, this.local.predicting ? this.local.pose() : drives ? this.heist!.predPose() : null);
         if (!this.local.predicting) this.local.input = inp;   // (the HUD's crosshair pick reads it)
         if (this.scripted) { for (const k of PRESSES) if (this.scripted[k]) this.scripted[k] = false; this.scripted.emote = 0; this.scripted.passP = false; this.scripted.pocketP = false; this.scripted.useP = false; this.scripted.dirP = 0; }   // test hook: a press is one frame
       }
       alpha = Math.max(0, this.net.frame(dt));
+      this.heist?.afterFrame();
       // nothing from the host for a while (its link is down / reconnecting): say so instead of a silent freeze
       if (this.net.started && performance.now() - this.net.lastRecv > 2500 && !online.reconnecting) { if (!this.hostQuiet) { this.hostQuiet = true; this.hud.toast(t('net.noHost'), 30); } }
       else if (this.hostQuiet && performance.now() - this.net.lastRecv < 500) { this.hostQuiet = false; this.hud.toast(t('net.reconnected'), 1.4); }

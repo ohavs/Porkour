@@ -47,8 +47,6 @@ export function fbm(x: number, y: number, oct = 4): number {
 
 export const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const tmpV = new THREE.Vector3();
-export const tmpV2 = new THREE.Vector3();
-export const tmpQ = new THREE.Quaternion();
 export const UP = new THREE.Vector3(0, 1, 0);
 
 export function now(): number { return performance.now() / 1000; }

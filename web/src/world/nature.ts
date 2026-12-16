@@ -107,7 +107,7 @@ export class Forest {
       const im = new THREE.InstancedMesh(this.geos.get(key)!, this.mat, mats.length);
       mats.forEach((m, i) => im.setMatrixAt(i, m));
       im.castShadow = true; im.receiveShadow = true;
-      im.computeBoundingSphere();
+      im.computeBoundingSphere(); im.userData.st = true;
       scene.add(im);
     }
   }
