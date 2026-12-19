@@ -235,6 +235,25 @@ try {
       await assert.rejects(c.next('joined'), 'no room without a code');
       c.ws.close();
     } finally { ea.kill(); }
+    // the owner blocks a code from the game: whoever plays with it is out at once, a new hello is refused (off), restore = back in
+    const eb = await startServer({ TEST_ACCOUNTS: '1' }, PORT + 4);
+    try {
+      const hi = async (test) => { const c = client(PORT + 4); await c.open; c.send({ op: 'hello', v: 1, name: test, tab: 't' + test, test }); return c; };
+      const O = await hi('owner'); await O.next('welcome');
+      const P = await hi('p1'); await P.next('welcome');
+      P.send({ op: 'code', n: 1, off: true }); P.send({ op: 'codes' });
+      await assert.rejects(P.next('codes'), 'only the owner sees / changes codes');
+      O.send({ op: 'codes' }); const l0 = await O.next('codes');
+      assert.equal(l0.codes.length, 12); assert.equal(l0.codes[0].off, false); assert.ok(l0.codes[0].on.includes('p1'));
+      O.send({ op: 'code', n: 1, off: true });
+      assert.equal((await O.next('codes')).codes[0].off, true);
+      const e = await P.next('error'); assert.equal(e.code, 'access'); assert.equal(e.off, true);
+      assert.equal(await new Promise((r) => { P.ws.on('close', r); setTimeout(() => r(0), 2000); }), 4003, 'kicked out');
+      const Q = await hi('p2'); const eq = await Q.next('error'); assert.equal(eq.off, true, 'a blocked code is refused');
+      O.send({ op: 'code', n: 1, off: false }); assert.equal((await O.next('codes')).codes[0].off, false);
+      const R = await hi('p3'); await R.next('welcome');
+      for (const c of [O, Q, R]) c.ws.close();
+    } finally { eb.kill(); }
   }
   // TURN: credentials minted through the (here: fake) Cloudflare API reach the browser in the welcome, port 53 left out;
   // no TURN env = no ice field

@@ -75,7 +75,12 @@ Dead by Daylight, Party Animals.
   (#1 = the owner's); only SHA-256 fingerprints are in the repo (salt `porkour-early-access:`), the plaintext codes went
   to the user in chat (never commit them). Testers get `https://ohavs.github.io/Porkour/?code=…` → remembered in that
   browser, wiped from the address bar. Take one back = delete its line in BOTH lists (`npm test` checks they match);
-  more codes = generate + add both. Owner panel 👑 shows `#n` per player. `EARLY_ACCESS = false` + the env var = public.
+  more codes = generate + add both. Owner panel 👑 shows `#n` per player. **Block / restore a code from the game (s54,
+  owner only)**: admin 👑 → "Tester codes" = 12 tiles (🔑 on / ⛔ blocked, 👤 = how many play with it now, names in the
+  tooltip), click = block (whoever plays with it is kicked at once → lock card "This code was turned off") / click again =
+  give it back (their browser still has the code: they're straight back in). Server ops `codes` / `code` (hub.js), kept in
+  the store as `cfg:revoked` (Cloudflare: the Durable Object storage, survives restarts). Test: `npm test` (`test: 'owner'`
+  = a fake owner account with TEST_ACCOUNTS). `EARLY_ACCESS = false` + the env var = public.
   Not real security (public repo / static site): a "velvet rope" for friends; a real lock = private repo + private host.
 - Admin mode (user request): `` ` `` key / menu button / `?admin=1` — keep it updated with test switches for new features.
   **Tabs (s17, user: "simplify it")**: Me (powers: fly, ghost = Bob / dog / animals / wolves / traps ignore me (`ignored(p)` in
@@ -689,6 +694,7 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    "Cosmetics" tab in the wardrobe + shop (a section per slot); 7 brows + 4 lashes + 5 lips + 8 makeup, drawn on the skin
    (`skinAt` / `onSkin` / `skinTube` follow the head sphere), lashes / eyeshadow ride each eyeball (`Item.eye(s)`: they
    blink + look with it); free: arched brows, flirty lashes, pink gloss, rosy cheeks, freckles; the rest 100 → 1,500.
+   ✅ **block tester codes from the game** (owner only, see "Early access").
    **NEXT**: (C) only with the user: Render cleanup, a real controller, the font, the PC app on real Windows, Tripo key,
    missing sounds, GPL sounds / signing before a commercial release. Otherwise: wait for the user's next list.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
@@ -989,7 +995,8 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
-- **Session 54 (new)**: **wardrobe → קוסמטיקה** (the last tab): eyebrows, eyelashes, lips, makeup — cute / funny
+- **Session 54 (new)**: **tester codes**: Esc / ` → admin → 👑 → "קודי גישה": click a code = blocked (⛔, the friend is
+  kicked out), click again = back. Works? · **wardrobe → קוסמטיקה** (the last tab): eyebrows, eyelashes, lips, makeup — cute / funny
   enough? More ideas (nail polish, a nose ring, tattoos)? · **Esc → 👥 invite**: your friends + who's online, invite from there · **wardrobe / shop** = full
   pages under the top bar (like Fortnite), bigger; **my looks** (5 saved outfits under the pig) · **pumpkin farm**: load
   the mortar / catapult as often as you like (nothing bursts inside), 2 pumpkins always wait next to each, F fires the

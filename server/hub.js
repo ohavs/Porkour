@@ -52,6 +52,15 @@ const testerOf = (code) => {
   const c = String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
   return c.length >= 8 ? ACCESS.get(sha256('porkour-early-access:' + c)) ?? 0 : 0;
 };
+// (user 2026-12-19) the owner blocks / restores single tester codes from the game (admin 👑 → tester codes): the
+// blocked numbers are kept in the store (Cloudflare: the Durable Object's storage) as one record next to the accounts.
+const REVOKED_ID = 'cfg:revoked';
+const CODE_COUNT = Math.max(...ACCESS.values());
+const revoked = new Set(((store.load() || []).find((a) => a?.uid === REVOKED_ID)?.list ?? []).filter((n) => Number.isInteger(n)));
+const saveRevoked = () => { try { store.put({ uid: REVOKED_ID, list: [...revoked] }); } catch (e) { console.error('store', e); } };
+const live = () => [...conns].filter((c) => c.user && !c.user.pending);
+const codesMsg = () => ({ op: 'codes', codes: Array.from({ length: CODE_COUNT }, (_, i) => i + 1)
+  .map((n) => ({ n, off: revoked.has(n), on: live().filter((c) => !c.user.owner && c.user.tester === n).map((c) => c.user.name) })) });
 /** A host switching farms reloads its page: the room waits this long (ms) for it to come back. */
 const SWITCH_GRACE = Number(E.SWITCH_MS || 45000);
 /** A connection that drops without saying goodbye (Wi-Fi blip, a laptop lid, a phone switching networks, this server
@@ -148,7 +157,7 @@ function readPass(pass) {
 async function identify(m) {
   const guestName = clean(m.name, 16) || 'Pig';
   // (tests only: a fake Google account per name — never set TEST_ACCOUNTS on a real server)
-  if (E.TEST_ACCOUNTS === '1' && m.test) return { uid: 'g:test-' + clean(m.test, 24), google: true, name: guestName, picture: '' };
+  if (E.TEST_ACCOUNTS === '1' && m.test) return { uid: 'g:test-' + clean(m.test, 24), google: true, owner: m.test === 'owner', name: guestName, picture: '' };
   if (m.token && GOOGLE_CLIENT_ID) {
     try {
       const { payload } = await jwtVerify(String(m.token), googleKeys, {
@@ -273,9 +282,10 @@ async function control(ws, m) {
     ws.user.tester = testerOf(m.access);
     // (TEST_ACCOUNTS: a code-free test account)
     if (E.TEST_ACCOUNTS === '1' && m.test) ws.user.tester = 1;
-    if (EARLY_ACCESS && !ws.user.owner && !ws.user.tester) {
+    if (EARLY_ACCESS && !ws.user.owner && (!ws.user.tester || revoked.has(ws.user.tester))) {
+      const off = !!ws.user.tester;   // a real code the owner blocked
       ws.user = null;
-      send(ws, { op: 'error', code: 'access' });
+      send(ws, { op: 'error', code: 'access', off });
       setTimeout(() => { try { ws.end(4003, 'access'); } catch { /* gone */ } }, 300);
       return;
     }
@@ -376,6 +386,26 @@ async function control(ws, m) {
       if (!to) return send(ws, { op: 'error', code: 'nouser' });
       send(to, { op: 'grant', admin: !!m.admin, from: ws.user.name });
       return send(ws, { op: 'granted', to: to.cid, name: to.user.name, admin: !!m.admin });
+    }
+    // the owner: every tester code (blocked or not, who's playing with it); block / restore one
+    case 'codes': {
+      if (!ws.user.owner) return;
+      return send(ws, codesMsg());
+    }
+    case 'code': {
+      if (!ws.user.owner) return;
+      const n = Math.round(Number(m.n));
+      if (!(n >= 1 && n <= CODE_COUNT)) return;
+      if (m.off) revoked.add(n); else revoked.delete(n);
+      saveRevoked();
+      // blocked: whoever plays with it now is out at once (their seat freed, the lock card on their screen)
+      if (m.off) for (const c of live()) if (!c.user.owner && c.user.tester === n) {
+        if (c.room) leave(c);
+        c.user.tester = 0;   // (not counted on the code any more)
+        send(c, { op: 'error', code: 'access', off: true });
+        setTimeout(() => { try { c.end(4003, 'access'); } catch { /* gone */ } }, 300);
+      }
+      return send(ws, codesMsg());
     }
     case 'fr': return friends.op(ws, m);
     case 'prog': return friends.setProg(ws, m.p);
