@@ -968,6 +968,7 @@ export const HE: Record<Key, string> = {
   'net.switching': 'מחליף חווה…',
   'at.owner': 'בעלים',
   'a.users': 'שחקנים מחוברים',
+  'a.codes': 'קודי גישה', 'a.codeTip': 'לחיצה = לחסום את הקוד / להחזיר אותו', 'ea.blocked': 'הקוד הזה נחסם',
   'a.refresh': 'רענן',
   'a.giveCoins': 'תן מטבעות',
   'a.giveLevel': '+1 רמה',

@@ -76,6 +76,8 @@ export class Online {
   private outfit = '';
   /** Said goodbye on purpose (leave / reload): a close is not a drop. */
   private leaving = false;
+  /** The server refused my tester code because the owner blocked it (not just a missing code). */
+  accessOff = false;
   /** The server link dropped while in a room and we're getting it back. */
   reconnecting = false;
   private retryTimer = 0; private retryUntil = 0; private retryN = 0;
@@ -134,7 +136,12 @@ export class Online {
         let m: any; try { m = JSON.parse(ev.data); } catch { return; }
         if (m.op === 'welcome') { done = true; clearTimeout(timer); this.me = m.you; if (m.pass) setPass(m.pass); else if (m.authError) setPass(null); this.googleOnServer = !!m.googleEnabled; if (Array.isArray(m.ice)) this.ice = m.ice; resolve(); }
         if (m.op === 'error' && m.code === 'version') { fail('version'); }
-        if (m.op === 'error' && m.code === 'access') { this.leaving = true; fail('access'); }   // early access: no valid code
+        if (m.op === 'error' && m.code === 'access') {   // early access: no valid code (off = the owner blocked mine)
+          this.leaving = true; this.accessOff = !!m.off;
+          // blocked mid-game (user 2026-12-19): back to the start — the lock card comes up on the way in
+          if (done) { try { location.replace(location.pathname + '?lobby=1'); } catch { /* */ } }
+          fail('access');
+        }
         this.control(m);
       };
       // (closed before it ever opened = refused: no such server / down — a sleeping one holds the connection instead)
@@ -266,6 +273,9 @@ export class Online {
   users() { this.send({ op: 'users' }); }
   gift(to: number, coins: number, levels = 0) { this.send({ op: 'gift', to, coins, levels }); }
   grant(to: number, admin: boolean) { this.send({ op: 'grant', to, admin }); }
+  /** (owner) every tester code + who plays with it; block / restore one. */
+  codes() { this.send({ op: 'codes' }); }
+  setCode(n: number, off: boolean) { this.send({ op: 'code', n, off }); }
 
   // ---------------------------------------------------------------- game data
   /** Send to one peer (or 0 = everyone else). Direct when possible, else through the server. */

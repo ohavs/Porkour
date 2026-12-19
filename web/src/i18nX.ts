@@ -46,6 +46,7 @@ export const EN_X = {
   'save.title': 'Saves', 'save.empty': 'Empty', 'save.new': 'New game', 'save.load': 'Load', 'save.inUse': 'Playing this save', 'save.restart': 'Start over in this slot (click twice)', 'save.delete': 'Delete (click twice)', 'r.next': 'Next stage',
   'menu.toLobby': 'Back to the lobby', 'lobby.story': 'Story', 'lobby.modes': 'Modes', 'lobby.stage': 'Stage {n}', 'lobby.locked': 'Win the stage before to unlock',
   'net.switching': 'Switching farms…', 'at.owner': 'Owner', 'a.users': 'Players online', 'a.refresh': 'Refresh', 'a.giveCoins': 'Give coins', 'a.giveLevel': '+1 level', 'a.ownerHint': 'Your account: all coins and the top level.',
+  'a.codes': 'Tester codes', 'a.codeTip': 'Click = block this code / give it back', 'ea.blocked': 'This code was turned off',
   'a.weedMat': 'Paper + filter + weed on the mat', 'a.weedPot': 'Butter + weed in the pot', 'a.brewWort': 'Wort ready in the kettle',
   // Bob's coffee break on the porch (world/porch.ts)
   'm.coffeeSpike': 'Spike Bob\'s coffee (hot sauce or mud)', 'bob.coffee': 'Bob is reading the paper over a coffee',
@@ -255,6 +256,7 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'save.title': 'Partidas', 'save.empty': 'Vacía', 'save.new': 'Nueva partida', 'save.load': 'Cargar', 'save.inUse': 'Jugando esta partida', 'save.restart': 'Empezar de nuevo aquí (dos clics)', 'save.delete': 'Borrar (dos clics)', 'r.next': 'Siguiente nivel',
   'menu.toLobby': 'Volver a la sala', 'lobby.story': 'Historia', 'lobby.modes': 'Modos', 'lobby.stage': 'Nivel {n}', 'lobby.locked': 'Gana el nivel anterior para desbloquearlo',
   'net.switching': 'Cambiando de granja…', 'at.owner': 'Dueño', 'a.users': 'Jugadores conectados', 'a.refresh': 'Actualizar', 'a.giveCoins': 'Dar monedas', 'a.giveLevel': '+1 nivel', 'a.ownerHint': 'Tu cuenta: todas las monedas y el nivel máximo.',
+  'a.codes': 'Códigos de prueba', 'a.codeTip': 'Clic = bloquear este código / devolverlo', 'ea.blocked': 'Este código fue desactivado',
   'a.weedMat': 'Papel + filtro + hierba en la esterilla', 'a.weedPot': 'Mantequilla + hierba en la olla', 'a.brewWort': 'Mosto listo en el caldero',
   'm.coffeeSpike': 'Échale algo al café de Bob (salsa picante o barro)', 'bob.coffee': 'Bob lee el periódico con un café',
   'bob.hot': '¡A Bob le arde la boca!', 'bob.yuck': 'Bob lo escupe todo — ¡puaj!', 'bob.cool': 'Bob se refresca la cabeza en el estanque',

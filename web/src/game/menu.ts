@@ -103,6 +103,8 @@ export class Menu {
     this.soundIcon();
     onLang(() => { if (this.menuOpen) this.renderMenu(); if (ADMIN.open) this.renderAdmin(); });
     if (new URLSearchParams(location.search).has('admin')) setTimeout(() => this.toggleAdmin(), 50);
+    // signed in as the owner after the panel was drawn: show the 👑 tab
+    online.on('welcome', () => { if (ADMIN.open) this.renderAdmin(); });
   }
 
   /** The friends list changed: redraw the invite page if it's showing. */
@@ -384,6 +386,7 @@ export class Menu {
   private aTab: 'me' | 'players' | 'bob' | 'world' | 'farm' | 'items' | 'owner' = 'me';
   /** Owner tab: who's online (from the server). */
   private users: { id: number; name: string; google: boolean; tester?: number; room: string; me: boolean }[] = [];
+  private codes: { n: number; off: boolean; on: string[] }[] = [];
   private usersHooked = false;
   renderAdmin() {
     const g = this.game, f = g.farm;
@@ -460,12 +463,19 @@ export class Menu {
         break;
       case 'owner': {
         // the owner (the user's account): coins / a level for anyone online (they get it in their own wallet)
-        if (!this.usersHooked) { this.usersHooked = true; online.on('users', (m) => { this.users = m.users ?? []; if (ADMIN.open && this.aTab === 'owner') this.renderAdmin(); }); }
+        if (!this.usersHooked) {
+          this.usersHooked = true;
+          online.on('users', (m) => { this.users = m.users ?? []; if (ADMIN.open && this.aTab === 'owner') this.renderAdmin(); });
+          online.on('codes', (m) => { this.codes = m.codes ?? []; if (ADMIN.open && this.aTab === 'owner') this.renderAdmin(); });
+        }
+        // (user 2026-12-19) the tester codes: green = works, red ⛔ = blocked (whoever plays with it is out at once)
+        const codes = this.codes.map((c) => `<button class="tile tg${c.off ? '' : ' on'}${c.off ? ' off' : ''}" data-code="${c.n}:${c.off ? 0 : 1}" title="${tip('a.codeTip')}${c.on.length ? ' — ' + c.on.map((n) => n.replace(/[<>&"]/g, '')).join(', ') : ''}"><i></i><b>${c.off ? '⛔' : '🔑'}</b>#${c.n}${c.on.length ? ` · 👤${c.on.length}` : ''}</button>`).join('');
         const rows = this.users.filter((u) => !u.me).map((u) => `<div class="prow"><span>${u.google ? '🟢 ' : ''}${u.name.replace(/[<>&]/g, '')}${u.tester ? ` · #${u.tester}` : ''}${u.room ? ` · <b>${u.room}</b>` : ''}</span>` +
           `<div class="grid g3"><button data-gift="${u.id}:1000:0"><b>🪙</b>1K</button><button data-gift="${u.id}:10000:0"><b>💰</b>10K</button><button data-gift="${u.id}:100000:0"><b>🏦</b>100K</button><button data-gift="${u.id}:0:1"><b>⭐</b>+1</button><button data-gift="${u.id}:0:10"><b>🌟</b>+10</button>` +
           `<button data-grant="${u.id}:1" title="${tip('a.grant')}"><b>🛠️</b>✔</button><button data-grant="${u.id}:0" title="${tip('a.ungrant')}"><b>🛠️</b>✖</button></div></div>`).join('');
         body = `<div class="hint">👑 ${t('a.ownerHint')}</div>` + sec('a.users') + (online.connected ? rows || `<div class="hint">—</div>` : `<div class="hint">📡 ✖</div>`) +
-          grid(`<button data-users="1" class="tile"><b>🔄</b>${short(t('a.refresh'))}</button>`);
+          grid(`<button data-users="1" class="tile"><b>🔄</b>${short(t('a.refresh'))}</button>`) +
+          sec('a.codes') + (online.connected ? (codes ? grid(codes) : '') : `<div class="hint">📡 ✖</div>`);
         break;
       }
       case 'items':
@@ -504,9 +514,11 @@ export class Menu {
       if (/^(mod:|alert:|jail:)/.test(b.dataset.a!)) this.renderAdmin();   // show what's on now
     }));
     this.admin.querySelectorAll<HTMLElement>('[data-tp]').forEach((b) => b.addEventListener('click', () => g.adminAction('tp:' + b.dataset.tp)));
-    this.admin.querySelectorAll<HTMLElement>('[data-users]').forEach((b) => b.addEventListener('click', () => online.users()));
+    this.admin.querySelectorAll<HTMLElement>('[data-users]').forEach((b) => b.addEventListener('click', () => { online.users(); online.codes(); }));
+    this.admin.querySelectorAll<HTMLElement>('[data-code]').forEach((b) => b.addEventListener('click', () => { const [n, off] = b.dataset.code!.split(':').map(Number); online.setCode(n, off === 1); }));
     this.admin.querySelectorAll<HTMLElement>('[data-gift]').forEach((b) => b.addEventListener('click', () => { const [id, c, l] = b.dataset.gift!.split(':').map(Number); online.gift(id, c, l); }));
     if (this.aTab === 'owner' && online.connected && !this.users.length) online.users();
+    if (this.aTab === 'owner' && online.connected && !this.codes.length) online.codes();
     this.admin.querySelectorAll<HTMLElement>('[data-farm]').forEach((b) => b.addEventListener('click', () => {
       const f = b.dataset.farm as FarmId;
       if (f !== farmId()) { SETTINGS.farm = f; saveSettings(); this.toggleAdmin(); gotoFarm(f); }   // (s40: in place)

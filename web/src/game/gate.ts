@@ -22,7 +22,7 @@ export async function gate(): Promise<void> {
 }
 
 /** The lock card (also when the server asks for a code later: the desktop app's first start, a code taken back). */
-export function askCode(): Promise<void> {
+export function askCode(blocked = false): Promise<void> {
   document.getElementById('gate')?.remove();
   return new Promise((resolve) => {
     const el = document.createElement('div');
@@ -30,7 +30,7 @@ export function askCode(): Promise<void> {
     el.innerHTML = `<div class="panel txt"><div class="glock">${IC.lock}</div><h2>${t('ea.title')}</h2>
       <div class="lrow"><input class="tin" id="gCode" dir="ltr" maxlength="20" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" title="${t('ea.code')}" aria-label="${t('ea.code')}">
       <button class="chip big" id="gGo" title="${t('ea.code')}">${ui('check', 28)}</button></div>
-      <div class="gerr" id="gErr"></div></div>`;
+      <div class="gerr" id="gErr">${blocked ? t('ea.blocked') : ''}</div></div>`;
     document.body.appendChild(el);
     const input = el.querySelector('#gCode') as HTMLInputElement, err = el.querySelector('#gErr') as HTMLElement;
     const card = el.querySelector('.panel') as HTMLElement;

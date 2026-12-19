@@ -115,7 +115,7 @@ export class Lobby {
       this.afterConnect();
     } catch (e) {
       // no tester code (the desktop app's first start, a code taken back): the lock card, then straight on
-      if ((e as Error).message === 'access') { this.view = 'connecting'; this.render(); await askCode(); this.connect(); return; }
+      if ((e as Error).message === 'access') { this.view = 'connecting'; this.render(); await askCode(online.accessOff); this.connect(); return; }
       this.view = 'error'; this.err = (e as Error).message; this.render();
     }
   }
