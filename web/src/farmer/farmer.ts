@@ -116,6 +116,8 @@ type State = 'routine' | 'investigate' | 'suspect' | 'chase' | 'search' | 'windu
 const CAR_FROM = new Set<string>(['routine', 'investigate', 'search', 'suspect', 'chase', 'dust', 'dance', 'tidy', 'setTrap', 'gate', 'job', 'loo', 'phone', 'onPhone', 'toHammock', 'meal', 'shower', 'pant', 'fist', 'taunt', 'guard', 'market']);
 /** (s42 audit) Coffee breaks at these game hours; another coffee / shower this long after the last one while a mission
  *  needs it (s). */
+/** Knock-downs within this many seconds count as "in a row" (each one after the 2nd keeps him down longer). */
+const DOWN_WINDOW = 150;
 export const BREAKS = { coffee: [9.4, 15.6], coffeeAgain: 120, showerAgain: 150 };
 
 /** A farm thing Bob fixes once he notices it (farm 4: a jack-o'-lantern that went out). Sources live in `G.jobs`. */
@@ -418,6 +420,7 @@ export class Farmer {
     this.bedRest = false; this.bedWake = 0; this.bedHeard = null; this.bellJob = null;
     this.loo = null; this.looNext = this.now + looFirst(); this.looHeard = null;
     if (this.state === 'inShower') { (G.shower as Shower | null)?.bobLeave(); this.state = 'routine'; }
+    this.downTimes = []; this.coffeeCall = this.lunchCall = this.coffeeRun = false;
     this.resumeIdx = -1; this.coffeeK = 0; this.coffeeAgainAt = 0; this.showerAgainAt = 0;
     this.showered1 = false; this.showered2 = false; this.showerBy = this.now + 45; this.eveHour = SHOWER.eveHour + Math.random() * SHOWER.eveSpread; this.showerHeard = null;
     this.phoneCall = -1;
@@ -716,7 +719,7 @@ export class Farmer {
       if (br.def?.id === 'snowboulder' && rel > 2.4 && own > 1.6) { this.snowballed(ov, o.radius); return; }
       // s41: Bob's bed sheet thrown at him = over his head; a full bucket of water = soaked
       if (br.def?.id === 'sheet' && rel > 2.6 && own > 2.6) { if (this.sheeted(o as unknown as Prop)) return; }
-      if (br.def?.id === 'waterBucket' && rel > 3 && own > 3 && (o as unknown as Prop).left > 0.3) { const bk = o as unknown as Prop; bk.setLeft(0); this.doused(null); }
+      if (br.def?.id === 'waterBucket' && rel > 2.2 && own > 2.2 && (o as unknown as Prop).left > 0.2) { const bk = o as unknown as Prop; bk.setLeft(0); this.doused(null); }
       // s50: the jeep (pigs at the wheel) into him at speed
       // (the car itself must be moving: he used to run into his own parked pickup and fall flat; his own pickup never)
       if ((o as unknown as { kind?: string }).kind === 'car') {
@@ -1256,11 +1259,13 @@ export class Farmer {
     if (marketHours() && !this.marketDone && !this.carrying) { this.stopRiding(); this.doing = false; this.path = []; this.go('market'); this.voice('mutter', 0.6); return 0; }
     if (this.wantTrap()) { this.stopRiding(); this.doing = false; this.path = []; this.go('setTrap'); this.voice('mutter'); return 0; }
     if (this.showerWanted()) { this.stopRiding(); this.doing = false; this.path = []; this.showerAgainAt = this.now + BREAKS.showerAgain; this.go('shower'); this.voice('mutter', 0.6); G.events.push({ type: 'bobShower' }); return 0; }
+    if ((this.coffeeCall || this.lunchCall) && this.callFor()) return 0;
     if (this.doing) { this.resumeIdx = this.choreIdx; this.resumeLeft = this.choreUntil - this.now; }
     else if (!this.riding && this.now > this.breakT && this.resumeIdx < 0) { this.breakT = this.now + 1; if (this.takeBreak()) return 0; }   // walking between chores: a break that's due
     const phase = this.phaseNow();
     let c = this.chores[this.choreIdx];
-    if ((c.phase ?? 'day') !== phase && !(this.doing && c.id === 'mow')) {
+    if (this.coffeeRun && c.id !== 'paper') this.coffeeRun = false;
+    if ((c.phase ?? 'day') !== phase && !(this.doing && c.id === 'mow') && !(this.coffeeRun && c.id === 'paper')) {
       this.stopRiding();
       this.choreIdx = this.chores.findIndex((k) => (k.phase ?? 'day') === phase);
       this.doing = false; this.path = [];
@@ -1371,7 +1376,9 @@ export class Farmer {
   }
   private dunkStep(dt: number) {
     this.activity = 'bob.cool';
-    this.face(this.coolWater, dt, 6);
+    // hot sauce: his burning bum goes in the water (sits with his back to it); mud: his head in it
+    if (this.spitKind === 1) this.face(v2.copy(this.pos).multiplyScalar(2).sub(this.coolWater).setY(this.pos.y), dt, 6);
+    else this.face(this.coolWater, dt, 6);
     if (this.now - this.stateT > COFFEE.dunk) {
       G.audio.play(G.snowy ? 'snowhit' : 'splash', { pos: this.pos, vol: 0.8, pitch: 1.2 });
       this.afterCoffee();
@@ -1458,7 +1465,13 @@ export class Farmer {
         if (this.now - L.t0 > MEAL.fridgeLook) { this.mealPh(PH.Back); G.audio.play('thud', { pos: L.fridgeAt, vol: 0.4, pitch: 1.2 }); }
         return 0;
       case PH.Back:
-        if (arrive(L.stand, BOB.walk, 0.5)) this.sitDown(L);
+        if (arrive(L.stand, BOB.walk, 0.5)) {
+          if (!L.full) {   // (a spiked plate he came for: leftovers onto it as he sits)
+            if (!L.plateHome()) { if (L.onTable()) L.setPlate(); else { this.lunchGone(L); return 0; } }
+            L.dishUp(); G.audio.play('squish', { pos: L.placeSpot(v2), vol: 0.5, pitch: 1.4 });
+          }
+          this.sitDown(L);
+        }
         return BOB.walk;
       default: this.backToWork(); return 0;
     }
@@ -1827,7 +1840,47 @@ export class Farmer {
   /** His coffee was just spiked (porch.ts): on a break = he sips in a moment; not = his next break comes soon. */
   coffeeSpiked() {
     if (this.state === 'routine' && this.doing && this.chores[this.choreIdx]?.id === 'paper') return;   // (coffeeStep sees it)
-    this.coffeeAgainAt = Math.min(this.coffeeAgainAt, this.now + 20);
+    // (user s55: "once I've put it in, that part's done — he should come and drink right away") off his break: he
+    // fancies a coffee now — as soon as he's back at his routine he walks over to the porch (any hour he's up)
+    this.coffeeCall = true;
+  }
+  /** His lunch was just spiked (lunch.ts): eating = the next bite now; at the fridge = straight back; else he comes for a meal. */
+  lunchSpiked() {
+    const L = G.lunch as Lunch | null;
+    if (!L) return;
+    if (this.state === 'meal') {
+      if (this.seated && L.ph === PH.Eat && !this.biteIn) this.biteNext = this.now;
+      else if (L.ph === PH.ToFridge || L.ph === PH.Fridge) this.mealPh(PH.Back);
+      return;
+    }
+    this.lunchCall = true;
+  }
+  private coffeeCall = false; private lunchCall = false; private coffeeRun = false;
+  /** A spiked cup / plate waits for him: off he goes to it (between chores or in the middle of one). true = gone to lunch. */
+  private callFor() {
+    if (this.carrying) return false;
+    const L = G.lunch as Lunch | null;
+    if (this.lunchCall) {
+      this.lunchCall = false;
+      if (L?.usable && L.spiked && (L.onTable() || L.plateHome())) { this.quickMeal(L); return true; }
+    }
+    if (this.coffeeCall) {
+      this.coffeeCall = false;
+      const pc = G.porch as Porch | null, pi = pc ? this.chores.findIndex((c) => c.id === 'paper') : -1;
+      if (pc && pi >= 0 && pc.spiked && pc.full && pc.mugHome() && !(this.choreIdx === pi && this.doing)) {
+        this.stopRiding(); this.choreIdx = pi; this.doing = false; this.path = []; this.resumeIdx = -1; this.coffeeRun = true;
+        this.voice('mutter', 0.6);
+        G.events.push({ type: 'bobCoffee' });
+      }
+    }
+    return false;
+  }
+  /** Spiked lunch: no cooking — leftovers from the fridge, then straight to his chair (the food goes on the plate as he sits). */
+  private quickMeal(L: Lunch) {
+    this.mealDone = true; this.mealAgainAt = this.now + 150;
+    this.startMeal();
+    this.fridged = true; this.mealBites = MEAL.fridgeAfter;
+    this.mealPh(L.fridge ? PH.ToFridge : PH.Back);
   }
 
   // ================================================================== his shower (world/shower.ts)
@@ -2688,10 +2741,18 @@ export class Farmer {
 
   /** A stun he brought on himself (his own step on a mine on his rounds): no mission counts it. */
   private selfStun = false;
+  /** When his recent knock-downs were (the 3rd+ in a row keeps him down longer). */
+  private downTimes: number[] = [];
   private stun(kind: 'down' | 'stagger' | 'cough', secs: number) {
     if (kind !== 'cough' && this.carrying) this.release(false);
     this.stopRiding();
     if (kind === 'down') {
+      // (user s55: "after you knock him down 3–4 times he should stay down longer") worn out: the 3rd knock-down within
+      // 2.5 min keeps him down ×1.6, the 4th ×2.2, more ×2.8 (it wears off as the old ones age out)
+      this.downTimes = this.downTimes.filter((t) => this.now - t < DOWN_WINDOW);
+      if (!this.selfStun) this.downTimes.push(this.now);
+      const n = this.downTimes.length;
+      if (n >= 3) secs *= Math.min(2.8, 1 + 0.6 * (n - 2));
       this.setCollider(true);
       // he topples over backwards (head away from the hit), arms and legs flopping
       this.body.lockRotations(false, true);

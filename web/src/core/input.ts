@@ -8,7 +8,7 @@
  */
 import { setPadDev, isPS } from '../game/padGlyph';
 
-export type Button = 'jump' | 'sprint' | 'fart' | 'stand' | 'wallow' | 'grab' | 'attack' | 'oink' | 'tilt' | 'view' | 'emote' | 'pass' | 'pocket' | 'map' | 'use';
+export type Button = 'jump' | 'sprint' | 'fart' | 'stand' | 'wallow' | 'grab' | 'attack' | 'oink' | 'tilt' | 'view' | 'emote' | 'pass' | 'pocket' | 'map' | 'use' | 'ping';
 
 const KEYS: Record<string, Button> = {
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyQ: 'fart', KeyE: 'stand',
@@ -20,6 +20,9 @@ const DIRS: Record<string, number> = { KeyW: 1, ArrowUp: 1, KeyA: 2, ArrowLeft: 
 const PAD: Partial<Record<number, Button>> = { 0: 'jump', 1: 'fart', 2: 'wallow', 3: 'stand', 6: 'grab', 7: 'attack', 4: 'sprint', 10: 'oink', 5: 'tilt', 11: 'use', 8: 'view', 14: 'emote', 15: 'pass' };
 /** Lobby: no first person there, so View holds the dance wheel (the D-pad moves the menu focus: `padSkip`). */
 const PAD_LOBBY: Partial<Record<number, Button>> = { ...PAD, 8: 'emote', 14: undefined, 15: undefined };
+
+const typing = (t: EventTarget | null) => t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable)
+  || (t instanceof HTMLInputElement && !/^(range|checkbox|radio|button|submit|color)$/.test(t.type));
 
 export class Input {
   moveX = 0; moveY = 0;        // -1..1, y = forward
@@ -60,6 +63,9 @@ export class Input {
   constructor(private el: HTMLElement) {
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
+      // typing in a text field (room chat, the friends search, a name): those letters are not game keys
+      // (U = first person, B = dance, F = use… — Hebrew "ו" is the U key: a chat message flipped the view)
+      if (typing(e.target)) return;
       if (e.isTrusted) setPadDev(false);
       this.keys.add(e.code);
       const d = DIRS[e.code]; if (d) this.dirP = d;
@@ -70,8 +76,8 @@ export class Input {
     addEventListener('keyup', (e) => { this.keys.delete(e.code); const b = KEYS[e.code]; if (b) this.up(b); });
     addEventListener('blur', () => { this.keys.clear(); for (const b of [...this.held]) this.up(b); });
     // the click that locks the pointer is not an attack
-    el.addEventListener('mousedown', (e) => { setPadDev(false); if (!this.locked && !this.free) return; if (e.button === 0) this.down('attack'); if (e.button === 2) this.down('grab'); });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.up('attack'); if (e.button === 2) this.up('grab'); });
+    el.addEventListener('mousedown', (e) => { setPadDev(false); if (!this.locked && !this.free) return; if (e.button === 0) this.down('attack'); if (e.button === 2) this.down('grab'); if (e.button === 1) { e.preventDefault(); this.down('ping'); } });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.up('attack'); if (e.button === 2) this.up('grab'); if (e.button === 1) this.up('ping'); });
     addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) setPadDev(false); this.mouseX = (e.clientX / innerWidth) * 2 - 1; this.mouseY = -(e.clientY / innerHeight) * 2 + 1; if (this.locked && performance.now() - this.lockedAt > 150 && Math.abs(e.movementX) < 300 && Math.abs(e.movementY) < 300) { this.mdx += e.movementX; this.mdy += e.movementY; } });
     // the first moves right after the lock can carry the whole jump of the cursor: ignore them (the camera spun)
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === this.el; this.lockedAt = performance.now(); this.mdx = this.mdy = 0; });

@@ -288,10 +288,12 @@ export class Yard {
     this.bucketSock = HANDS.socket({ p: new THREE.Vector3(x, y + pr.half + 0.01, z), q: new THREE.Quaternion(), on: null, r: 0.5, dock: true, anyYaw: true, icon: 'well',
       accepts: (it) => it === pr });
     // Bob as something to pour on (a stream over him from about his waist up)
-    HANDS.receiver({ r: 0.85,
-      at: (o) => { const b = G.farmer as BobLike | null; return b ? o.set(b.pos.x, b.pos.y + 0.9, b.pos.z) : o.set(0, -999, 0); },
+    // (user s55: "soaking him with the bucket is very hard") a wide target from his knees up — a pig on four legs holds
+    // it low — and a splash is enough
+    HANDS.receiver({ r: 1.35,
+      at: (o) => { const b = G.farmer as BobLike | null; return b ? o.set(b.pos.x, b.pos.y + 0.3, b.pos.z) : o.set(0, -999, 0); },
       accepts: (s) => s === 'water',
-      fill: (_s, amt, by) => { this.bobWater += amt; this.bobWaterT = G.time; if (this.bobWater > 0.2) { this.bobWater = 0; (G.farmer as { doused?(by: Pig | null): boolean } | null)?.doused?.(by); } } });
+      fill: (_s, amt, by) => { this.bobWater += amt; this.bobWaterT = G.time; if (this.bobWater > 0.08) { this.bobWater = 0; (G.farmer as { doused?(by: Pig | null): boolean } | null)?.doused?.(by); } } });
   }
 
   // ================================================================== queries

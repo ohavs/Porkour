@@ -107,7 +107,7 @@ const BIG = ['cow', 'horse', 'horse2', 'donkey', 'reindeer', 'doe'];
 const MDEF: Partial<Record<MissionId, { props?: string[]; critters?: string[]; to?: Where; inCoop?: boolean; inPen?: boolean; inPasture?: boolean; inBullPen?: boolean; noArrow?: boolean }>> = {
   mugPond: { props: ['mug', 'coffeeMug'], to: 'pond' }, hayPond: { props: ['hay'], to: 'pond' }, gnomePond: { props: ['gnome'], to: 'pond' },
   catBath: { critters: ['cat'], to: 'pond' }, henPond: { critters: ['hen'], to: 'pond' },
-  lambStash: { critters: ['sheep'], to: 'stash' }, pieSteal: { props: ['pie'], to: 'stash' }, mazeTrophy: { props: ['trophy'], to: 'stash' },
+  lambStash: { critters: ['sheep'], to: 'stash' }, pieSteal: { props: ['pie'], to: 'stash' }, pieBob: { props: ['ovenPie'], to: 'bob' }, mazeTrophy: { props: ['trophy'], to: 'stash' },
   pumpkinWell: { props: ['pumpkin', 'bigPumpkin'], to: 'well' }, undiesWell: { props: ['undies'], to: 'well' },
   hensOut: { critters: ['hen'], inCoop: true }, sheepOut: { critters: ['sheep'], inPen: true },
   cowsOut: { critters: BIG, inPasture: true },
@@ -710,7 +710,9 @@ export class Round {
     if (!id) return;
     consumeGadget(id);
     this.game.onLoadout?.();
-    setTimeout(() => this.game.hud.toast(t(('g.' + id) as Key), 2.2), 2600);   // after the round-start toast
+    // (user s55: "how do you use them?") its name + one line on how, after the round-start toast
+    const ic: Record<string, IconId> = { cherryBomb: 'bang', stinkBomb: 'cloud', bone: 'feet', horseshoe: 'coin', key: 'key' };
+    setTimeout(() => this.game.hud.toast(`<b>${t(('g.' + id) as Key)}</b> `, 5, t(('g.' + id + '.use') as Key, { rmb: t('key.rmb') }), ic[id]), 2600);
   }
 
   /** The {n} of a mission text key ('m.smashPots' → 4, 'm.quota' → the quota). */
@@ -913,7 +915,10 @@ export class Round {
         case 'hammockFlip': case 'mudFace': mark(i, m.id === 'mudFace' && (g.farmer?.inBed || !g.hammock) ? g.farm.house?.markPos : g.hammock?.markPos); return;
         case 'couchSesh': mark(i, g.lounge?.markPos); return;
         // s22: the furnished buildings (nearest bed / fridge / toilet / piece), the peak, the terrace walls
-        case 'pieBob': if (L.held && (L.held as { def?: { id?: string } }).def?.id === 'ovenPie') { atBob(i); return; }   // falls through: the nearest oven
+        case 'pieBob': {   // a baked pie lying about (user s55: a teammate dropped it → "where is it?"): the arrow on it; else the nearest oven
+          const loose = near((props as Prop[]).filter((pr) => pr.def?.id === 'ovenPie' && !pr.banked && !pr.smashed && !pr.heldBy && pr.obj.visible), (x) => x.obj.position);
+          if (loose) { mark(i, loose.obj.position, loose.half); return; }
+        }
         // eslint-disable-next-line no-fallthrough
         case 'bedNap': case 'toiletFlush': case 'fridgeRaid': case 'yardSale': case 'sofaSwim': case 'radioLure': case 'bubbleBath': case 'discoBob': case 'floodSlip': {
           const it = g.interiors; if (!it) return;

@@ -148,7 +148,7 @@ export class Lunch {
     // what goes on it: hot sauce from the bottle … or a hoof of mud (RMB)
     HANDS.receiver({ r: 0.16,
       at: (out) => { const t = this.plate.body.translation(); return out.set(t.x, t.y + this.plate.half, t.z); },
-      accepts: (st) => st === 'hot' && this.full && !this.plate.banked,
+      accepts: (st) => st === 'hot' && !this.plate.banked,   // (user s55: an empty plate too — he finds out at his next meal, which comes at once)
       fill: (_st, amt, by) => this.addHot(amt, by) });
     G.uses.push({ near: (p: Pig) => this.mudNear(p), icon: () => 'mud' });
     // the burner: a ring of little flames under his pan while he cooks (a fart catches it: fireball)
@@ -255,7 +255,7 @@ export class Lunch {
     for (const f of this.food) f.m.visible = f.k >= stage;
   }
   /** Bob dishes up (host). */
-  dishUp() { this.plate.setLeft(MEAL.bites); this.hot = 0; this.setSpiked(0); }
+  dishUp() { this.plate.setLeft(MEAL.bites); }   // (a plate spiked while it was empty stays spiked: the food lands on it)
   /** A bite gone (host). */
   bite() { if (this.plate.left > 0) this.plate.setLeft(this.plate.left - 1); }
   private setSpiked(k: number) { this.spiked = k; }
@@ -268,11 +268,12 @@ export class Lunch {
       G.audio.play('sizzle', { pos: v1.set(t.x, t.y, t.z), vol: 0.5, pitch: 1.5 });
       G.fx.bits(v1.set(t.x, t.y + 0.05, t.z), { count: 10, color: 0xff5a2a, spread: 0.05, speed: 0.8, up: 1.2, life: 0.5, size: 0.04, grow: 0, alpha: 1 });
       G.events.push({ type: 'lunchSpiked', who: by ?? undefined });
+      (G.farmer as { lunchSpiked?(): void } | null)?.lunchSpiked?.();
     }
   }
   /** A muddy pig with a hoof at his plate (with food on it): RMB = mud on his lunch. */
   mudNear(p: Pig) {
-    if (!this.full || this.spiked || this.plate.banked || this.plate.heldBy) return false;
+    if (this.spiked || this.plate.banked || this.plate.heldBy) return false;
     if (p.out || p.cage || p.heldBy || p.held || p.mode !== 'normal' || !(p.muddy > 0)) return false;
     const t = this.plate.synced.currP;
     return Math.hypot(p.pos.x - t.x, p.pos.z - t.z) < MEAL.mudR && p.pos.y + 1.4 > t.y;
@@ -285,6 +286,7 @@ export class Lunch {
     G.audio.play('splat', { pos: t, vol: 0.6, pitch: 1.5 });
     G.fx.bits(v1.copy(t).setY(t.y + 0.06), { count: 8, color: 0x6b4a2b, speed: 1, up: 1, life: 0.45, size: 0.05, grow: 0, alpha: 1 });
     G.events.push({ type: 'lunchSpiked', who: p, why: 'mud' });
+    (G.farmer as { lunchSpiked?(): void } | null)?.lunchSpiked?.();
   }
   /** Spit-take: the plate flies off the table (the food's gone). Returns what was on it. */
   spit(dir: THREE.Vector3) {
@@ -299,7 +301,7 @@ export class Lunch {
     return k;
   }
   /** Admin: spike it now (1 hot sauce, 2 mud). */
-  spike(k: number) { if (G.net === 'client') return; if (!this.full) this.dishUp(); this.hot = k === 1 ? MEAL.hot : 0; this.setSpiked(k); }
+  spike(k: number) { if (G.net === 'client') return; if (!this.full) this.dishUp(); this.hot = k === 1 ? MEAL.hot : 0; this.setSpiked(k); (G.farmer as { lunchSpiked?(): void } | null)?.lunchSpiked?.(); }
 
   // ================================================================== fixed step (host)
   step() {
@@ -332,7 +334,7 @@ export class Lunch {
     if (cooking && !this.loop) this.loop = G.audio.loop('sizzle', { pos: this.hob, vol: 0.55, bus: 'sfx', ref: 4 });
     else if (!cooking && this.loop) { this.loop.stop(0.4); this.loop = null; }
     // spiked: a wisp of red steam off the plate
-    if (this.spiked === 1 && this.full && Math.random() < dt * 4) {
+    if (this.spiked === 1 && Math.random() < dt * 4) {
       const t = this.plate.obj.position;
       G.fx.bits(v1.set(t.x, t.y + 0.05, t.z), { count: 1, color: 0xff6a2a, spread: 0.05, speed: 0.3, up: 0.6, life: 0.4, size: 0.03, grow: 0, alpha: 1 });
     }

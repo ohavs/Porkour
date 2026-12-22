@@ -85,6 +85,8 @@ export class Prop implements Holdable {
   lastKnock = -10;
   /** Seconds it has crept slowly on its own (game.ts stops it). */
   creep = 0;
+  /** Seconds it's lain stuck under a car / a low overhang (game.ts `unstick`). */
+  stuckT = 0;
   /** Snacks: bites / cigarettes left (an eaten can loses its lid). */
   left = 0;
   private lid: THREE.Object3D | null = null;

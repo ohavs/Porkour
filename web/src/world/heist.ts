@@ -89,7 +89,11 @@ export class Car {
     const cg = groups(L.PROP);
     const c1 = world.createCollider(RAPIER.ColliderDesc.cuboid(1.02, 0.42, 2.05).setTranslation(0, 0.05, 0).setDensity(0).setFriction(0.4).setCollisionGroups(cg), this.body);
     const c2 = world.createCollider(RAPIER.ColliderDesc.cuboid(0.9, 0.16, 0.7).setTranslation(0, 0.55, 1.25).setDensity(0).setFriction(0.4).setCollisionGroups(cg), this.body);
-    owners.set(c1.handle, this); owners.set(c2.handle, this);
+    // (user s55: the well's bucket rolled under the jeep and nobody could reach it) a skirt under the tub down to a hand
+    // above the ground: things / pigs / animals can't slip in under it (it never touches the ground: the wheels ride)
+    const c3 = world.createCollider(RAPIER.ColliderDesc.cuboid(0.95, 0.18, 1.95).setTranslation(0, -0.52, 0).setDensity(0).setFriction(0.2)
+      .setCollisionGroups(groups(L.PROP, L.PROP | L.PIG | L.CRITTER)), this.body);
+    owners.set(c1.handle, this); owners.set(c2.handle, this); owners.set(c3.handle, this);
     this.synced = new Synced(this.body, this.root);
     // its wheels (host drives it; every machine builds the same)
     const vc = world.createVehicleController(this.body);

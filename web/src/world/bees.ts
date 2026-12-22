@@ -15,9 +15,11 @@ import { NavFollow } from '../farmer/nav';
  * up on a muddy pig, a pig in the pond, or a fart / stink cloud. Lead them to Bob: he yelps and flails (stagger,
  * drops a pig he carries) — a prank. At night the bees sleep.
  */
-export const BEES = { speed: 5.3, life: 14, sting: 1.0, reach: 1.05, see: 12, keep: 20, max: 3, noise: 10 };
+/** `bob`: a swarm chasing a pig switches to Bob as soon as he's this close (m) — leading them to him works at once
+ *  (user s55: "the bees took ages to get him": they kept after the pig while it ran past him); `bobSpeed` after him. */
+export const BEES = { speed: 5.3, life: 14, sting: 1.0, reach: 1.05, see: 12, keep: 20, max: 3, noise: 10, bob: 6.5, bobSpeed: 6.4, bobSting: 0.7 };
 
-const v1 = new THREE.Vector3();
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 const N_BEES = 36;
 /** Hives are drawn a bit fat (goofy) — model + collider scale. */
 const HIVE_S = 1.35;
@@ -129,8 +131,14 @@ export class Bees {
       if (now > s.until || G.night > 0.6) s.home = true;
       if (!s.home && now >= s.think) {
         s.think = now + 0.4;
+        s.think = now + 0.25;
         const keep = s.target && this.valid(s.target) && s.pos.distanceTo(this.tpos(s.target, v1)) < BEES.keep;
         if (!keep) s.target = this.nearest(s.pos);
+        // Bob close by: they go for him instead (the pig that led them there gets away)
+        const f = G.farmer, bob = { kind: 'farmer' as const };
+        if (s.target?.kind !== 'farmer' && f && this.valid(bob) && s.pos.distanceTo(v2.copy(f.pos).setY(f.pos.y + 1.2)) < BEES.bob) {
+          s.target = bob; s.nextSting = Math.min(s.nextSting, now + 0.15); s.until = Math.max(s.until, now + 6);
+        }
         if (!s.target) s.home = true;
       }
       const goal = s.home || !s.target ? v1.set(hive.x, hive.y + 1, hive.z) : this.tpos(s.target, v1);
@@ -139,14 +147,15 @@ export class Bees {
       const wp = s.nav.goal(G.nav, now, s.pos, goal, 4000), d = wp === goal ? goal.clone().sub(s.pos) : new THREE.Vector3(wp.x - s.pos.x, goal.y - s.pos.y, wp.z - s.pos.z);
       const dl = d.length();
       if (s.home && dist < 0.8) { s.on = false; continue; }
-      const sp = s.home ? BEES.speed * 0.8 : BEES.speed;
+      const onBob = s.target?.kind === 'farmer';
+      const sp = s.home ? BEES.speed * 0.8 : onBob ? BEES.bobSpeed : BEES.speed;
       d.multiplyScalar(dl > 0.01 ? sp / dl : 0);
       s.vel.lerp(d, Math.min(1, dt * 3.5));
       s.pos.addScaledVector(s.vel, dt);
       s.pos.y = Math.max(s.pos.y, G.terrain.height(s.pos.x, s.pos.z) + 0.3);
       // sting
-      if (!s.home && s.target && dist < BEES.reach + 0.4 && now >= s.nextSting) {
-        s.nextSting = now + BEES.sting;
+      if (!s.home && s.target && dist < BEES.reach + (onBob ? 0.9 : 0.4) && now >= s.nextSting) {
+        s.nextSting = now + (onBob ? BEES.bobSting : BEES.sting);
         if (s.target.kind === 'farmer') { G.farmer?.stung?.(); }
         else this.stingPig(s.target as Pig, s);
       }

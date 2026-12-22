@@ -201,7 +201,7 @@ export class Porch {
     return k;
   }
   /** Admin: spike it now (1 hot sauce, 2 mud). */
-  spike(k: number) { if (G.net === 'client') return; this.full = true; this.hot = k === 1 ? COFFEE.hot : 0; this.setSpiked(k); }
+  spike(k: number) { if (G.net === 'client') return; this.full = true; this.hot = k === 1 ? COFFEE.hot : 0; this.setSpiked(k); (G.farmer as { coffeeSpiked?(): void } | null)?.coffeeSpiked?.(); }
   private setSpiked(k: number) {
     this.spiked = k;
     this.coffeeMat?.color.setHex(COFFEE_COL[k] ?? COFFEE_COL[0]);
