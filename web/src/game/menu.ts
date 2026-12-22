@@ -1,3 +1,4 @@
+import { MINS_MAX, clearNotes, download, missionName, note, noteCount, notesFile, picksFor, setMins, setNote, setPicks } from './missionLab';
 import type { Game } from './game';
 import { G, ADMIN } from './ctx';
 import { SETTINGS, saveSettings, setPreset } from './settings';
@@ -23,6 +24,7 @@ const AICON: Record<string, string> = {
   'int:room': '🏚️', 'int:radio': '📻', 'int:tv': '📺', 'int:bake': '🥧', 'int:bath': '🛁', 'int:lure': '👨‍🌾', 'int:gramo': '🎶', 'int:disco': '🕺', 'int:sink': '🚰', 'int:fire': '🔥', 'int:tap': '👨‍🌾', 'fireball:me': '🔥', 'fireball:bob': '💥', 'tp:grill': '🍖',
   bigball: '⚪', gadget: '🎁', snack: '🥫', bring: '📦', gate: '🚪', gates: '🚪', loo: '🚽', phone: '☎️', nap: '🛌', tp: '📍', alert: '🚨',
 };
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function adminIcon(k: string) {
   if (AICON[k]) return AICON[k];
   const pre = k.split(':')[0];
@@ -382,9 +384,87 @@ export class Menu {
     if (ADMIN.open) { if (this.menuOpen) this.close(false); document.exitPointerLock?.(); this.renderAdmin(); }
   }
 
+  // ------------------------------------------------------------------ 🧪 the mission test bench (s56: game/missionLab.ts)
+  private labOpen = new Set<string>(); private labQ = '';
+  /** Round length, this farm's missions as switches (any number; none = the normal random pick), a note per mission, the file. */
+  private labPage(rng: (k: string, l: Key, v: number, a: number, b: number, s: number) => string, grid: (...b: string[]) => string, sec: (k: Key) => string) {
+    const g = this.game, farm = farmId(), on = new Set(picksFor(farm) ?? []), ids = g.round.possible();
+    const row = (id: string) => {
+      const nm = missionName(id, g.round.need(id)), txt = note(id), open = this.labOpen.has(id);
+      return `<div class="lm${on.has(id) ? ' on' : ''}${txt ? ' has' : ''}" data-lm="${id}" data-name="${esc(nm.toLowerCase())}">` +
+        `<div class="lr">${id === 'general' ? '<b class="gen">💬</b>' : `<button class="sw${on.has(id) ? ' on' : ''}" data-pick="${id}" role="switch" aria-checked="${on.has(id)}" aria-label="${esc(nm)}"><i></i></button>`}<span>${nm}</span><button class="nb" data-note="${id}" title="${esc(t('lab.note'))}">📝</button></div>` +
+        (open ? `<textarea dir="auto" data-txt="${id}" rows="3" placeholder="${esc(t('lab.note'))}">${esc(txt)}</textarea>` : '') + `</div>`;
+    };
+    return (G.net === 'client' ? `<div class="hint">${t('lab.hostOnly')}</div>` : '') +
+      rng('roundMins', 'a.roundMins', ADMIN.roundMins, 1, MINS_MAX, 1) +
+      (G.net === 'solo' ? grid(...FARM_IDS.map((x) => `<button data-farm="${x}" class="tile${farm === x ? ' on' : ''}"><b>${FARM_EMOJI[x] ?? '🏡'}</b>${short(t(('farm.' + x) as Key))}</button>`)) : `<div class="sec">${FARM_EMOJI[farm] ?? '🏡'} ${t(('farm.' + farm) as Key)}</div>`) +
+      sec('lab.pick') + `<div class="hint" id="labN"></div>` +
+      grid(...([['all', '✅'], ['none', '🎲'], ['go', '▶️']] as const).map(([k, ic]) => `<button class="tile" data-lab="${k}"><b>${ic}</b>${t(('lab.' + k) as Key)}</button>`)) +
+      `<input id="labQ" type="search" dir="auto" placeholder="${esc(t('lab.search'))}" value="${esc(this.labQ)}">` +
+      `<div class="llist">${ids.map(row).join('')}${row('general')}</div>` +
+      `<div class="lfile"><button class="chip" data-lab="file">⬇️ ${t('lab.file')} <b id="labC"></b></button><button class="chip" data-lab="copy" title="${esc(t('lab.copy'))}">📋</button><button class="chip" data-lab="wipe" title="${esc(t('lab.wipe'))}">🗑️</button></div>`;
+  }
+  private wireLab() {
+    const g = this.game, farm = farmId(), A = this.admin, ids = g.round.possible() as string[];
+    const q = <T extends HTMLElement>(s: string) => [...A.querySelectorAll<T>(s)];
+    const need = (id: string) => g.round.need(id);
+    const counts = () => {
+      const n = picksFor(farm)?.length ?? 0;
+      A.querySelector('#labN')!.textContent = n ? t('lab.n', { n, of: ids.length }) : t('lab.random');
+      A.querySelector('#labC')!.textContent = noteCount() ? String(noteCount()) : '';
+    };
+    const pick = (list: string[]) => {
+      setPicks(farm, list); g.round.applyPicks();
+      const on = new Set(list);
+      for (const r of q('[data-lm]')) r.classList.toggle('on', on.has(r.dataset.lm!));
+      for (const b of q('[data-pick]')) { const v = on.has(b.dataset.pick!); b.classList.toggle('on', v); b.setAttribute('aria-checked', String(v)); }
+      counts();
+    };
+    const filter = () => { const s = this.labQ.trim().toLowerCase(); for (const r of q('[data-lm]')) r.style.display = !s || r.dataset.name!.includes(s) ? '' : 'none'; };
+    for (const b of q('[data-pick]')) b.addEventListener('click', () => {
+      const id = b.dataset.pick!, now = picksFor(farm) ?? [];
+      pick(now.includes(id) ? now.filter((x) => x !== id) : ids.filter((x) => x === id || now.includes(x)));
+    });
+    const wireText = (ta: HTMLTextAreaElement) => {
+      const id = ta.dataset.txt!;
+      ta.addEventListener('input', () => {   // stored on every letter: nothing to press, nothing to lose
+        const ok = setNote(id, ta.value, farm), r = ta.closest('.lm')!;
+        r.classList.toggle('has', !!note(id)); counts();
+        let s = r.querySelector<HTMLElement>('.sv'); if (!s) { s = document.createElement('div'); s.className = 'sv'; r.appendChild(s); }
+        s.textContent = ok ? t('lab.saved') : t('lab.notSaved'); s.classList.toggle('bad', !ok);
+      });
+    };
+    q<HTMLTextAreaElement>('[data-txt]').forEach(wireText);
+    for (const b of q('[data-note]')) b.addEventListener('click', () => {   // open / close its text box in place (the list doesn't jump)
+      const id = b.dataset.note!, r = b.closest('.lm')!, old = r.querySelector('textarea');
+      if (old) { old.remove(); r.querySelector('.sv')?.remove(); this.labOpen.delete(id); return; }
+      this.labOpen.add(id);
+      const ta = document.createElement('textarea'); ta.dir = 'auto'; ta.rows = 3; ta.dataset.txt = id; ta.placeholder = t('lab.note'); ta.value = note(id);
+      r.appendChild(ta); wireText(ta); ta.focus();
+    });
+    A.querySelector<HTMLInputElement>('#labQ')!.addEventListener('input', (e) => { this.labQ = (e.target as HTMLInputElement).value; filter(); });
+    for (const b of q('[data-lab]')) b.addEventListener('click', () => {
+      const k = b.dataset.lab;
+      if (k === 'all') pick(ids);
+      if (k === 'none') pick([]);
+      if (k === 'go') {   // a fresh round with these: in the lobby = PLAY (the room starts too), else start over
+        this.toggleAdmin();
+        if (g.mode === 'lobby') document.getElementById('lPlay')?.click(); else if (G.net !== 'client') g.adminAction('roundNew');
+        return;
+      }
+      if (k === 'file' || k === 'copy') {
+        if (!noteCount()) { g.hud.toast(t('lab.empty'), 1.6); return; }
+        const text = notesFile(need);
+        if (k === 'file') { const d = new Date(), z = (x: number) => String(x).padStart(2, '0'); download(`porkour-feedback-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.md`, text); }
+        else void navigator.clipboard?.writeText(text).then(() => { b.textContent = '✔'; setTimeout(() => { b.textContent = '📋'; }, 1500); }).catch(() => {});
+      }
+      if (k === 'wipe' && noteCount() && confirm(t('lab.wipeSure', { n: noteCount() }))) { clearNotes(); this.labOpen.clear(); this.renderAdmin(); }
+    });
+    counts(); filter();
+  }
   /** Admin tab (user: "simplify the admin menu"): one short page at a time. */
   private jailSecs = 60;
-  private aTab: 'me' | 'players' | 'bob' | 'world' | 'farm' | 'items' | 'owner' = 'me';
+  private aTab: 'me' | 'players' | 'bob' | 'world' | 'farm' | 'items' | 'lab' | 'owner' = 'me';
   /** Owner tab: who's online (from the server). */
   private users: { id: number; name: string; google: boolean; tester?: number; room: string; me: boolean }[] = [];
   private codes: { n: number; off: boolean; on: string[] }[] = [];
@@ -404,7 +484,7 @@ export class Menu {
     let crash = '';
     try { const c = JSON.parse(localStorage.getItem('porkour.crash') ?? 'null'); if (c) crash = `<div class="crash">⚠️ ${t('a.crash')}<br>${new Date(c.at).toLocaleString()} · ${c.mins} min · heap ${c.heap} MB · geo ${c.geo} · tex ${c.tex} · ${c.fps} fps · ${c.preset} · ${c.net}${c.lost ? ' · GL lost' : ''}</div>`; } catch { /* */ }
     const owner = isOwner() || !!online.me?.owner;
-    const TABS: [typeof this.aTab, string, Key][] = [['me', '🐷', 'at.me'], ['players', '👥', 'at.players'], ['bob', '👨‍🌾', 'at.bob'], ['world', '🌦', 'at.world'], ['farm', '🏡', 'at.farm'], ['items', '🎁', 'at.items'],
+    const TABS: [typeof this.aTab, string, Key][] = [['me', '🐷', 'at.me'], ['players', '👥', 'at.players'], ['bob', '👨‍🌾', 'at.bob'], ['world', '🌦', 'at.world'], ['farm', '🏡', 'at.farm'], ['items', '🎁', 'at.items'], ['lab', '🧪', 'at.lab'],
       ...(owner ? [['owner', '👑', 'at.owner']] as [typeof this.aTab, string, Key][] : [])];
     if (this.aTab === 'owner' && !owner) this.aTab = 'me';
     let body = '';
@@ -439,7 +519,7 @@ export class Menu {
           grid(btn('fireball:bob', 'a.fireballBob'), tog('mines', 'a.minesOn'), btn('mine:me', 'a.mineMe')) +
           sec('a.mods') + grid(...(['none', 'rain', 'fog', 'grumpy', 'market'] as const).map((m) => `<button data-a="mod:${m}" class="tile${G.mod === m ? ' on' : ''}"><b>${adminIcon('mod:' + m)}</b>${m === 'none' ? t('menu.off') : short(t(('mod.' + m) as Key))}</button>`),
             `<button data-a="mod:random" class="tile${ADMIN.mod === 'random' ? ' on' : ''}" title="${tip('a.modRandom')}"><b>🎲</b>${short(t('a.modRandom'))}</button>`) +
-          sec('a.round') + rng('roundMins', 'a.roundMins', ADMIN.roundMins, 1, 20, 1) +
+          sec('a.round') + rng('roundMins', 'a.roundMins', ADMIN.roundMins, 1, MINS_MAX, 1) +
           grid(btn('roundWin', 'a.roundWin'), btn('loot100', 'a.loot100'), btn('roundEnd', 'a.roundEnd'), btn('roundNew', 'a.roundNew'));
         break;
       case 'farm':
@@ -462,6 +542,7 @@ export class Menu {
           (g.interiors?.rooms.length ? sec('a.interiors') + grid(btn('int:room', 'a.intRoom'), btn('int:lure', 'a.intLure'),
             g.interiors.gramos.length ? btn('int:disco', 'a.intDisco') : '', g.interiors.sinks.length ? btn('int:sink', 'a.intSink') : '') : '');
         break;
+      case 'lab': body = this.labPage(rng, grid, sec); break;
       case 'owner': {
         // the owner (the user's account): coins / a level for anyone online (they get it in their own wallet)
         if (!this.usersHooked) {
@@ -507,7 +588,7 @@ export class Menu {
     });
     this.admin.querySelectorAll<HTMLInputElement>('input[data-r]').forEach((el) => el.addEventListener('input', () => {
       const k = el.dataset.r!, v = parseFloat(el.value);
-      if (k === 'hour') g.daynight.setHour(v); else if (k === 'jailSecs') this.jailSecs = v; else (ADMIN as any)[k] = v;
+      if (k === 'hour') g.daynight.setHour(v); else if (k === 'jailSecs') this.jailSecs = v; else if (k === 'roundMins') setMins(v); else (ADMIN as any)[k] = v;
       (this.admin.querySelector(`[data-val="${k}"]`) as HTMLElement).textContent = String(v);
     }));
     this.admin.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => b.addEventListener('click', () => {
@@ -524,6 +605,7 @@ export class Menu {
       const f = b.dataset.farm as FarmId;
       if (f !== farmId()) { SETTINGS.farm = f; saveSettings(); this.toggleAdmin(); gotoFarm(f); }   // (s40: in place)
     }));
+    if (this.aTab === 'lab') this.wireLab();
     // shop test switches (my own coins / items: work for online players too)
     this.admin.querySelectorAll<HTMLElement>('[data-shop]').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.shop;

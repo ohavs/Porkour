@@ -123,7 +123,7 @@ export class Brew extends Chain {
     mach.updateMatrixWorld(true);
     this.millHopper.copy(mach.localToWorld(V3(0, 1.45, 0)));
     this.millOut.copy(mach.localToWorld(V3(0.42, 0.22, 0.75)));
-    HANDS.receiver({ r: 0.5, at: (out) => out.copy(this.millHopper), accepts: (st) => st === 'grain' && this.grainIn < 6,
+    HANDS.receiver({ r: 0.5, icon: 'gear', dose: () => 6 - this.grainIn, at: (out) => out.copy(this.millHopper), accepts: (st) => st === 'grain' && this.grainIn < 6,
       fill: (_s, a) => { this.grainIn = Math.min(6, this.grainIn + a); } });
     this.maltSock = HANDS.socket({ icon: 'gear', p: mach.localToWorld(V3(0.42, 0.24, 0.92)), q: qs, on: null, r: 0.35, dock: true, anyYaw: true,
       accepts: (it) => it.def.item === 'malt' && it.left < 3 });
@@ -155,7 +155,7 @@ export class Brew extends Chain {
     staticCylinder(V3(fx, fy + 0.6, fz), 0.6, 0.75);
     kit.blocked.push({ x0: fx - 2, x1: fx + 2, z0: fz - 2, z1: fz + 2 });
     // pour water / malt over the rim; drop hops in; throw logs on the fire; stir with the paddle
-    HANDS.receiver({ r: 0.5, at: (out) => out.copy(this.kettleTop),
+    HANDS.receiver({ r: 0.5, icon: 'fire', dose: (st) => (st === 'water' ? 2 - this.water : 1 - this.malt), at: (out) => out.copy(this.kettleTop),
       accepts: (st) => this.stage === 0 && ((st === 'water' && this.water < 2) || (st === 'malt' && this.malt < 1)),
       fill: (st, a) => { if (st === 'water') this.water = Math.min(2, this.water + a); else this.malt = Math.min(1, this.malt + a); G.audio.play('splash', { pos: this.kettleTop, vol: 0.3, minGap: 0.5 }); } });
     HANDS.socket({ icon: 'fire', p: this.kettleTop.clone().setY(this.kettleTop.y + 0.1), q: new THREE.Quaternion(), on: null, r: 0.45, dock: false, bin: true,
@@ -230,7 +230,7 @@ export class Brew extends Chain {
     kit.prop('log', fx + 1.8, fz - 0.6, 0.3); kit.prop('log', fx + 2.1, fz + 0.4, 1.1); kit.prop('log', fx + 2.6, fz - 0.1, 0.2); kit.prop('log', fx - 2.2, fz + 1.4, 0.8);
     this.barrel = kit.prop('beerBarrel', fx + 2.2, fz + 2.4, 0);
     // the barrel's bung (top, cork up): the wort goes in there
-    HANDS.receiver({ r: 0.22, at: (out) => { const t = this.barrel.body.translation(); return out.set(t.x, t.y + 0.36, t.z); },
+    HANDS.receiver({ r: 0.22, icon: 'barrel', dose: () => BREW.barrelNeed - this.barrelWort + 0.01, at: (out) => { const t = this.barrel.body.translation(); return out.set(t.x, t.y + 0.36, t.z); },
       accepts: (st) => st === 'wort' && this.barrelState === 0 && this.corkUp(),
       fill: (_s, a, by) => { this.barrelWort += a; if (this.barrelWort >= BREW.barrelNeed) { this.barrelState = 1; this.fermT = G.time; this.barrelWort = 0; this.made('barrel', by); G.audio.play('clunk', { pos: this.barrel.synced.currP, vol: 0.6 }); } } });
     // its tap (on the end face): pull the little lever and the beer runs into whatever is under it
@@ -499,10 +499,10 @@ export class Brew extends Chain {
         if (this.stage === 2) return I('fire', 'wait');
         if (this.stage === 1) return I('rmb', 'leaf', 'aim', 'fire');
         if (this.water >= 1.9 && this.malt >= 0.9) return this.fuel <= 0 ? I('rmb', 'fire') : I('rmb', 'stir', 'circle');
-        if (this.water < 1.9) return held === 'can' ? I('R', 'pour', 'fire') : I('water', 'rmb', 'lever');
-        if (has('malt', true)) return I('R', 'wheat', 'pour', 'fire');
+        if (this.water < 1.9) return held === 'can' ? I('lmb', 'pour', 'fire') : I('water', 'rmb', 'lever');
+        if (has('malt', true)) return I('lmb', 'wheat', 'pour', 'fire');
         if (this.grainIn >= 0.5) return I('rmb', 'gear', 'circle');
-        if (has('grain', true)) return I('R', 'wheat', 'pour', 'gear');
+        if (has('grain', true)) return I('lmb', 'wheat', 'pour', 'gear');
         if (has('sheaf') || this.floorSheaves) return I('wheat', kcJump(), 'note');
         return I('sickle', 'lmb', 'wheat');
       case 'drinkUp': return held === 'beer' ? I('lmb', 'beer') : I('beer', 'rmb', 'lever');

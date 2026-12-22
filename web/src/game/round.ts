@@ -1,3 +1,4 @@
+import { picksFor } from './missionLab';
 import * as THREE from 'three';
 import { G, ADMIN } from './ctx';
 import { t, type Key } from '../i18n';
@@ -180,6 +181,7 @@ const CSS = `
 #missions .m s { text-decoration: none; margin-inline-start: auto; color: var(--gold); font-size: 13px; opacity: .8; }
 #missions .m.done { opacity: .55; text-decoration: line-through; }
 #missions .m em { font-style: normal; font-size: 11px; color: #b6e36a; margin-inline-start: auto; }
+#missions .m.hid { display:none; } #missions.many { font-size: 12px; } #missions.many .m { margin: 0; gap: 4px; } #missions.many .m .bar { display:none; } #missions .more { opacity:.75; font-size: 12px; text-align: start; }
 #missions .goal { color:#b6e36a; font-size: 14px; margin-top: 4px; }
 #missions .mod { display:flex; align-items:center; gap: 6px; font-size: 13px; color: #cfe3ff; margin: -1px 0 5px; }
 #missions .mod svg, #results .mod svg { width: 17px; height: 17px; flex: none; }
@@ -199,6 +201,7 @@ const CSS = `
 #results .stars { font-size: 54px; letter-spacing: 6px; color: rgba(255,246,230,.2); margin: 4px 0 8px; }
 #results .stars b { color: var(--gold); text-shadow: 0 0 14px rgba(255,209,102,.7); font-weight: normal; }
 #results ul { list-style: none; padding: 0; margin: 8px auto; text-align: start; display: inline-block; font-size: 17px; }
+#results ul.many { max-height: 38vh; overflow: auto; font-size: 14px; padding-inline-end: 12px; }
 #results li { margin: 3px 0; } #results li i { font-style: normal; display:inline-block; width: 22px; }
 #results li.ok i { color: #b6e36a; } #results li.no i { color: #ff6a4a; } #results li em { font-style: normal; font-size: 12px; color:#b6e36a; }
 #results .sum { font-size: 20px; margin: 10px 0 2px; } #results .sum b { color: var(--gold); }
@@ -286,15 +289,10 @@ export class Round {
     this.missions = []; this.given = [];
     if (G.mod !== 'none') this.setMod('none');   // (back on the stage: last round's rain / fog / grumpy Bob go)
   }
-  start() {
-    this.couchT = 0; this.napT = 0; this.danceT = 0; this.highT = 0; this.lvl.clear();
-    this.no++;
-    this.phase = 'play'; this.elapsed = 0; this.banked = 0; this.won = false; this.reason = ''; this.lastMin = false; this.finishT = 0; this.finishN = 0;
-    this.secs = ADMIN.roundMins * 60;
-    this.events.clear();
-    this.setMod(ADMIN.mod !== 'random' && MOD_IDS.includes(ADMIN.mod as ModId) ? ADMIN.mod as ModId : rollMod(this.game.farm.noMods));
+  /** The missions this farm can roll now. */
+  private farmCan(): MissionId[] {
     // + what every farm has: Bob's outhouse (bolt him in / tip it over), his safe (heavy loot)
-    const can: MissionId[] = [...this.game.farm.missions, ...(this.game.loos.length ? ['looLock', 'looTip'] as MissionId[] : []),
+    return [...this.game.farm.missions, ...(this.game.loos.length ? ['looLock', 'looTip'] as MissionId[] : []),
       ...(this.game.farm.props.some((p) => p.def === PROPS.safe) ? ['safeSteal'] as MissionId[] : []),
       ...(this.game.farm.props.some((p) => p.def === PROPS.tv) ? ['tvSteal'] as MissionId[] : []),
       ...(this.game.farm.props.some((p) => p.def === PROPS.clock) ? ['clockSteal'] as MissionId[] : []),
@@ -326,6 +324,41 @@ export class Round {
       ...(this.game.yard?.line ? ['sheetBob', ...(!G.snowy ? ['laundryPond'] as MissionId[] : [])] as MissionId[] : []),
       ...(this.game.heist ? ['carHeist'] as MissionId[] : []),
       ...(this.game.yard?.bucket ? ['bucketBob'] as MissionId[] : []), ...(this.game.yard?.crows.length ? ['scarecrowDown'] as MissionId[] : [])];
+  }
+  /** Every mission that can be done on this farm (the admin's picker): its production mode's own ones first. */
+  possible(): MissionId[] {
+    const ch = this.game.farm.chain;
+    const own: MissionId[] = !ch ? [] : ch.kind === 1 ? ['rollJoint', 'bongRip', 'bakeCookies', 'everyoneHigh', ...HIGH_POOL.filter((m) => m !== 'couchSesh' || this.game.lounge)] : ['brewBeer', 'drinkUp', ...DRUNK_POOL];
+    return [...new Set([...own, ...this.farmCan()])];
+  }
+  private withQuota(req: MissionId[], bonus: MissionId[]): Mission[] {
+    const mk = (id: MissionId, r: boolean): Mission => ({ id, req: r, done: false, n: 0 });
+    return [mk('quota', true), ...req.map((id) => mk(id, true)), ...bonus.map((id) => mk(id, false))];
+  }
+  /** Admin: the picks changed in the middle of a round — the list follows at once (what's done stays done). */
+  applyPicks() {
+    if (G.net === 'client' || this.phase === 'end' || !this.missions.length) return;
+    const lab = picksFor(farmId()); if (!lab) return;
+    const ok = this.possible(), was = new Map(this.missions.map((m) => [m.id, m]));
+    this.missions = this.withQuota(lab.filter((id) => ok.includes(id as MissionId)) as MissionId[], []).map((m) => { const w = was.get(m.id); return w ? { ...w, req: true } : m; });
+    if (this.phase === 'escape' && this.missions.some((m) => !m.done)) this.phase = 'play';
+  }
+  need(id: string) { return NEED[id as MissionId] ?? 0; }
+  start() {
+    this.couchT = 0; this.napT = 0; this.danceT = 0; this.highT = 0; this.lvl.clear();
+    this.no++;
+    this.phase = 'play'; this.elapsed = 0; this.banked = 0; this.won = false; this.reason = ''; this.lastMin = false; this.finishT = 0; this.finishN = 0;
+    this.secs = ADMIN.roundMins * 60;
+    this.events.clear();
+    this.setMod(ADMIN.mod !== 'random' && MOD_IDS.includes(ADMIN.mod as ModId) ? ADMIN.mod as ModId : rollMod(this.game.farm.noMods));
+    const lab = G.net === 'client' ? null : picksFor(farmId());
+    if (lab) {   // (s56) an admin picked this farm's missions himself: exactly those, however many (all of them count for the finish)
+      const ok = this.possible();
+      this.missions = this.withQuota(lab.filter((id) => ok.includes(id as MissionId)) as MissionId[], []);
+      this.handOut();
+      return;
+    }
+    const can = this.farmCan();
     const ch = this.game.farm.chain;
     if (ch) {   // chain modes: the chain's own goals + challenges done buzzed (no random pranks)
       const c3 = pick((ch.kind === 1 ? HIGH_POOL : DRUNK_POOL).filter((m) => m !== 'couchSesh' || this.game.lounge), 3);
@@ -333,7 +366,7 @@ export class Round {
       const req: MissionId[] = ch.kind === 1 ? ['rollJoint', way[0], c3[0]] : ['brewBeer', 'drinkUp', c3[0]];
       const bonus: MissionId[] = ch.kind === 1 ? [way[1], c3[1]] : [c3[1], c3[2]];
       if (G.net !== 'solo' && ch.kind === 1) bonus.push('everyoneHigh');
-      this.missions = [{ id: 'quota', req: true, done: false, n: 0 }, ...req.map((id) => ({ id, req: true, done: false, n: 0 })), ...bonus.map((id) => ({ id, req: false, done: false, n: 0 }))];
+      this.missions = this.withQuota(req, bonus);
       this.handOut();
       return;
     }
@@ -344,7 +377,7 @@ export class Round {
     //  lunch, phone call, coffee break, bed)
     const req = [...first, ...pickCapped(REQ_POOL.filter((m) => can.includes(m) && !first.includes(m)), 2 - first.length, first)];
     const bonus = pickCapped(BONUS_POOL.filter((m) => can.includes(m) && !req.includes(m)), BONUS_N, req);
-    this.missions = [{ id: 'quota', req: true, done: false, n: 0 }, ...req.map((id) => ({ id, req: true, done: false, n: 0 })), ...bonus.map((id) => ({ id, req: false, done: false, n: 0 }))];
+    this.missions = this.withQuota(req, bonus);
     this.handOut();
   }
 
@@ -662,9 +695,8 @@ export class Round {
 
   // ================================================================== network (synced entity, no body)
   netState(n: number[], s: string[]) {
-    let bits = 0; this.missions.forEach((m, i) => { if (m.done) bits |= 1 << i; });
-    n.push(PHASES.indexOf(this.phase), Math.round(this.elapsed * 10) / 10, this.secs, this.banked, this.quota, this.won ? 1 : 0, bits, this.no, ...this.missions.map((m) => m.n));
-    s.push(this.missions.map((m) => m.id + (m.req ? '!' : '')).join(','), this.reason, this.mod, this.given.join(','), String(this.finishN));
+    n.push(PHASES.indexOf(this.phase), Math.round(this.elapsed * 10) / 10, this.secs, this.banked, this.quota, this.won ? 1 : 0, 0, this.no, ...this.missions.map((m) => m.n));
+    s.push(this.missions.map((m) => m.id + (m.req ? '!' : '') + (m.done ? '+' : '')).join(','), this.reason, this.mod, this.given.join(','), String(this.finishN));
   }
   netApply(n: number[], s: string[]) {
     if (n.length < 8) return;
@@ -672,8 +704,8 @@ export class Round {
     this.won = n[5] === 1; this.no = n[7];
     if (s[0] !== undefined) {
       const ids = s[0] ? s[0].split(',') : [];
-      this.missions = ids.map((x, i) => ({ id: x.replace('!', '') as MissionId, req: x.endsWith('!'), done: (n[6] & (1 << i)) !== 0, n: 0 }));
-    } else this.missions.forEach((m, i) => { m.done = (n[6] & (1 << i)) !== 0; });
+      this.missions = ids.map((x) => ({ id: x.replace(/[!+]/g, '') as MissionId, req: x.includes('!'), done: x.includes('+'), n: 0 }));   // (s56: done in the text, not bits: any number of missions)
+    }
     this.missions.forEach((m, i) => { m.n = n[8 + i] ?? m.n; });
     if (s[1] !== undefined) this.reason = s[1];
     if (s[4] !== undefined) this.finishN = +s[4] || 0;
@@ -752,20 +784,20 @@ export class Round {
     if (x.id === 'dingDong') return kc('F') + IC.bell + IC.hidden;
     if (x.id === 'mailLure') return kc('F') + IC.mail + IC.bob;
     if (x.id === 'sheetBob') return L.held?.kind === 'prop' && (L.held as Prop).def?.id === 'sheet' ? IC.lmb + IC.throw + IC.bob : IC.rmb + IC.shirt;
-    if (x.id === 'bucketBob') return L.held === this.game.yard?.bucket ? kc('R') + IC.pour + IC.bob : IC.rmb + IC.bucket;
+    if (x.id === 'bucketBob') return L.held === this.game.yard?.bucket ? IC.lmb + IC.pour + IC.bob : IC.rmb + IC.bucket;
     if (x.id === 'scarecrowDown') return IC.fist + IC.scarecrow;
     if (x.id === 'laundryPond') return IC.rmb + IC.shirt + IC.water;
     if (x.id === 'lunchSteal') return IC.rmb + IC.plate + IC.stash;
     if (x.id === 'lunchSpike') {
       const lu = this.game.lunch;
       if (lu?.spiked) return IC.wait + IC.plate;
-      if (lu && L.held === lu.sauce) return kc('R') + IC.pour + IC.plate;
+      if (lu && L.held === lu.sauce) return IC.lmb + IC.pour + IC.plate;
       return L.muddy > 0 ? kc('F') + IC.mud + IC.plate : IC.rmb + IC.chili + IC.plate;
     }
     if (x.id === 'coffeeSpike') {
       const pc = this.game.porch;
       if (pc?.full && pc.spiked) return IC.wait + IC.mug;   // spiked: wait for his sip
-      if (pc?.sauce && L.held === pc.sauce) return kc('R') + IC.pour + IC.mug;
+      if (pc?.sauce && L.held === pc.sauce) return IC.lmb + IC.pour + IC.mug;
       if (L.muddy > 0) return kc('F') + IC.mud + IC.mug;
       return IC.rmb + IC.chili + IC.mug;
     }
@@ -807,7 +839,7 @@ export class Round {
       case 'loseBob': return st === 'chase' ? I('walk', 'hidden') : I('bob', 'eye', 'walk', 'hidden');
       case 'whackBob': return (held as Prop | null)?.def?.weapon ? I('lmb', 'whack', 'bob') : I('rmb', 'whack');
       case 'mineBob': return I('bob', 'walk', 'bang');
-      case 'beeBob': return I('fist', 'bee', 'walk', 'bob');
+      case 'beeBob': return g.farm.bees?.angry ? I('bee', 'walk', 'bob') : I('fist', 'bee');
       case 'wolfScare': return G.wolves?.some((w: { active: boolean }) => w.active) ? I('Q', 'cloud', 'wolf') : I('wait', 'wolf');
       case 'gateBreak': return I('sprint', 'gate');
       case 'hensOut': case 'sheepOut': case 'cowsOut': {   // the pen's gate first, then walk round behind them
@@ -907,6 +939,7 @@ export class Round {
         case 'snowmanDown': mark(i, g.farm.winter?.snowmanSpots()[0]?.markPos); return;
         case 'iceHole': if (L.held?.kind === 'prop') { mark(i, this.wherePos('hole', new THREE.Vector3()), 0.6); return; } mark(i, g.farm.winter?.holeSpot?.markPos); return;
         case 'bobIce': atBob(i); return;
+        case 'beeBob': { const hv = g.farm.bees?.hiveMark(L.pos); if (hv) mark(i, hv); else atBob(i); return; }   // a hive first; once they're out: Bob
         case 'carHeist': { const hs = g.heist; if (hs) mark(i, hs.markPos(new THREE.Vector3()), 0.3); return; }
         case 'looLock': case 'looTip': { const o = near(G.loos as Outhouse[], (x) => x.base); mark(i, o?.markPos); return; }
         case 'hangUp': { const ph = g.phones; if (ph?.off && ph.ring === 1) atBob(i); else mark(i, ph?.phoneMark); return; }
@@ -1080,13 +1113,19 @@ export class Round {
     // (user s35: "fewer icons in the mission list, no over-explaining"): the how-to icons only in the production modes,
     // and only on the first open step; elsewhere the arrow + the next-step bubble show it
     const howAt = this.game.farm.chain ? this.missions.findIndex((m) => !m.done && m.id !== 'quota' && !!this.mHow(m)) : -1;
+    // (s56) an admin's long list: small lines, only the open ones that fit; all of them are on the Tab map
+    const many = this.missions.length > 9; this.panel.classList.toggle('many', many);
+    const fit = many ? Math.max(6, Math.floor((innerHeight - 420) / 21)) : Infinity;
+    let shown = 0, hidden = 0;
     const rows = this.missions.map((x, i) => {
+      const hid = many && (x.done || shown >= fit);
+      if (!hid) shown++; else if (!x.done) hidden++;
       const txt = this.mText(x);
       // (user s35: a mission's progress bar sits under that mission, not at the top of the list)
       const bar = x.id === 'quota' && !x.done ? `<div class="bar"><div style="width:${Math.min(100, (this.banked / Math.max(1, this.quota)) * 100)}%"></div></div><span class="qn"><i class="coin"></i>${this.banked} / ${this.quota}</span>`
         : !x.done && (NEED[x.id] ?? 1) > 1 ? `<div class="bar"><div style="width:${Math.min(100, x.n / NEED[x.id]! * 100)}%"></div></div>` : '';
-      return `<div class="m${x.done ? ' done' : ''}"><i>${x.done ? "✔" : arrowSvg(missionColor(i), 16)}</i><span>${txt}${bar}${hows[i] && i === howAt ? `<span class="how">${hows[i]}</span>` : ''}</span>${x.req || x.done ? '' : '<s>★</s>'}</div>`;
-    }).join('');
+      return `<div class="m${x.done ? ' done' : ''}${hid ? ' hid' : ''}"><i>${x.done ? "✔" : arrowSvg(missionColor(i), 16)}</i><span>${txt}${bar}${hows[i] && i === howAt ? `<span class="how">${hows[i]}</span>` : ''}</span>${x.req || x.done ? '' : '<s>★</s>'}</div>`;
+    }).join('') + (many ? `<div class="more">${hidden ? `+${hidden} · ` : ''}✔ ${this.missions.filter((m) => m.done).length}/${this.missions.length}</div>` : '');
     this.pHead.innerHTML = `<span class="tm${left < 60 ? ' low' : ''}">⏱ ${mm}:${ss}</span>`;
     this.pBody.innerHTML = `${this.modLine()}${take}${rows}` + (this.phase === 'escape' ? `<div class="goal">${t('m.escape')}${this.finishN ? ` 🏁 ${this.finishN}` : this.missions.some((m) => !m.req && !m.done) ? ` · ★ ${t('m.bonusLeft')}` : ''}</div>` : '');
     if (this.finishN !== this.shownN) { this.shownN = this.finishN; if (this.finishN) this.game.hud.toast(`🏁 ${this.finishN}`, 0.9); }
@@ -1231,7 +1270,7 @@ export class Round {
     }).join('');
     this.res.innerHTML = `<div class="panel"><h1 class="${this.won ? '' : 'lose'}">${t(this.won ? 'r.win' : 'r.lose')}</h1>` +
       `<div class="why">${t(('r.why.' + (this.reason || 'time')) as Key)}</div>` + this.modLine() +
-      `<div class="stars">${[0, 1, 2].map((i) => (i < stars ? '<b>★</b>' : '★')).join('')}</div><ul>${li}</ul>` +
+      `<div class="stars">${[0, 1, 2].map((i) => (i < stars ? '<b>★</b>' : '★')).join('')}</div><ul${this.missions.length > 9 ? ' class="many"' : ''}>${li}</ul>` +
       `<div class="sum">${t('r.loot')}: <b><i class="coin"></i>${this.banked}</b> · ${t('r.coins')}: <b><i class="coin"></i>${earned}</b></div>` +
       (shoe ? `<div class="tot shoe">${t('r.horseshoe')}</div>` : '') +
       `<div class="tot">${t('r.total', { n: SETTINGS.coins })}</div>` +

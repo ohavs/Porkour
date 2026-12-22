@@ -65,7 +65,16 @@ export interface Receiver {
   accepts(stuff: string): boolean;
   /** Host: `amount` of `stuff` landed in it. */
   fill(stuff: string, amount: number, by: Pig | null): void;
+  /** One click (LMB close to it, `HANDS.pourAt`) pours this much; 0 = it has enough, no click offered. None = R only. */
+  dose?(stuff: string): number;
+  /** Any drop is enough: the click always gives the whole dose, however little is left (hot sauce in a cup). */
+  any?: boolean;
+  /** HUD: what it is, next to the pour icon. */
+  icon?: IconId;
 }
+/** Click-pour: the stream's time, clicks swallowed after it (s: an impatient second click must not throw the thing);
+ *  how far (m, flat) an opening may be from what I hold / from my pig (+ its own radius), how far up / down. */
+export const POUR = { item: 1.0, pig: 1.5, dy: 1.7, time: 0.55, again: 1.2 };
 export interface Handle {
   id: number; icon: IconId;
   /** How it moves (the HUD hint: circle the mouse for a crank). */
@@ -374,6 +383,43 @@ class Hands {
     if (pos && q) return out.set(sp[0], sp[1], sp[2]).applyQuaternion(q).add(pos);
     const t = it.body.translation(), r = it.body.rotation();
     return out.set(sp[0], sp[1], sp[2]).applyQuaternion(q1.set(r.x, r.y, r.z, r.w)).add(v2.set(t.x, t.y, t.z));
+  }
+  /**
+   * (s56, user: "pouring is terribly hard — when I'm close enough let one mouse click just pour it in") the opening a
+   * click pours what I hold into: takes this stuff, still wants some, close to the thing or to me. `slack` = the host
+   * for an online player (whose own side already said yes).
+   */
+  pourAt(p: Pig, slack = 0): { r: Receiver; stuff: string; color: number; amount: number } | null {
+    const it = p.held as Prop | null;
+    if (!it || it.kind !== 'prop' || it.banked || it.left <= 0.001 || p.mode !== 'normal') return null;
+    const st = this.stuffOf(it); if (!st) return null;
+    const ip = it.synced.currP;
+    let best: Receiver | null = null, bd = Infinity, amount = 0;
+    for (const r of this.receivers) {
+      if (!r.dose || !r.accepts(st.stuff)) continue;
+      const a = r.dose(st.stuff); if (a <= 0.001) continue;
+      r.at(vR);
+      if (Math.abs(vR.y - p.pos.y) > POUR.dy + slack) continue;
+      const di = Math.hypot(vR.x - ip.x, vR.z - ip.z), dp = Math.hypot(vR.x - p.pos.x, vR.z - p.pos.z);
+      if (di > POUR.item + r.r + slack && dp > POUR.pig + r.r + slack) continue;
+      if (di < bd) { bd = di; best = r; amount = a; }
+    }
+    return best ? { r: best, stuff: st.stuff, color: st.color, amount } : null;
+  }
+  /** Host: the click's pour — all of it at once (the stream is only the picture). */
+  pourInto(p: Pig, t: { r: Receiver; stuff: string; amount: number }) {
+    const it = p.held as Prop, give = t.r.any ? t.amount : Math.min(t.amount, it.left);
+    it.setLeft(Math.max(0, it.left - give));
+    t.r.fill(t.stuff, give, p);
+  }
+  /** One step of a click's stream: drops from the spout in an arc into the opening. */
+  pourArc(p: Pig, r: Receiver, color: number) {
+    const it = p.held as Prop | null; if (!it?.def) return;
+    r.at(vR);
+    const from = v4.copy(it.synced.currP); from.y += it.half;
+    const T = 0.3, g = 9, d = v3.set((vR.x - from.x) / T, (vR.y - from.y) / T + g * T / 2, (vR.z - from.z) / T);
+    G.fx.bits(from, { count: 2, color, spread: 0.02, speed: 1, up: 0, dir: d.clone(), grav: g, drag: 0, life: T, size: Math.max(0.05, it.def.pour?.size ?? 0.05), grow: 0, alpha: 1 });
+    G.audio.play(it.def.pour?.sound ?? 'pour', { pos: from, vol: 0.5, pitch: 1.1, minGap: 0.25 });
   }
   /** The receiver under a spout that takes this stuff (or null). */
   under(spIn: THREE.Vector3, stuff: string) {

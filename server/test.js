@@ -252,7 +252,11 @@ try {
       const Q = await hi('p2'); const eq = await Q.next('error'); assert.equal(eq.off, true, 'a blocked code is refused');
       O.send({ op: 'code', n: 1, off: false }); assert.equal((await O.next('codes')).codes[0].off, false);
       const R = await hi('p3'); await R.next('welcome');
-      for (const c of [O, Q, R]) c.ws.close();
+      // (s56) an admin account gets in without a tester code — by its pass too — but has none of the owner's tools
+      const A = await hi('admin'), wa = await A.next('welcome'); assert.equal(wa.you.owner, false);
+      A.send({ op: 'codes' }); await assert.rejects(A.next('codes'));
+      const A2 = client(PORT + 4); await A2.open; A2.send({ op: 'hello', v: 1, name: 'a2', tab: 'ta2', pass: wa.pass }); await A2.next('welcome');
+      for (const c of [O, Q, R, A, A2]) c.ws.close();
     } finally { eb.kill(); }
   }
   // TURN: credentials minted through the (here: fake) Cloudflare API reach the browser in the welcome, port 53 left out;

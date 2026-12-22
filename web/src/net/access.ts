@@ -1,4 +1,4 @@
-import { adminGranted, isOwner } from './auth';
+import { adminGranted, isAdminAccount, isOwner } from './auth';
 
 /**
  * Early access (user 2026-11-25): the game opens only with a tester code — or for the owner's Google account / someone
@@ -51,6 +51,6 @@ export async function useCode(code: string): Promise<boolean> {
 /** Test builds on this machine skip the gate (`?gate=1` shows it anyway). */
 const local = () => ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('gate') !== '1';
 export async function hasAccess(): Promise<boolean> {
-  if (!EARLY_ACCESS || local() || isOwner() || adminGranted()) return true;
+  if (!EARLY_ACCESS || local() || isOwner() || isAdminAccount() || adminGranted()) return true;
   return (await testerOf(accessCode())) > 0;
 }

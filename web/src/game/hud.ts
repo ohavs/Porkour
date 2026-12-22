@@ -504,7 +504,9 @@ export class Hud {
     else if (G.phones?.oinkNow(pig)) p = row(P(kc('F'), IC.pig, IC.phone));
     else if (pig.handle) p = row(P(IC.rmb, IC.drop), pig.handle.kind === 'crank' ? P(IC.lmb, IC.hold, IC.circle) : P(IC.mouse, IC[pig.handle.icon]));
     const passIc = pig.held && pig.held.kind !== 'pig' && !coop(pig.held) && (G.pigs as Pig[]).some((o) => o !== pig && !o.out && !o.absent && !o.held && !o.heldBy && o.mode === 'normal' && !o.gulag && o.pos.distanceTo(pig.pos) - (o.seat >= 0 ? 0.6 : 0) < 2.6) ? P(kc('G'), IC.pass) : '';   // (only when G really passes: the same test as Pig.passHeld)
-    if (pig.riding && G.heist?.aboard(pig)) p = row(G.heist.driver() === pig ? P(kc('W'), kc('A'), kc('S'), kc('D'), IC.car) : '', P(kc('Q'), IC.cloud, IC.car), P(kc('F'), IC.feet));   // the jeep: drive, Q = a fart turbo, F = out
+    const pourTo = pig.held && !pig.riding && !pig.out ? HANDS.pourAt(pig) : null;   // (s56) close to where it goes: the click pours, before anything else
+    if (pourTo) p = row(`<span class="pp go">${IC.lmb}${IC.pour}${pourTo.r.icon ? IC[pourTo.r.icon] : ''}</span>`, P(IC.rmb, IC.drop));
+    else if (pig.riding && G.heist?.aboard(pig)) p = row(G.heist.driver() === pig ? P(kc('W'), kc('A'), kc('S'), kc('D'), IC.car) : '', P(kc('Q'), IC.cloud, IC.car), P(kc('F'), IC.feet));   // the jeep: drive, Q = a fart turbo, F = out
     else if (pig.riding) p = row(P(kc('Q'), IC.cloud, IC.sled), P(kc(t('key.space')), IC.feet));   // on a sled: the stick steers, Q = a boost, Space = off
     else if (pig.held && useIc && !chainIc && snack?.left && !pig.out) p = row(`<span class="pp go">${IC.lmb}${useIc}</span>`, P(IC.rmb, IC.drop), passIc, P(IC.lmb, IC.hold, IC.throw));   // a snack: the click comes first
     // (user s35: holding something = the two mouse buttons and what each does; where it goes is the line on the side)
@@ -571,8 +573,7 @@ export class Hud {
   }
 }
 
-/** Something you hold that pours when you tip it (R) and still has something in it. */
-/** R does something with it: tips it (pours its contents) / lifts a wheelbarrow's handles (dumps its load). */
-function pours(h: unknown) { const p = h as { def?: { pour?: unknown }; pourNow?: () => unknown; left?: number; pushAt?: unknown }; return !!p.pushAt || (!!(p.def?.pour || p.pourNow?.()) && (p.left ?? 0) > 0.001); }
+/** R does something with it: lifts a wheelbarrow's handles (dumps its load). Pouring = a click close to the target (s56). */
+function pours(h: unknown) { return !!(h as { pushAt?: unknown }).pushAt; }
 /** Loot value tag for prompts (M5). */
 function val(h: unknown) { const v = (h as { value?: number }).value ?? 0; return v > 0 ? ` <span class="val"><i class="coin"></i>${v}</span>` : ''; }

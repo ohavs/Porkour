@@ -707,12 +707,14 @@ export class Farmer {
       // (s42 audit: relative speed counted Bob WALKING into a pot / the sheet on the grass / the full bucket as a throw —
       // eggBob / sheetBob / bucketBob ticked by themselves) the thing itself must be flying / rolling at him
       // …and not one he bumped himself a moment ago (he kicks a pot over, it tumbles back into his legs)
-      const pr = o as unknown as { bobT?: number };
+      const pr = o as unknown as { bobT?: number; thrownT?: number };
+      // (s56) thrown at him from right next to him: it touches him before it gets any speed — still a throw
+      const point = G.time - (pr.thrownT ?? -10) < 0.2;
       const own = G.time - (pr.bobT ?? -10) > 1.2 ? ov.length() : 0;
-      if (pr.bobT !== undefined && own <= 2.4) pr.bobT = G.time;
+      if (pr.bobT !== undefined && own <= 2.4 && !point) pr.bobT = G.time;
       // (user s50) anything thrown at him while he's on the phone spoils the call
       if (this.state === 'onPhone' && own > 2.4 && rel > 2.4) this.disturbCall();
-      if (br.def?.fragile && rel > 2.5 && own > 2.5 && !br.banked) { br.smash?.('bob'); this.splatted(ov, br.def.id); return; }
+      if (br.def?.fragile && ((rel > 2.5 && own > 2.5) || point) && !br.banked) { br.smash?.('bob'); this.splatted(ov, br.def.id); return; }
       // a cheese wheel rolled into him (farm 3): bowled over like a skittle
       if ((br.def?.id === 'cheeseWheel' || br.def?.id === 'prizeCheese') && rel > 3.2 && own > 2.4) { this.cheesed(ov, br.def.id === 'prizeCheese'); return; }
       // a snowball rolled up big (farm 5)

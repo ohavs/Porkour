@@ -13,7 +13,7 @@ import { HANDS, type Socket } from './hands';
  * porch: he sits in his rocking chair behind the newspaper (blind to the front, hears only what's close), his coffee
  * mug on a little side table at his right hand. Every few seconds the paper comes down, he reaches for the mug and
  * takes a sip (he sees again for a moment), then it goes back on the table. Pigs, with the hooves (world/hands.ts):
- *  - spike it: take the bottle of hot sauce by his BBQ grill, tip it over the mug (R) → at the next sip he spits it
+ *  - spike it: take the bottle of hot sauce by his BBQ grill, click next to the mug (s56) or tip it over it (R) → at the next sip he spits it
  *    out, breathes fire, hops about fanning his mouth and runs to the pond to dunk his head (a long window), then
  *    hunts for whoever did it (prank `coffeeSpike`). A muddy pig can RMB a hoof of mud into it instead (he spits,
  *    wipes his tongue, furious);
@@ -87,7 +87,7 @@ export class Porch {
     this.socket = HANDS.socket({ p: this.top, q: new THREE.Quaternion().setFromAxisAngle(UP, this.yaw + Math.PI / 2), on: null, r: 0.3, dock: true,
       anyYaw: true, accepts: (it) => it === this.mug });
     // what goes in it: hot sauce poured from the bottle …
-    HANDS.receiver({ r: 0.1,
+    HANDS.receiver({ r: 0.1, icon: 'mug', any: true, dose: () => (this.spiked === 1 ? 0 : COFFEE.hot),
       at: (out) => { const t = this.mug.body.translation(); return out.set(t.x, t.y + this.mug.half - 0.02, t.z); },
       accepts: (st) => st === 'hot' && this.full && !this.mug.banked,
       fill: (_st, amt, by) => this.addHot(amt, by) });
