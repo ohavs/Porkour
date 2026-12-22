@@ -21,9 +21,12 @@ export interface Profile {
  * SHA-256 of its e-mail is in the code (the repo is public). The server checks the same hash on the verified token.
  */
 const OWNER_HASH = '6b8626b254d97cb0dc01f56029abc7abdef3970048c91128372a16eb24910923';
+/** Accounts the owner gave the admin mode for good (not the owner's 👑 tab) — the same list as hub.js `ADMIN_HASHES`. */
+const ADMIN_HASHES = ['d00a7fb1d63ac3d7eb392e8d20a7f3da3ea5542dc38ebb3fa29b81a44492421d'];
+export const isAdminAccount = () => profile.google && !!profile.emailHash && ADMIN_HASHES.includes(profile.emailHash);
 export const isOwner = () => profile.google && profile.emailHash === OWNER_HASH;
 /** The admin mode: the owner, and whoever the owner gave it to (kept in this browser); local test builds too. */
-export const canAdmin = () => isOwner() || adminGranted() ||
+export const canAdmin = () => isOwner() || isAdminAccount() || adminGranted() ||
   (['localhost', '127.0.0.1'].includes(location.hostname) && !location.search.includes('noadmin=1'));   // ?noadmin=1 = test as a normal player
 export function adminGranted() { try { return localStorage.getItem('porkour.admin') === '1'; } catch { return false; } }
 export function setAdminGrant(on: boolean) { try { if (on) localStorage.setItem('porkour.admin', '1'); else localStorage.removeItem('porkour.admin'); } catch { /* */ } }

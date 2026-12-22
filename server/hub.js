@@ -28,6 +28,9 @@ const MAX_PLAYERS = 4;
 // (this repo is public). More owners: OWNER_EMAIL_SHA256 (comma list of hex hashes of lower-case e-mails).
 const OWNER_HASHES = new Set(['6b8626b254d97cb0dc01f56029abc7abdef3970048c91128372a16eb24910923',
   ...(E.OWNER_EMAIL_SHA256 || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)]);
+// Accounts with the admin mode (user s56): no tester code needed; the owner's tools stay the owner's. Same list as
+// web/src/net/auth.ts.
+const ADMIN_HASHES = new Set(['d00a7fb1d63ac3d7eb392e8d20a7f3da3ea5542dc38ebb3fa29b81a44492421d']);
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 // Early access (user 2026-11-25): online play only with a tester code (or the owner's Google account). Same list as
 // web/src/net/access.ts (only SHA-256 fingerprints: this repo is public; `npm test` checks both lists match).
@@ -140,7 +143,7 @@ const PASS_DAYS = 30;
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const passSig = (body) => crypto.createHmac('sha256', PASS_KEY).update(body).digest('base64url');
 function makePass(u) {
-  const body = b64u(JSON.stringify({ uid: u.uid, picture: u.picture, owner: !!u.owner, gn: u.gname, exp: Date.now() + PASS_DAYS * 86400_000 }));
+  const body = b64u(JSON.stringify({ uid: u.uid, picture: u.picture, owner: !!u.owner, admin: !!u.admin, gn: u.gname, exp: Date.now() + PASS_DAYS * 86400_000 }));
   return body + '.' + passSig(body);
 }
 function readPass(pass) {
@@ -157,7 +160,7 @@ function readPass(pass) {
 async function identify(m) {
   const guestName = clean(m.name, 16) || 'Pig';
   // (tests only: a fake Google account per name — never set TEST_ACCOUNTS on a real server)
-  if (E.TEST_ACCOUNTS === '1' && m.test) return { uid: 'g:test-' + clean(m.test, 24), google: true, owner: m.test === 'owner', name: guestName, picture: '' };
+  if (E.TEST_ACCOUNTS === '1' && m.test) return { uid: 'g:test-' + clean(m.test, 24), google: true, owner: m.test === 'owner', admin: m.test === 'admin', name: guestName, picture: '' };
   if (m.token && GOOGLE_CLIENT_ID) {
     try {
       const { payload } = await jwtVerify(String(m.token), googleKeys, {
@@ -166,7 +169,7 @@ async function identify(m) {
       const email = typeof payload.email === 'string' && payload.email_verified !== false ? payload.email.toLowerCase() : '';
       const gname = clean(payload.given_name || payload.name, 16);
       return {
-        uid: 'g:' + payload.sub, google: true, owner: !!email && OWNER_HASHES.has(sha256(email)),
+        uid: 'g:' + payload.sub, google: true, owner: !!email && OWNER_HASHES.has(sha256(email)), admin: !!email && ADMIN_HASHES.has(sha256(email)),
         name: clean(m.name, 16) || gname || 'Pig', gname,
         picture: typeof payload.picture === 'string' && payload.picture.startsWith('https://') ? payload.picture : '',
       };
@@ -176,7 +179,7 @@ async function identify(m) {
   }
   if (m.pass) {
     const p = readPass(m.pass);
-    if (p) return { uid: p.uid, google: true, owner: !!p.owner, name: clean(m.name, 16) || clean(p.gn, 16) || 'Pig', gname: clean(p.gn, 16), picture: typeof p.picture === 'string' && p.picture.startsWith('https://') ? p.picture : '' };
+    if (p) return { uid: p.uid, google: true, owner: !!p.owner, admin: !!p.admin, name: clean(m.name, 16) || clean(p.gn, 16) || 'Pig', gname: clean(p.gn, 16), picture: typeof p.picture === 'string' && p.picture.startsWith('https://') ? p.picture : '' };
     return { uid: 'guest:' + crypto.randomUUID(), google: false, name: guestName, picture: '', error: 'auth' };
   }
   return { uid: 'guest:' + crypto.randomUUID(), google: false, name: guestName, picture: '' };
@@ -281,8 +284,8 @@ async function control(ws, m) {
     ws.user = await identify(m);
     ws.user.tester = testerOf(m.access);
     // (TEST_ACCOUNTS: a code-free test account)
-    if (E.TEST_ACCOUNTS === '1' && m.test) ws.user.tester = 1;
-    if (EARLY_ACCESS && !ws.user.owner && (!ws.user.tester || revoked.has(ws.user.tester))) {
+    if (E.TEST_ACCOUNTS === '1' && m.test && m.test !== 'admin') ws.user.tester = 1;
+    if (EARLY_ACCESS && !ws.user.owner && !ws.user.admin && (!ws.user.tester || revoked.has(ws.user.tester))) {
       const off = !!ws.user.tester;   // a real code the owner blocked
       ws.user = null;
       send(ws, { op: 'error', code: 'access', off });
@@ -399,7 +402,7 @@ async function control(ws, m) {
       if (m.off) revoked.add(n); else revoked.delete(n);
       saveRevoked();
       // blocked: whoever plays with it now is out at once (their seat freed, the lock card on their screen)
-      if (m.off) for (const c of live()) if (!c.user.owner && c.user.tester === n) {
+      if (m.off) for (const c of live()) if (!c.user.owner && !c.user.admin && c.user.tester === n) {
         if (c.room) leave(c);
         c.user.tester = 0;   // (not counted on the code any more)
         send(c, { op: 'error', code: 'access', off: true });

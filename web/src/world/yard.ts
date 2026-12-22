@@ -290,7 +290,7 @@ export class Yard {
     // Bob as something to pour on (a stream over him from about his waist up)
     // (user s55: "soaking him with the bucket is very hard") a wide target from his knees up — a pig on four legs holds
     // it low — and a splash is enough
-    HANDS.receiver({ r: 1.35,
+    HANDS.receiver({ r: 1.35, icon: 'bob', dose: (s) => (s === 'water' ? 3 : 0),
       at: (o) => { const b = G.farmer as BobLike | null; return b ? o.set(b.pos.x, b.pos.y + 0.3, b.pos.z) : o.set(0, -999, 0); },
       accepts: (s) => s === 'water',
       fill: (_s, amt, by) => { this.bobWater += amt; this.bobWaterT = G.time; if (this.bobWater > 0.08) { this.bobWater = 0; (G.farmer as { doused?(by: Pig | null): boolean } | null)?.doused?.(by); } } });

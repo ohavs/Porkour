@@ -65,6 +65,7 @@ export class Prop implements Holdable {
   lastHit = 0;
   /** Last time Bob's body bumped it (its clatter then is his own: he doesn't go and look). */
   bobT = -10;
+  /** When a pig threw it (game time). */ thrownT = -10;
   /** Dropped in the stash: counted, hidden, out of the world until the next round. */
   banked = false;
   /** Smashed to bits (breakables): hidden like banked, but not loot. */
@@ -241,7 +242,9 @@ export class Prop implements Holdable {
 
   /** Called from contact force events: clunk. */
   impact(force: number) {
-    if (this.def.fragile && !this.banked && this.synced.preVel.length() > this.def.fragile && !this.cushioned()) { this.smash(); return; }
+    // (s56, user: "instead of a throw he eats the pie at once") never in the hooves / the snout: the swing of a throw knocked
+    // it against the oven it had just come out of and it burst right there in the pig's mouth
+    if (this.def.fragile && !this.heldBy && !this.banked && this.synced.preVel.length() > this.def.fragile && !this.cushioned()) { this.smash(); return; }
     if (this.def.screen && !this.banked && this.synced.preVel.length() > this.def.screen) this.crack();
     if (G.time - this.lastHit < 0.12) return;
     // only a real knock makes a sound: the speed changed (a can rolling / a crate jittering on the ground keeps its speed

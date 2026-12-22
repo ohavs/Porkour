@@ -146,7 +146,7 @@ export class Lunch {
     this.clearTop(props, table);
     this.pickStand(props);
     // what goes on it: hot sauce from the bottle … or a hoof of mud (RMB)
-    HANDS.receiver({ r: 0.16,
+    HANDS.receiver({ r: 0.16, icon: 'plate', any: true, dose: () => (this.spiked === 1 ? 0 : MEAL.hot),
       at: (out) => { const t = this.plate.body.translation(); return out.set(t.x, t.y + this.plate.half, t.z); },
       accepts: (st) => st === 'hot' && !this.plate.banked,   // (user s55: an empty plate too — he finds out at his next meal, which comes at once)
       fill: (_st, amt, by) => this.addHot(amt, by) });

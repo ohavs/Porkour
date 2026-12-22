@@ -11,6 +11,8 @@ export const EN_X = {
   'pw.two': 'Needs 2', 'pw.far': 'Too far', 'pw.light': 'Light', 'pw.lick': 'Lick', 'pw.turn': 'Turn', 'pw.holdTurn': 'Hold: turn',
   'm.bonusLeft': 'bonus left', 'pw.mud': 'Mud', 'pw.lock': 'Pick', 'pw.dest': 'Goes here', 'pw.grow': 'Growing…', 'pw.holdOpen': 'Hold: open', 'pw.pocket': 'Pocket',
   // admin panel (tabs + powers + punishments)
+  // s56: the admin's mission test bench
+  'at.lab': 'Missions', 'lab.pick': 'Missions in the round', 'lab.all': 'All', 'lab.none': 'Random', 'lab.go': 'Start round', 'lab.search': 'Search a mission', 'lab.saved': 'Saved ✓', 'lab.notSaved': 'Not saved! Download the file now', 'lab.note': 'What\'s wrong with this mission?', 'lab.n': '{n} of {of} chosen', 'lab.random': 'Nothing chosen: the normal random missions', 'lab.file': 'Download feedback', 'lab.copy': 'Copy everything', 'lab.wipe': 'Delete all notes', 'lab.wipeSure': 'Delete all {n} notes?', 'lab.empty': 'No notes yet', 'lab.general': 'General notes', 'lab.hostOnly': 'Only the host chooses missions and time',
   'at.me': 'Me', 'at.players': 'Players', 'at.bob': 'Bob', 'at.world': 'World', 'at.farm': 'Farm', 'at.items': 'Items',
   'a.fp': 'First person (U)', 'a.powers': 'Powers', 'a.fly': 'Fly (Space up · C down · Shift fast)', 'a.ghost': 'Ghost (Bob, dog, animals ignore me)',
   'a.respawn': 'Back to the sty', 'a.jail': 'Jail', 'a.unjail': 'Free', 'a.freezeP': 'Freeze', 'a.unfreeze': 'Thaw',
@@ -38,7 +40,7 @@ export const EN_X = {
   'a.shed': 'Shed', 'a.field': 'Field', 'a.beam': 'Log over the pond',
   'e.smokeAlarm': 'Smoke alarm!',
   // hands (session 18): tip / pour, reach, new items, admin
-  'help.tilt': 'Tip what you hold (pour)', 'help.reach': 'Reach further / back', 'key.wheel': 'Wheel',
+  'help.tilt': 'Tip the wheelbarrow', 'help.reach': 'Reach further / back', 'key.wheel': 'Wheel',
   'pm.audio': 'Audio', 'net.locked': 'Locked', 'net.lockedD': 'Locked: friends get in only with your invite (or your invite link). Click to open it', 'net.openD': 'Open: anyone with the code can join. Click to lock it (invite only)', 'net.err.locked': 'That room is locked: ask for an invite.', 'help.view': 'First / third person', 'btn.view': 'First / third person (U)',
   'item.paper': 'Rolling paper', 'item.filter': 'Filter tip', 'item.cookPot': 'Pot', 'item.mixBowl': 'Mixing bowl', 'item.tray': 'Baking tray',
   'item.coin': 'Coin', 'item.plug': 'Phone plug', 'item.handset': 'Handset',
@@ -80,7 +82,7 @@ export const EN_X = {
   'pm.resume': 'Resume', 'pm.close': 'Close', 'pm.wardrobe': 'Wardrobe', 'pm.admin': 'Admin', 'pm.invite': 'Invite',
   'pm.exit': 'Main menu', 'pm.leave': 'Leave', 'pm.end': 'End game', 'pm.exitQ': 'Back to the main menu?', 'pm.leaveQ': 'Leave the room?',
   'pm.endQ': 'End the game for everyone?', 'pm.roundLost': 'This round will be lost', 'pm.yes': 'Yes', 'pm.no': 'No', 'pm.onScreen': 'Show on screen',
-  'cx.move': 'Move', 'cx.look': 'Look', 'cx.jump': 'Jump', 'cx.hit': 'Hit · throw', 'cx.oink': 'Oink', 'cx.tilt': 'Pour', 'cx.reach': 'Reach',
+  'cx.move': 'Move', 'cx.look': 'Look', 'cx.jump': 'Jump', 'cx.hit': 'Hit · throw', 'cx.oink': 'Oink', 'cx.tilt': 'Tip', 'cx.reach': 'Reach',
   'cx.view': 'View', 'cx.dance': 'Dance', 'cx.pass': 'Pass', 'cx.pocket': 'Pockets',
   'cx.ping': 'Mark', 'key.ping': 'Mark a spot or a thing for the team', 'key.mmb': 'Wheel click',
   'cx.map': 'Map', 'key.map': 'Farm map (pad: hold View)', 'map.close': 'Close the map', 'map.missions': 'Missions', 'map.list': 'List on screen', 'map.mini': 'Minimap',
@@ -224,6 +226,8 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'pw.eat': 'Comer', 'pw.smoke': 'Fumar', 'pw.hit': 'Golpear', 'pw.punch': 'Puñetazo', 'pw.harvest': 'Cosechar', 'pw.fill': 'Llenar',
   'pw.two': 'Hacen falta 2', 'pw.far': 'Muy lejos', 'pw.light': 'Encender', 'pw.lick': 'Lamer', 'pw.turn': 'Girar', 'pw.holdTurn': 'Mantén: girar',
   'm.bonusLeft': 'quedan extras', 'pw.mud': 'Barro', 'pw.lock': 'Forzar', 'pw.dest': 'Va aquí', 'pw.grow': 'Creciendo…', 'pw.holdOpen': 'Mantén: abrir', 'pw.pocket': 'Bolsillo',
+  // s56: the admin's mission test bench
+  'at.lab': 'Misiones', 'lab.pick': 'Misiones de la ronda', 'lab.all': 'Todas', 'lab.none': 'Al azar', 'lab.go': 'Empezar ronda', 'lab.search': 'Buscar misión', 'lab.saved': 'Guardado ✓', 'lab.notSaved': '¡No se guardó! Descarga el archivo ahora', 'lab.note': '¿Qué falla en esta misión?', 'lab.n': '{n} de {of} elegidas', 'lab.random': 'Nada elegido: misiones al azar, como siempre', 'lab.file': 'Descargar comentarios', 'lab.copy': 'Copiar todo', 'lab.wipe': 'Borrar todas las notas', 'lab.wipeSure': '¿Borrar las {n} notas?', 'lab.empty': 'Aún no hay notas', 'lab.general': 'Notas generales', 'lab.hostOnly': 'Solo el anfitrión elige misiones y tiempo',
   'at.me': 'Yo', 'at.players': 'Jugadores', 'at.bob': 'Bob', 'at.world': 'Mundo', 'at.farm': 'Granja', 'at.items': 'Objetos',
   'a.fp': 'Primera persona (U)', 'a.powers': 'Poderes', 'a.fly': 'Volar (Espacio sube · C baja · Mayús rápido)', 'a.ghost': 'Fantasma (Bob, el perro y los animales me ignoran)',
   'a.respawn': 'Volver a la pocilga', 'a.jail': 'Cárcel', 'a.unjail': 'Liberar', 'a.freezeP': 'Congelar', 'a.unfreeze': 'Descongelar',
@@ -249,7 +253,7 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'a.brewFloor': '4 gavillas en la era', 'a.brewBeer': 'Barril lleno de cerveza', 'a.brewMug': 'Jarra de cerveza delante de mí', 'a.brewDrunk': 'Emborráchame',
   'a.shed': 'Cobertizo', 'a.field': 'Campo', 'a.beam': 'Tronco del estanque',
   'e.smokeAlarm': '¡Alarma de humo!',
-  'help.tilt': 'Inclinar lo que llevas (verter)', 'help.reach': 'Estirarse más / volver', 'key.wheel': 'Rueda',
+  'help.tilt': 'Volcar la carretilla', 'help.reach': 'Estirarse más / volver', 'key.wheel': 'Rueda',
   'pm.audio': 'Audio', 'net.locked': 'Cerrada', 'net.lockedD': 'Cerrada: tus amigos solo entran con tu invitación (o tu enlace). Haz clic para abrirla', 'net.openD': 'Abierta: cualquiera con el código puede entrar. Haz clic para cerrarla (solo con invitación)', 'net.err.locked': 'Esa sala está cerrada: pide una invitación.', 'help.view': 'Primera / tercera persona', 'btn.view': 'Primera / tercera persona (U)',
   'item.paper': 'Papel de liar', 'item.filter': 'Filtro', 'item.cookPot': 'Olla', 'item.mixBowl': 'Bol de mezclar', 'item.tray': 'Bandeja de horno',
   'item.coin': 'Moneda', 'item.plug': 'Clavija del teléfono', 'item.handset': 'Auricular',
@@ -287,7 +291,7 @@ export const ES_X: Record<keyof typeof EN_X, string> = {
   'pm.resume': 'Seguir', 'pm.close': 'Cerrar', 'pm.wardrobe': 'Vestuario', 'pm.admin': 'Admin', 'pm.invite': 'Invitar',
   'pm.exit': 'Menú principal', 'pm.leave': 'Salir', 'pm.end': 'Terminar', 'pm.exitQ': '¿Volver al menú principal?', 'pm.leaveQ': '¿Salir de la sala?',
   'pm.endQ': '¿Terminar la partida para todos?', 'pm.roundLost': 'Se perderá esta ronda', 'pm.yes': 'Sí', 'pm.no': 'No', 'pm.onScreen': 'Ver en pantalla',
-  'cx.move': 'Moverse', 'cx.look': 'Mirar', 'cx.jump': 'Saltar', 'cx.hit': 'Golpe · lanzar', 'cx.oink': 'Oink', 'cx.tilt': 'Verter', 'cx.reach': 'Alcance',
+  'cx.move': 'Moverse', 'cx.look': 'Mirar', 'cx.jump': 'Saltar', 'cx.hit': 'Golpe · lanzar', 'cx.oink': 'Oink', 'cx.tilt': 'Volcar', 'cx.reach': 'Alcance',
   'cx.view': 'Vista', 'cx.dance': 'Bailar', 'cx.pass': 'Pasar', 'cx.pocket': 'Bolsillos',
   'cx.ping': 'Marcar', 'key.ping': 'Marca un lugar o una cosa para el equipo', 'key.mmb': 'Clic de rueda',
   'cx.map': 'Mapa', 'key.map': 'Mapa de la granja (mando: mantén View)', 'map.close': 'Cerrar el mapa', 'map.missions': 'Misiones', 'map.list': 'Lista en pantalla', 'map.mini': 'Minimapa',

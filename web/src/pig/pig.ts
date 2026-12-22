@@ -17,7 +17,7 @@ import type { Prop } from '../world/props';
 import { POCKETS, pocketable } from '../game/pockets';
 import { Wheelbarrow } from '../world/barrow';
 import { SEATS } from '../world/seats';
-import { HANDS, type Handle } from '../world/hands';
+import { HANDS, POUR, type Handle, type Receiver } from '../world/hands';
 
 /** What a player (local or remote) sends to their pig each physics step. World-space move, camera aim. */
 export interface PigInput {
@@ -1274,9 +1274,10 @@ export class Pig implements Holdable {
         else if (t?.disp) { const pr = t.disp.take(this, HANDS.aimGoal(this, v4)); if (pr) this.grab(pr, true); }
       }
     }
+    this.pourStream(); this.pieHome();
     this.tiltK = clamp(this.tiltK + (inp.tilt && this.held ? 2.2 : -3) * (1 / 60), 0, 1);
     if (inp.attackP && this.mode === 'normal' && !this.eating && !this.handle) {
-      if (this.held) this.chargeStart = this.now;
+      if (this.held) { if (!this.pourClick(true)) this.chargeStart = this.now; }
       else this.startHit();
     }
     if (inp.attackR && this.held && this.chargeStart >= 0) {
@@ -1299,6 +1300,24 @@ export class Pig implements Holdable {
     }
   }
   /**
+   * (s56) LMB with something that pours, close to where it goes = it pours right in — before anything else that button
+   * does (throw / eat / use). Both sides: the host fills it, the player's own side shows the stream at once.
+   */
+  private pourT = -9; private pourR: Receiver | null = null; private pourC = 0;
+  private pourClick(host: boolean) {
+    const since = this.now - this.pourT;
+    const t = since > 0.3 ? HANDS.pourAt(this, host && this !== G.localPig ? 0.15 : 0) : null;
+    if (!t) return since < POUR.again && !!this.held && !!HANDS.stuffOf(this.held as Prop);   // (an impatient second click does nothing)
+    this.pourT = this.now; this.pourR = t.r; this.pourC = t.color;
+    if (host) HANDS.pourInto(this, t);
+    return true;
+  }
+  private pourStream() {
+    const r = this.pourR; if (!r) return;
+    if (!this.held || this.now - this.pourT > POUR.time) { this.pourR = null; return; }
+    this.mine(() => HANDS.pourArc(this, r, this.pourC));
+  }
+  /**
    * Who my eyes glance at now (render, every browser): now and then a pig close by (or Bob), for a moment; else null
    * (the visual's own idle darting).
    */
@@ -1314,7 +1333,7 @@ export class Pig implements Holdable {
           const d = o.pos.distanceTo(this.pos) * (0.7 + Math.random() * 0.6);   // not always the nearest
           if (d < bd) { bd = d; best = o; }
         }
-        const bob = G.farmer as { pos: THREE.Vector3; visual: { root: THREE.Object3D } } | null;
+        const bob = G.farmer as { pos: THREE.Vector3; vel: THREE.Vector3; visual: { root: THREE.Object3D } } | null;
         if (bob?.visual.root.visible && bob.pos.distanceTo(this.pos) < 9 && Math.random() < 0.35) best = bob;
         if (best) { this.glanceAt = best; this.glanceEnd = t + 0.6 + Math.random() * 1.6; this.glanceY = best === bob ? 1.7 : 0.55; }
       }
@@ -1527,12 +1546,33 @@ export class Pig implements Holdable {
   throwVel(c: number, aimed: boolean, yaw: number, pitch: number, out: THREE.Vector3) {
     const h = this.held; if (!h) return out.set(0, 0, 0);
     const heavy = h.mass > this.liftMax || !!pushOf(h);
+    // (s56) a click with the oven pie, Bob in front of me within 11 m: it flies right at him (a held throw is aimed by hand)
+    const bob = !aimed && !G.lobby && (h as Prop).def?.id === 'ovenPie' ? G.farmer as { pos: THREE.Vector3; vel: THREE.Vector3; visual: { root: THREE.Object3D } } | null : null;
+    if (bob?.visual.root.visible) {
+      const hp = h.body.translation(), dx = bob.pos.x - hp.x, dz = bob.pos.z - hp.z, d = Math.hypot(dx, dz);
+      if (d < 11 && (d < 1.2 || Math.abs(wrapAngle(Math.atan2(dx, dz) - yaw)) < (d < 3 ? 1.3 : 0.9))) {
+        this.pieT = this.now;
+        const T = Math.max(0.05, d / 13), k = d > 2 ? 1 : 0;   // (where he'll be by then: he walks on)
+        return out.set(dx / T + bob.vel.x * k, clamp((bob.pos.y + 1.1 - hp.y) / T, -8, 8) + 10 * T, dz / T + bob.vel.z * k);
+      }
+    }
     const el = aimed && !heavy ? PIG.throwArc : clamp(-pitch, -0.3, 0.7) + 0.32;
     const sp = (PIG.throwMin + (PIG.throwMax - PIG.throwMin) * c) * Math.sqrt(clamp(14 / Math.max(h.mass, 6), 0.2, 1.4)) * (heavy ? 0.35 : 1)
       * (this.standing ? PIG.throwStand : 1) * (this.boosted('spinach') ? SNACK.throwK : 1);
     return out.set(Math.sin(yaw) * Math.cos(el) * sp + this.vel.x * 0.5, Math.sin(el) * sp + Math.max(this.vel.y, 0) * 0.5, Math.cos(yaw) * Math.cos(el) * sp + this.vel.z * 0.5);
   }
   private throwAimed = false;
+  /** (s56) the pie I just clicked at Bob keeps after him in the air: he stops / turns, it still lands on him (host). */
+  private pieT = -9; private pieFly: { h: Prop; until: number } | null = null;
+  private pieHome() {
+    const f = this.pieFly; if (!f) return;
+    const B = G.farmer as { pos: THREE.Vector3; vel: THREE.Vector3 } | null, h = f.h;
+    if (!B || this.now > f.until || h.heldBy || h.banked || h.smashed) { this.pieFly = null; return; }
+    const p = h.body.translation(), v = h.body.linvel(), dx = B.pos.x - p.x, dz = B.pos.z - p.z, d = Math.hypot(dx, dz);
+    if (Math.hypot(v.x, v.z) < 5) { this.pieFly = null; return; }   // (hit something on the way)
+    const left = Math.max(f.until - 0.4 - this.now, 0.05), k = 0.25;
+    if (d > 0.4) h.body.setLinvel({ x: v.x + clamp((dx / left + B.vel.x - v.x) * k, -2, 2), y: v.y, z: v.z + clamp((dz / left + B.vel.z - v.z) * k, -2, 2) }, true);
+  }
   private throwHeld(c: number) {
     const h = this.held; if (!h) return;
     const free = this.throwsFree(h, false) || this.throwsFree(h, true);
@@ -1542,6 +1582,8 @@ export class Pig implements Holdable {
     if (this.thrown && this.thrown.h !== h) ignorePair(this.body, this.thrown.h.body, false);
     ignorePair(this.body, h.body, true); this.thrown = { h, until: this.now + 0.35 };
     h.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+    if (h.kind === 'prop') { const pr = h as Prop; pr.thrownT = G.time; pr.bobT = -10; }
+    if (this.pieT === this.now && G.farmer) { const q = h.body.translation(), b = (G.farmer as { pos: THREE.Vector3 }).pos; this.pieFly = { h: h as Prop, until: this.now + Math.max(0.05, Math.hypot(b.x - q.x, b.z - q.z) / 13) + 0.4 }; }
     // keep the spin the swing gave it (plus a little tumble)
     const av = h.body.angvel();
     h.body.setAngvel({ x: av.x + (Math.random() - 0.5) * 4, y: av.y + (Math.random() - 0.5) * 4, z: av.z + (Math.random() - 0.5) * 4 }, true);
@@ -1999,7 +2041,8 @@ export class Pig implements Holdable {
   }
   /** LMB held with a light thing = wind up, released = the swing, then it leaves my hooves (on my side at once). */
   private predictThrow(inp: PigInput, normal: boolean) {
-    if (inp.attackP && normal && this.held && !this.eating && !this.handle) this.predCharge = this.chargeStart = this.now;
+    this.pourStream();
+    if (inp.attackP && normal && this.held && !this.eating && !this.handle && !this.pourClick(false)) this.predCharge = this.chargeStart = this.now;
     if (inp.attackR && this.held && this.predCharge >= 0) {
       const h = this.held, quick = this.now - this.predCharge < this.clickT(), c = quick ? 0.3 : this.aimC();
       this.predCharge = -1; this.predChargeOff = this.now; this.chargeStart = -1;

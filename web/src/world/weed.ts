@@ -151,7 +151,7 @@ export class Weed extends Chain {
       kit.blocked.push({ x0: x - 0.7, x1: x + 0.7, z0: z - 0.7, z1: z + 0.7 });
       // tip the watering can over it / the seed bag over an empty mound
       HANDS.receiver({
-        r: 0.7, at: (out) => out.set(pl.x, pl.y + 0.25, pl.z),
+        r: 0.7, icon: 'leaf', dose: (s) => (s === 'water' ? (pl.w < 0.75 ? (1 - pl.w) / WEED.water : 0) : WEED.seed - pl.seed + 0.01), at: (out) => out.set(pl.x, pl.y + 0.25, pl.z),
         accepts: (s) => s === 'water' || (s === 'seed' && pl.g <= 0.001),
         fill: (s, a) => {
           if (s === 'water') { pl.w = Math.min(1.3, pl.w + a * WEED.water); if (pl.w > WEED.drown && Math.random() < 0.1) G.audio.play('splash', { pos: v1.set(pl.x, pl.y, pl.z), vol: 0.4 }); }
@@ -224,7 +224,7 @@ export class Weed extends Chain {
     HANDS.socket({ icon: 'butter', on: { body: this.pot.body, lp: V3(0, 0.16, 0), lq: new THREE.Quaternion() }, r: 0.24, dock: false, bin: true,
       accepts: (it) => it.def.item === 'butter' && !this.potButter && this.potCook < 1,
       onSnap: (it) => { this.consume(it); this.potButter = 1; G.audio.play('sizzle', { pos: this.pot.synced.currP, vol: 0.6 }); } });
-    HANDS.receiver({ r: 0.17, at: (out) => { const t = this.pot.body.translation(); return out.set(t.x, t.y + this.pot.half, t.z); },
+    HANDS.receiver({ r: 0.17, icon: 'fire', dose: () => 1 - this.potWeed, at: (out) => { const t = this.pot.body.translation(); return out.set(t.x, t.y + this.pot.half, t.z); },
       accepts: (s) => s === 'weed' && this.potWeed < 1 && this.potCook < 1 && !this.pot.banked,
       fill: (_s, a) => { this.potWeed = Math.min(1, this.potWeed + a); G.audio.play('sizzle', { pos: this.pot.synced.currP, vol: 0.4, minGap: 0.4 }); } });
     const potFrame = () => ({ p: this.pot.synced.currP, q: new THREE.Quaternion() });
@@ -242,7 +242,7 @@ export class Weed extends Chain {
     this.counter = HANDS.socket({ icon: 'bowl', p: bowlHome.clone().setY(bowlHome.y + this.bowl.half), q: qs, on: null, r: 0.4, dock: true, anyYaw: true,
       accepts: (it) => it === this.bowl && !this.bowlOn });
     HANDS.dock(this.counter, this.bowl);
-    HANDS.receiver({ r: 0.2, at: (out) => { const t = this.bowl.body.translation(); return out.set(t.x, t.y + this.bowl.half, t.z); },
+    HANDS.receiver({ r: 0.2, icon: 'bowl', dose: (s) => 1 - (s === 'magic' ? this.bowlMagic : this.bowlFlour), at: (out) => { const t = this.bowl.body.translation(); return out.set(t.x, t.y + this.bowl.half, t.z); },
       accepts: (s) => ((s === 'magic' && this.bowlMagic < 1) || (s === 'flour' && this.bowlFlour < 1)) && this.bowlMix < 1 && !this.bowl.banked,
       fill: (s, a) => { if (s === 'magic') this.bowlMagic = Math.min(1, this.bowlMagic + a); else this.bowlFlour = Math.min(1, this.bowlFlour + a); } });
     const bowlFrame = () => ({ p: this.bowl.synced.currP, q: new THREE.Quaternion() });
@@ -261,7 +261,7 @@ export class Weed extends Chain {
     this.trays = [P('tray', L(-1.15, TOP + 0.01, BZ + 0.1)), P('tray', L(-0.4, 0.02, -2.4))];
     traySock.p.y += this.trays[0].half;
     HANDS.dock(traySock, this.trays[0]);
-    for (const tr of this.trays) HANDS.receiver({ r: 0.24, at: (out) => { const t = tr.body.translation(); return out.set(t.x, t.y + 0.03, t.z); },
+    for (const tr of this.trays) HANDS.receiver({ r: 0.24, icon: 'cookie', dose: () => 0.82 - (this.trayDough.get(tr) ?? 0), at: (out) => { const t = tr.body.translation(); return out.set(t.x, t.y + 0.03, t.z); },
       accepts: (s) => s === 'dough' && !tr.banked && HANDS.flow(tr) <= 0,
       fill: (_s, a, by) => {
         const d = (this.trayDough.get(tr) ?? 0) + a; this.trayDough.set(tr, d);
@@ -355,7 +355,7 @@ export class Weed extends Chain {
       accepts: (it) => it.def.item === 'paper' && !this.paperIn });
     this.filterSock = HANDS.socket({ icon: 'filter', p: this.matC.clone().addScaledVector(this.right, -0.1).setY(this.matC.y + 0.012 + 0.024 + 0.014), q: qs, on: null, r: 0.25, dock: true,
       accepts: (it) => it.def.item === 'filter' && this.paperIn && !this.filterIn && this.rollH.v <= 0 });
-    HANDS.receiver({ r: 0.16, at: (out) => out.copy(this.matC).setY(this.matC.y + 0.03),
+    HANDS.receiver({ r: 0.16, icon: 'paper', dose: () => (this.fill < WEED.paperMin ? 1 - this.fill : 0), at: (out) => out.copy(this.matC).setY(this.matC.y + 0.03),
       accepts: (s) => s === 'weed' && this.paperIn && this.rollH.v <= 0 && this.fill < 2,
       fill: (_s, a) => {
         this.fill = Math.min(2, this.fill + a);
@@ -392,9 +392,9 @@ export class Weed extends Chain {
     this.bongTop.copy(bong.localToWorld(V3(0, 0.9, 0)));
     this.bongBowl.copy(bong.localToWorld(V3(0.3, 0.5, 0)));
     staticCylinder(V3(bP.x, bP.y + 0.22, bP.z), 0.2, 0.22); staticCylinder(V3(bP.x, bP.y + 0.64, bP.z), 0.26, 0.09);
-    HANDS.receiver({ r: 0.13, at: (out) => out.copy(this.bongTop), accepts: (s) => s === 'water' && this.bongWater < 1,
+    HANDS.receiver({ r: 0.13, icon: 'bong', dose: () => (1 - this.bongWater) / 0.45, at: (out) => out.copy(this.bongTop), accepts: (s) => s === 'water' && this.bongWater < 1,
       fill: (_s, a) => { this.bongWater = Math.min(1, this.bongWater + a * 0.45); } });
-    HANDS.receiver({ r: 0.11, at: (out) => out.copy(this.bongBowl), accepts: (s) => s === 'weed' && this.bongPacked < 0.5,
+    HANDS.receiver({ r: 0.11, icon: 'bong', dose: () => 0.5 - this.bongPacked, at: (out) => out.copy(this.bongBowl), accepts: (s) => s === 'weed' && this.bongPacked < 0.5,
       fill: (_s, a) => { this.bongPacked = Math.min(0.5, this.bongPacked + a); } });
     this.spot({ at: L(4.3, 0, -1.4), r: 1.3, markPos: L(4.45, 1.9, -2.35), needs: () => need('water', this.bongWater >= 0.3 ? 1 : 0) + need('leaf', this.bongPacked >= 0.3 ? 1 : 0) + need('lighter', this.bowlLit > G.time ? 1 : 0) });
   }
@@ -861,23 +861,23 @@ export class Weed extends Chain {
         if (has('joint')) return I('rmb', 'joint');
         if (!this.paperIn) return I('rmb', 'paper', 'aim');
         if (!this.filterIn) return I('rmb', 'filter', 'aim', 'paper');
-        if (this.fill < WEED.paperMin) return held === 'weed' ? I('R', 'pour', 'paper') : toWeed();
+        if (this.fill < WEED.paperMin) return held === 'weed' ? I('lmb', 'pour', 'paper') : toWeed();
         return I('rmb', 'paper', 'mouse');
       }
       case 'bongRip':
-        if (this.bongWater < 0.3) return I('R', 'can', 'pour', 'bong');
-        if (this.bongPacked < 0.3) return held === 'weed' ? I('R', 'pour', 'bong') : toWeed();
+        if (this.bongWater < 0.3) return I('lmb', 'can', 'pour', 'bong');
+        if (this.bongPacked < 0.3) return held === 'weed' ? I('lmb', 'pour', 'bong') : toWeed();
         if (this.bowlLit < G.time) return I('lighter', 'lmb', 'aim', 'bong');
         return I('pig', 'bong');
       case 'bakeCookies':
         if (this.trayIn) return I('oven', 'door');
         if (has('trayRaw')) return I('door', 'rmb', 'oven');
-        if (this.bowlMix >= 1) return I('R', 'bowl', 'pour', 'cookie');
+        if (this.bowlMix >= 1) return I('lmb', 'bowl', 'pour', 'cookie');
         if (this.bowlMagic >= 0.6 && this.bowlFlour >= 0.6) return I('rmb', 'stir', 'circle');
-        if (this.potCook >= 1 && this.pot.left > 0) return I('R', 'butter', 'pour', 'bowl');
-        if (this.bowlMagic >= 0.6) return I('R', 'pour', 'bowl');
+        if (this.potCook >= 1 && this.pot.left > 0) return I('lmb', 'butter', 'pour', 'bowl');
+        if (this.bowlMagic >= 0.6) return I('lmb', 'pour', 'bowl');
         if (!this.potButter && this.potCook < 1) return I('rmb', 'butter', 'aim', 'fire');
-        if (this.potWeed < 0.6) return held === 'weed' ? I('R', 'pour', 'fire') : toWeed();
+        if (this.potWeed < 0.6) return held === 'weed' ? I('lmb', 'pour', 'fire') : toWeed();
         return I('rmb', 'stir', 'circle');
     }
     return '';

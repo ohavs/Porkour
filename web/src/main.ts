@@ -1,3 +1,4 @@
+import { initLab } from './game/missionLab';
 import { initPocketThumbs } from './game/pockets';
 import { installLoader } from './game/loader';
 import { installDeskUpdate } from './game/deskUpdate';
@@ -49,6 +50,7 @@ const MODELS = [
 
 loadSettings();
 initShop();
+initLab();
 if (isOwner()) ownerPerks();   // the owner's account: all the coins, the top level
 initLang();
 installLoader();
@@ -241,6 +243,7 @@ async function boot() {
   // Esc closes whatever is open (menu, admin panel, wardrobe, lobby, lock-pick, controls card)
   addEventListener('keydown', (e) => {
     if (e.code !== 'Escape' || e.repeat || performance.now() < escUntil) return;
+    if (e.target instanceof HTMLTextAreaElement) { e.target.blur(); return; }   // (writing a mission note: Esc = done writing)
     if (game.lockpick.isOpen) game.lockpick.close();
     else if (game.map.isOpen) game.map.close();
     else if (wardrobe.isOpen) wardrobe.close();

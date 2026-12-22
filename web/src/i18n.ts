@@ -54,7 +54,7 @@ const en = {
   // help (controls card)
   'help.title': 'Controls',
   'help.move': 'Move', 'help.look': 'Look', 'help.jump': 'Jump',
-  'help.grab': 'Grab · drop', 'help.punch': 'Hit · holding something: throw it',
+  'help.grab': 'Grab · drop', 'help.punch': 'Hit · holding something: throw it · next to the cup / plate: pour',
   'help.sprint': 'Sprint = ram!', 'help.fart': 'Fart', 'help.wallow': 'Wallow · hold = play dead',
   'help.stand': 'Stand on 2 legs', 'help.oink': 'Oink',
   'help.tip1': 'Act like a pig: on 4 legs with an empty mouth, Bob ignores you.',
@@ -407,7 +407,7 @@ const es: Record<Key, string> = {
   'menu.on': 'Sí', 'menu.off': 'No',
   'help.title': 'Controles',
   'help.move': 'Moverse', 'help.look': 'Mirar', 'help.jump': 'Saltar',
-  'help.grab': 'Agarrar · soltar', 'help.punch': 'Golpear · con algo en las pezuñas: lanzarlo',
+  'help.grab': 'Agarrar · soltar', 'help.punch': 'Golpear · con algo en las pezuñas: lanzarlo · junto a la taza / plato: verter',
   'help.sprint': 'Correr = ¡embestir!', 'help.fart': 'Pedo', 'help.wallow': 'Revolcarse · mantén = hacerse el muerto',
   'help.stand': 'Ponerse a dos patas', 'help.oink': 'Gruñir',
   'help.tip1': 'Actúa como un cerdo: a cuatro patas y con la boca vacía, Bob no te hace caso.',

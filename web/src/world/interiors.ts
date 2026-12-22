@@ -138,7 +138,7 @@ function makeGramo() {
 }
 const GRAMO = { lure: 24, dance: 8 };
 /** A pie fresh out of the oven: throw it in Bob's face (a cream splat). */
-PROPS.ovenPie = { make: makePie, mass: 1.2, shape: 'cyl', sound: 'squish', label: 'item.pie', value: 15, fragile: 6, bits: 0xf4e3b0, id: 'ovenPie' };
+PROPS.ovenPie = { make: makePie, mass: 1.2, shape: 'cyl', sound: 'squish', label: 'item.pie', value: 15, fragile: 13, bits: 0xf4e3b0, id: 'ovenPie' };
 const BAKE = { secs: 16, pies: 2 };
 /** The host's fixed step (s). */
 const STEP_DT = 1 / 60;
