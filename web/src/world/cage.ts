@@ -210,6 +210,8 @@ export class Cage {
   netApply(n: number[]) {
     if (!n.length) return;
     this.open = n[0] === 1; this.progress = n[1];
+    // the player's own pig is simulated on their machine: the door must open there too (it stayed shut = stuck inside)
+    if (this.doorCollider.isEnabled() === this.open) this.doorCollider.setEnabled(!this.open);
     this.pigs = G.pigs.filter((_p: Pig, i: number) => n[2] & (1 << i));
     this.rescue = n[3] ?? 0;
   }

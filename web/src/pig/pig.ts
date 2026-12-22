@@ -738,9 +738,19 @@ export class Pig implements Holdable {
     if (!r || G.net !== 'host' || this.now - r.at > 0.3 || this.now < this.ctlUntil || this.mode !== 'normal') return;
     const age = clamp(this.now - r.at, 0, 0.1);
     const ex = r.x + r.vx * age - this.pos.x, ey = r.y + r.vy * age - this.pos.y, ez = r.z + r.vz * age - this.pos.z;
-    if (ex * ex + ey * ey + ez * ez > 9) { this.hostTakes(0.3); return; }   // blocked here but not there: resync them
+    const e2 = ex * ex + ey * ey + ez * ez;
+    let cap = 5;
+    if (e2 > 9) {
+      // far apart: blocked here but not there → resync them (the host takes over a moment). But a burst of late poses
+      // (network jitter, user s55: "stuck, as if snagged on what I hold" = the player yanked back) with a clear way
+      // there = just catch up fast
+      const d = Math.sqrt(e2);
+      const blocked = d > 8 || !!raycast(v1.set(this.pos.x, this.pos.y + 0.35, this.pos.z), v2.set(ex / d, ey / d, ez / d), d, L.STATIC, this.body);
+      if (blocked) { this.hostTakes(0.3); return; }
+      cap = 22;
+    }
     // catch up gently (a hard push into something only here would knock the pig over)
-    const cx = ex * 10, cz = ez * 10, cl = Math.hypot(cx, cz), k = cl > 5 ? 5 / cl : 1;
+    const cx = ex * 10, cz = ez * 10, cl = Math.hypot(cx, cz), k = cl > cap ? cap / cl : 1;
     this.vel.set(r.vx + cx * k, r.vy + clamp(ey * 10, -6, 6), r.vz + cz * k);
     this.yaw = r.yaw;
     void dt;

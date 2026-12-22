@@ -29,7 +29,9 @@ export interface NetEnt {
   netPose?(p: THREE.Vector3): void;
 }
 
-const T = { SNAP: 1, INPUT: 2, KEYREQ: 3, PING: 5, PONG: 6 } as const;
+const T = { SNAP: 1, INPUT: 2, KEYREQ: 3, PING: 5, PONG: 6, MARK: 7 } as const;
+/** Wheel-click marks (game/pings.ts): the kind travels as a byte. */
+const MARKS = ['spot', 'bob', 'loot', 'thing', 'animal', 'pig'];
 /** Which farm's world a snapshot / input belongs to (s40: the farm switches in place — for a moment the host and a
  *  player can be on different worlds; whatever comes from the other one is dropped). */
 const worldTag = () => FARM_IDS.indexOf(farmId()) + 1;
@@ -125,6 +127,12 @@ export class NetHost {
     const type = r.u8r();
     if (type === T.KEYREQ) { this.needKey.add(from); return; }
     if (type === T.PING) { const w = new Writer(); w.u8w(T.PONG).f64(r.f64()); this.on.sendData(from, w.bytes()); return; }
+    if (type === T.MARK) {   // a player's wheel-click mark → everyone (a ping event in the next step)
+      if (r.u8r() !== worldTag()) return;
+      const slot = this.on.peers.get(from)?.slot, k = MARKS[r.u8r()] ?? 'spot', x = r.f32(), y = r.f32(), z = r.f32(), n = r.i16();
+      if (slot !== undefined && slot >= 0 && [x, y, z].every(Number.isFinite)) this.game.pingQ.push({ slot, kind: k, text: `${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)},${n}` });
+      return;
+    }
     if (type !== T.INPUT) return;
     if (r.u8r() !== worldTag()) return;   // (sent from the farm before a switch)
     const seq = r.u32();
@@ -457,6 +465,14 @@ export class NetClient {
     this.pending = 0; this.pending2 = 0;
     this.on.sendData(this.on.hostId, w.bytes());
     if (now - this.pingT > 2000) { this.pingT = now; const p = new Writer(); p.u8w(T.PING).f64(now); this.on.sendData(this.on.hostId, p.bytes()); }
+  }
+
+  /** A wheel-click mark (game/pings.ts) → the host, who shows it to everyone. */
+  sendMark(kind: string, text: string) {
+    const [x, y, z, n] = text.split(',').map(Number);
+    const w = new Writer();
+    w.u8w(T.MARK).u8w(worldTag()).u8w(Math.max(0, MARKS.indexOf(kind))).f32(x).f32(y).f32(z).i16(n);
+    this.on.sendData(this.on.hostId, w.bytes());
   }
 
   /** Apply the interpolated world for this rendered frame. Returns the interpolation alpha (or -1: nothing yet). */

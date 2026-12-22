@@ -346,6 +346,20 @@ export class Critter implements Holdable {
       const bp = b.body.translation(), d = Math.hypot(bp.x - p.x, bp.z - p.z);
       if (d < bd) { bd = d; bone = b; }
     }
+    // a bone in a pig's pocket (user s55: "is the pocket enough?"): it smells it — a friend it trots after, wagging
+    if (!bone) {
+      let fp: { pos: THREE.Vector3 } | null = null, fd = DOG.boneSee;
+      for (const pig of G.pigs) {
+        if (pig.out || pig.absent || !pig.pockets?.some((pr: { def?: { id?: string } }) => pr.def?.id === 'bone')) continue;
+        const d = Math.hypot(pig.pos.x - p.x, pig.pos.z - p.z);
+        if (d < fd) { fd = d; fp = pig; }
+      }
+      if (fp) {
+        this.excite = 1; this.nextThink = now + 0.5; this.sniffPig = null;
+        this.target.set(fp.pos.x, p.y, fp.pos.z); if (fd < 1.8) this.target.set(p.x, p.y, p.z);
+        return;
+      }
+    }
     if (bone) {
       const bp = bone.body.translation();
       this.excite = 1; this.nextThink = now + 0.5; this.sniffPig = null;
@@ -369,6 +383,7 @@ export class Critter implements Holdable {
         if (pig.out || pig.cage || pig.heldBy?.kind === 'farmer' || (this.pigSkip.get(pig) ?? 0) > now) continue;
         if (ignored(pig)) continue;
         if (pig.boosted?.('dogfood')) continue;   // smells like its dinner: a friend
+        if (pig.pockets?.some((pr: { def?: { id?: string } }) => pr.def?.id === 'bone')) continue;   // a bone in its pocket: a friend
         const d = Math.hypot(pig.pos.x - p.x, pig.pos.z - p.z);
         if (d > (G.cover.at(pig.pos) ? DOG.smellHidden : DOG.smell) || d > bdist) continue;
         if (d > DOG.smellHidden) {

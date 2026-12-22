@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { toonMat } from '../render/toon';
 import { clamp, damp } from '../core/util';
 import type { Pig } from '../pig/pig';
+import { makeCigarette } from '../world/snacks';
 
 /**
  * First person (user: "I won't see the character, at most the pig's hands"; default in the chain modes, V switches):
@@ -25,6 +26,7 @@ export class FpHands {
   private arms: Arm[] = [];
   private skin: THREE.MeshToonMaterial; private hoof: THREE.MeshToonMaterial;
   private phase = 0; private s = { stand: 0, hold: 0, wind: 0, mouth: 0 };
+  private cig = makeCigarette();
 
   constructor(private camera: THREE.Camera) {
     this.skin = toonMat(0xffa9c2); this.hoof = toonMat(0x5a3a3e);
@@ -40,6 +42,10 @@ export class FpHands {
       const toes = [-1, 1].map((s) => { const t = new THREE.Mesh(toeG, this.hoof); t.position.set(s * 0.016, 0, -0.175); t.scale.set(0.8, 1, 1.4); fore.add(t); return t; });
       this.arms.push({ g, fore, up, fm, hoof: h, toes, k: 0, tgt: new THREE.Vector3() });
     }
+    // (user s55: "the cigarette doesn't show") first person: the lit cigarette between the right hoof's toes
+    this.cig.scale.setScalar(1.3); this.cig.position.set(0, -0.03, -0.19); this.cig.rotation.set(0, 0.9, 0); this.cig.visible = false;
+    this.cig.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) { m.depthTest = false; m.depthWrite = false; } });
+    this.arms[1].fore.add(this.cig);
     this.root.traverse((o) => { o.renderOrder = 50; o.frustumCulled = false; });
     this.root.visible = false;
     camera.add(this.root);
@@ -49,6 +55,7 @@ export class FpHands {
     this.root.visible = on && !pig.out && pig.mode !== 'ragdoll';
     if (!this.root.visible) return;
     this.skin.color.copy(pig.visual.rig.skin[0].mat.color);
+    this.cig.visible = pig.smoking;
     const sp = Math.hypot(pig.vel.x, pig.vel.z), S = this.s;
     this.phase += dt * (pig.standing ? 5 : 8) * clamp(sp / 4, 0, 1.6);
     S.stand = damp(S.stand, pig.standing ? 1 : 0, 10, dt);

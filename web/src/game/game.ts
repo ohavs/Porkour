@@ -20,6 +20,7 @@ import { sightPoint } from '../world/cover';
 import { Pig, emptyInput, type PigInput } from '../pig/pig';
 import { randomOutfit, defaultOutfit } from '../pig/cosmetics';
 import { Prop, PROPS } from '../world/props';
+import { Critter } from '../world/animals';
 import { DayNight } from '../world/daynight';
 import { MOD, type ModId } from './modifiers';
 import { WolfPack } from '../world/wolf';
@@ -57,6 +58,7 @@ import { HANDS } from '../world/hands';
 import { FpHands } from './fpHands';
 import { Markers } from './markers';
 import { FarmMap } from './farmMap';
+import { Pings, type PingKind } from './pings';
 import { ThrowArc } from './throwArc';
 import { busy } from './loader';
 import { G, ADMIN, resetG } from './ctx';
@@ -65,7 +67,7 @@ import { GRASS_LEVEL, LAMP_LIGHTS, DETAIL_DIST, PRESET_ORDER, presetOf, setTuned
 import { cullDetail, clearDetail } from '../render/batch';
 import { t, type Key } from '../i18n';
 import { IC, type IconId } from './icons';
-import { NetHost, restoreBodies, forgetBodies, NetClient } from '../net/sync';
+import { NetHost, restoreBodies, forgetBodies, NetClient, entities } from '../net/sync';
 import { online, type Peer } from '../net/online';
 import { parseOutfit } from '../pig/cosmetics';
 
@@ -86,6 +88,11 @@ export class Game {
   cam: CamRig;
   /** The Tab farm map + the minimap (game/farmMap.ts). */
   map!: FarmMap;
+  /** Wheel-click marks (game/pings.ts), shared with the room. */
+  pings!: Pings;
+  /** Host: marks the players clicked (sync.ts T.MARK), turned into `ping` events inside the next fixed step. */
+  pingQ: { slot: number; kind: string; text: string }[] = [];
+  private myPing = '';
   arc!: ThrowArc;
   hud!: Hud;
   menu!: Menu;
@@ -334,6 +341,7 @@ export class Game {
     G.jail = new Jail(scene, this.farm.places.stash);
     this.markers = new Markers(scene, this);
     this.map = new FarmMap(this, bounds);
+    this.pings = new Pings(scene);
     this.arc = new ThrowArc(this.gfx.scene);
     this.round.miniSlot.appendChild(this.map.mini);
     this.map.applyHud();
@@ -437,6 +445,7 @@ export class Game {
       inp.passP = pressed.has('pass');
       inp.pocketP = pressed.has('pocket');
       inp.useP = pressed.has('use');
+      if (pressed.has('ping') && this.mode === 'play' && !this.local.out) this.ping();
       // the pad has one button for both: D-pad → passes when a pig is close, else it's the pockets
       if (inp.passP && PADDEV.on && !this.local.passTarget()) { inp.passP = false; inp.pocketP = true; }
       if (this.pendingEmote) { inp.emote = this.pendingEmote; this.pendingEmote = 0; }
@@ -529,6 +538,42 @@ export class Game {
   }
   private aimP = new THREE.Vector3(); private aimD = new THREE.Vector3();
 
+  /**
+   * Wheel click (user s55, "like Fortnite"): mark what the crosshair is on — a spot, or a thing (Bob, loot, an animal,
+   * a pig: the mark rides on it). Mine shows at once; the host sends it to everyone as a `ping` event.
+   */
+  private ping() {
+    const L = this.local, cam = this.gfx.camera;
+    cam.getWorldDirection(this.aimD);
+    const held = L.held?.body;
+    const hit = raycast(cam.position, this.aimD, 150, L_.STATIC | L_.PROP | L_.PIG | L_.FARMER | L_.CRITTER, L.body, (c) => c.parent() !== held);
+    if (!hit) return;
+    const at = tmpV.copy(cam.position).addScaledVector(this.aimD, hit.dist);
+    let o: unknown = owners.get(hit.collider.handle);
+    if (o && !(o instanceof Pig || o instanceof Farmer || o instanceof Prop || o instanceof Critter)) o = null;
+    // a spot right next to Bob / a loose thing = that thing (an easy aim)
+    if (!o && this.farmer && this.farmer.pos.distanceTo(at) < 1.6) o = this.farmer;
+    const ents = entities(this), idx = o ? ents.indexOf(o as never) : -1;
+    const kind: PingKind = idx < 0 ? 'spot' : o instanceof Farmer ? 'bob' : o instanceof Pig ? 'pig' : o instanceof Critter ? 'animal'
+      : (o as Prop).value > 0 ? 'loot' : 'thing';
+    const text = `${at.x.toFixed(2)},${at.y.toFixed(2)},${at.z.toFixed(2)},${idx}`;
+    this.myPing = text;
+    this.showPing(L, kind, text);
+    if (this.net instanceof NetClient) this.net.sendMark(kind, text);
+    else G.events.push({ type: 'ping', who: L, why: kind, text });
+  }
+  private showPing(who: Pig | undefined, kind: PingKind, text: string) {
+    const i = who ? this.pigs.indexOf(who) : -1;
+    if (i < 0) return;
+    const [x, y, z, n] = text.split(',').map(Number);
+    if (![x, y, z].every(Number.isFinite)) return;
+    const e = n >= 0 ? entities(this)[n] as unknown : null;
+    const follow = e instanceof Pig || e instanceof Farmer ? () => e.pos
+      : e instanceof Prop ? () => (e.banked || e.smashed || !e.obj.visible ? null : e.synced.currP)
+      : e instanceof Critter ? () => e.pos : null;
+    this.pings.add(i, '#' + PLAYER_COLORS[i].toString(16).padStart(6, '0'), follow ? kind : 'spot', new THREE.Vector3(x, y, z), follow, who === this.local);
+  }
+
   private fixed(withInput: boolean, first = false) {
     const host = this.net instanceof NetHost ? this.net : null;
     host?.beginStep();
@@ -537,6 +582,7 @@ export class Game {
     if (this.mode !== 'lobby') this.daynight.tick(FIXED);
     for (const p of this.pigs) p.input = emptyInput();
     if (withInput) this.local.input = this.menu.blocking && G.net === 'host' ? emptyInput() : this.buildInput(first);
+    if (this.pingQ.length) { for (const m of this.pingQ) if (this.pigs[m.slot]) G.events.push({ type: 'ping', who: this.pigs[m.slot], why: m.kind, text: m.text }); this.pingQ.length = 0; }
     if (host) this.pigs.forEach((p, i) => { if (p !== this.local && !p.absent) { p.input = host.inputFor(i) ?? p.input; p.remote = host.poseFor(i); p.remoteCar = host.carPoseFor(i); } });
     for (const p of this.pigs) p.preStep(FIXED);
     this.farmer?.preStep(FIXED);
@@ -581,6 +627,7 @@ export class Game {
         } else pr.creep = 0;
       }
     }
+    if (G.net !== 'client' && (this.unstickT += FIXED) > 1) { this.unstickT = 0; this.unstick(); }
     this.gates.capture();
     this.farm.winter?.stepAll();
     // the pond washes the mud off
@@ -636,6 +683,7 @@ export class Game {
       // (coins, pranks, danger, the round's beats). No explanations under them.
       const H = this.hud, bob = this.farmer;
       switch (e.type) {
+        case 'ping': if (!(me && e.text === this.myPing)) this.showPing(e.who, e.why as PingKind, e.text ?? ''); break;
         case 'caught': if (!me) H.emote(e.who, 'carry'); break;
         case 'cage-open': if (this.mode === 'play') H.toast(t('e.cageOpen'), 1.4, '', 'lock'); break;   // (not the reset on the way back to the stage)
         case 'grilled': H.toast(me ? t('e.grilledMe') : t('e.grilledOther', { who }), 1.8, '', 'flame'); break;
@@ -774,7 +822,7 @@ export class Game {
     const safe = (f: () => void) => { try { f(); } catch (e) { console.error('toLobby', e); } };
     safe(() => this.lockpick.close());
     safe(() => this.wheel.close());
-    safe(() => { if (this.map.isOpen) this.map.close(false); this.map.wp.clear(); });
+    safe(() => { if (this.map.isOpen) this.map.close(false); this.map.wp.clear(); this.pings.clear(); });
     safe(() => { if (this.menu.menuOpen) this.menu.close(false); });
     safe(() => { if (ADMIN.open) this.menu.toggleAdmin(); });
     safe(() => { if (this.hud.showHelp) this.hud.toggleHelp(); });
@@ -801,7 +849,7 @@ export class Game {
     safe(() => { if (!cage.open) cage.setOpen(true, ''); });
     for (const p of this.pigs) safe(() => { if (p.heldBy) p.heldBy.release?.(false); p.letGo(); });
     safe(() => { HANDS.reset(); });
-    safe(() => { this.map?.wp.clear(); });
+    safe(() => { this.map?.wp.clear(); this.pings?.clear(); });
     safe(() => { this.farmer?.resetRound(this.farm.farmerSpawn); });
     for (const p of this.pigs) if (!p.absent) safe(() => { if (p.out) p.outUntil = G.time; p.respawn(); });
     for (const p of this.pigs) safe(() => { p.clearSnacks(); p.clearBuzz(); p.pockets.length = 0; });
@@ -889,6 +937,7 @@ export class Game {
     safe(() => this.audio.stopLoops());
     safe(() => this.round?.dispose());
     safe(() => this.map?.dispose());
+    safe(() => this.pings?.dispose());
     safe(() => this.hud.clearEmotes());
     this.input.clearPresses();
     // the scene: every object the farm added (not the sky / sun / particles / camera), its GPU buffers freed
@@ -1454,6 +1503,40 @@ export class Game {
     }
   }
 
+  /**
+   * (user s55: "the bucket got stuck under the car, I couldn't reach it — never let a thing get stuck under the car or
+   * anything else") host, once a second: a loose thing lying still under a car / a low overhang (a static ≤ 0.6 m
+   * over it: no snout fits in) for 2 s pops out beside it, onto open ground.
+   */
+  private unstickT = 0;
+  private unstick() {
+    const UPd = cV5.set(0, 1, 0);
+    const over = (x: number, y: number, z: number, max: number, self: RAPIER.RigidBody | undefined) => raycast(cV4.set(x, y, z), UPd, max, L_.STATIC | L_.PROP, self, (c) => {
+      const o = owners.get(c.handle) as { kind?: string } | undefined;
+      return !o || o.kind === 'car' || (o.kind !== 'prop' && o.kind !== 'pig' && o.kind !== 'critter');   // (a table / a shelf that is a prop: pigs reach under those)
+    });
+    for (const pr of this.farm.props) {
+      if (pr.banked || pr.heldBy || pr.dockedIn || pr.body.bodyType() !== 0 || pr.mass > 60 || this.pigs.some((p) => p.pockets.includes(pr)) || pr.cushioned()) { pr.stuckT = 0; continue; }
+      const lv = pr.body.linvel(), t = pr.body.translation();
+      if (lv.x * lv.x + lv.y * lv.y + lv.z * lv.z > 0.3) { pr.stuckT = 0; continue; }
+      const hit = over(t.x, t.y + pr.half + 0.02, t.z, 0.6, pr.body);
+      const car = hit && (owners.get(hit.collider.handle) as { kind?: string } | undefined)?.kind === 'car';
+      if (!hit || (!car && G.flames.some((f) => { const a = f.at(cV3); return !!a && a.distanceTo(cV2.set(t.x, t.y, t.z)) < f.r + 0.6; }))) { pr.stuckT = 0; continue; }   // (in the fireplace: it's burning)
+      if ((pr.stuckT += 1) < 2) continue;
+      pr.stuckT = 0;
+      // the nearest open spot round it: nothing low over it, walkable for a pig
+      let best: THREE.Vector3 | null = null;
+      for (let r = 0.9; r <= 4 && !best; r += 0.45) for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2 + r, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r, gy = G.terrain.height(x, z);
+        if (Math.abs(gy - t.y) > 1.2 || G.terrain.waterAt(x, z) > 0.15 || (this.nav && !this.nav.free(x, z))) continue;
+        if (over(x, gy + 0.08, z, 1.6, undefined)) continue;
+        best = cV1.set(x, gy + pr.half + 0.15, z); break;
+      }
+      if (!best) continue;
+      pr.body.setTranslation(best, true); pr.body.setLinvel({ x: 0, y: 0, z: 0 }, true); pr.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    }
+  }
+
   /** Fixed simulation steps for the time that passed (solo / host). */
   /**
    * Physics watchdog (host / solo, a few times a second): a body that went NaN (a bad joint, an impossible overlap)
@@ -1672,6 +1755,7 @@ export class Game {
     this.hud.update(this.local, SETTINGS.fps ? this.fps : 0, goal ? IC[WHERE_IC[goal.where]] : '');
     this.hud.reticle(this.local, this.gfx.camera, this.mode !== 'play' ? 0 : fp ? 2 : 1);
     this.map.wp.update(this.gfx.camera, this.mode === 'play' && this.running && !this.local.out ? this.local.pos : null, dt);
+    this.pings.update(this.gfx.camera, this.mode === 'play' && this.running ? this.local.pos : null, this.pigs.indexOf(this.local));
     if (G.net !== 'solo') this.hud.updateTags(this.pigs, this.local, this.gfx.camera);
     // caged: a lock pulses over the latch (that's where you pick it) instead of a sentence
     if (this.local.cage && !this.farm.cage.canPick(this.local)) this.hud.emote(this.farm.cage.latch, 'lock', 1.1, 0.5);

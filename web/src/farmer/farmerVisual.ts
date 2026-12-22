@@ -345,7 +345,16 @@ export class FarmerVisual {
         if (!moving) { T.hipY = hop * 0.12; T.ltx = -hop * 0.5; T.lkx = hop * 0.9; T.rtx = -(1 - hop) * 0.3; T.rkx = (1 - hop) * 0.5; }
         T.lsx = T.rsx = -1.55 + Math.sin(t * 15) * 0.25; T.lex = T.rex = -1.9; T.lsz = 0.45 + Math.sin(t * 15) * 0.15; T.rsz = -0.45 - Math.sin(t * 15) * 0.15;
         T.headX = -0.25 + Math.sin(t * 7) * 0.08; T.headY = Math.sin(t * 5) * 0.3; T.lean = moving ? T.lean : -0.05;
-        if ((p.fire ?? 0) === 1) {
+        if ((p.fire ?? 0) === 1 && moving) {
+          // (user s55: "his butt burns from the food") running for the water: both hands clutching his smoking, flaming bum
+          T.lsx = T.rsx = 0.75; T.lex = T.rex = -1.25; T.lsz = 0.2; T.rsz = -0.2; T.headX = -0.35; T.lean = T.lean + 0.15;
+          if (Math.random() < dt * 30) {
+            const b = R.hips.localToWorld(v1.set((Math.random() - 0.5) * 0.3, 0.05, -0.32));
+            G.fx.bits(b, { count: 2, color: Math.random() < 0.5 ? 0xff7a2a : 0xffd166, spread: 0.08, speed: 1.2, up: 2.2, grav: -2, life: 0.4, size: 0.16, grow: 0.15, alpha: 1 });
+          }
+          if (Math.random() < dt * 6) G.fx.puff(R.hips.localToWorld(v1.set(0, 0.2, -0.35)), { count: 1, color: 0x555555, spread: 0.1, speed: 0.3, up: 1.3, life: 1, size: 0.3, grow: 0.5, alpha: 0.5 });
+          if (this.fxT <= 0) { this.fxT = 0.45; G.audio.play('crackle', { pos: this.root.position, vol: 0.5, minGap: 0.4 }); }
+        } else if ((p.fire ?? 0) === 1) {
           if (Math.random() < dt * 14) {
             const m = R.head.localToWorld(v1.set(0, 0.08, 0.32)), f = v2.set(0, 0.15, 1).applyQuaternion(R.head.getWorldQuaternion(qa)).normalize();
             G.fx.bits(m, { count: 2, color: Math.random() < 0.5 ? 0xff7a2a : 0xffd166, spread: 0.04, speed: 3.2, up: 0.4, life: 0.35, size: 0.1, grow: 0.1, alpha: 1, dir: f });
@@ -355,6 +364,14 @@ export class FarmerVisual {
         break;
       }
       case 'dunk': {   // head in the pond: bent right over, hands on his knees, bubbles + steam
+        if ((p.fire ?? 0) === 1) {   // hot sauce: his burning bum in the water — sat down in it, leaning back, steam hissing up
+          T.hipY = -HIP + 0.22; T.ltx = T.rtx = -1.45; T.lkx = T.rkx = 0.35; T.lean = -0.3;
+          T.lsx = T.rsx = 0.55; T.lex = T.rex = -0.2; T.lsz = 0.35; T.rsz = -0.35; T.headX = -0.45 + Math.sin(t * 2) * 0.1; T.headY = Math.sin(t * 1.3) * 0.2;
+          if (Math.random() < dt * 9) G.fx.puff(R.hips.localToWorld(v1.set((Math.random() - 0.5) * 0.5, 0, -0.2)), { count: 1, color: 0xffffff, spread: 0.2, speed: 0.4, up: 1.6, life: 1.1, size: 0.35, grow: 0.6, alpha: 0.6 });
+          if (Math.random() < dt * 6) G.fx.bits(R.hips.localToWorld(v1.set(0, -0.1, 0)), { count: 1, color: 0xdff3ff, spread: 0.3, speed: 0.4, up: 1.4, life: 0.5, size: 0.06, grow: 0, alpha: 0.9 });
+          if (this.fxT <= 0) { this.fxT = 1.1; G.audio.play('hiss', { pos: this.root.position, vol: 0.4, minGap: 0.8 }); }
+          break;
+        }
         T.lean = 1.35; T.hipY = -0.12; T.lkx = T.rkx = 0.45; T.ltx = T.rtx = -0.35;
         T.lsx = T.rsx = -0.7; T.lex = T.rex = -0.3; T.lsz = 0.25; T.rsz = -0.25; T.headX = 0.6;
         if (Math.random() < dt * 8) { this.headPos(v1); G.fx.bits(v1, { count: 1, color: 0xdff3ff, spread: 0.12, speed: 0.3, up: 1.2, life: 0.5, size: 0.06, grow: 0, alpha: 0.9 }); }
