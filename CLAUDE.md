@@ -737,6 +737,15 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    (see its row), minutes changed mid-round apply to the running round, the admin mode also comes from the server's word
    in the welcome (`setServerAdmin`), the lobby shows the button right after signing in. Only the host picks; a player
    admin can still write notes. Checked: lobby / Tab map / pause menu / admin, notes kept, 2 browsers in a room.
+   Session 58 (user: "a mission for more than one pig can't be checked alone → in a test round one pig is enough, for
+   everything like it"): ✅ **`G.onePig`** = a test round (`testRound()` in missionLab.ts: an admin picked this farm's missions
+   or changed the minutes; switch 🐷 in the missions card, on by default; the round sets it on the host + syncs it, 🧪🐷×1
+   next to the clock). In it: anything > 26 kg (`Pig.strong`: safe, TV, clock, giant pumpkin, couches…) is carried by one
+   like a light thing (no helper, no push-back, no wobble; caught on a door post / fence = slips through, `squeeze`), the
+   jeep starts with just its driver (W), "everyone high / a mug" counts for anyone. **Every new two-pig thing must ask
+   `needsTwo()` (props.ts) / `G.onePig`.** Also fixed: sheep (45 kg) could never be grabbed (`lambStash`). Checked headless:
+   safe / TV / clock / pumpkin / present carried from the house into the stash on farms 1, 3, 4, 5; normal rounds unchanged
+   (the safe doesn't move alone); 2 browsers (the player carries the safe, the switch mid-round, jeep with 1 of 2).
    **NEXT**: (C) only with the user: Render cleanup, a real controller, the font, the PC app on real Windows, Tripo key,
    missing sounds, GPL sounds / signing before a commercial release. Otherwise: wait for the user's next list.
    **Desktop app (user 2026-12-14, decided; built s36)**: friends want an exe (ShadowPlay doesn't record the browser;
@@ -1037,7 +1046,9 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
 
 ## Pending user checks (repeat in every final reply until the user answers; remove answered items)
 Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
-- **Session 57 (new)**: **missions & notes** — the 📝 button under the map in the lobby (which missions, minutes, notes,
+- **Session 58 (new)**: pick a two-pig mission (Bob's safe / TV / clock, giant pumpkin) in "missions & notes" → carry it
+  alone to the stash (a 🧪🐷×1 sign next to the clock = test round). Works? · a lamb can be grabbed now (every round)
+- **Session 57**: **missions & notes** — the 📝 button under the map in the lobby (which missions, minutes, notes,
   download), and in the game Tab → 📝 next to each mission. Does the second admin account (signed in with Google) see it?
 - **Session 56**: **pour with a click**: hold the hot sauce near Bob's cup / plate → a mouse + pour + cup sign →
   click = it's in. Same for the bucket on Bob and the cannabis / beer stations. Works every time now? · **pie**: bake,

@@ -159,6 +159,9 @@ export const G = {
   /** Named spots of the current farm (world/farmKit.ts Places). */
   places: null as null | import('../world/farmKit').Places,
   events: [] as GameEvent[],
+  /** (s58) A test round (the missions card): ONE pig is enough for everything that needs two — heavy things are carried by
+   * one, the jeep starts with just its driver, "everyone…" goals count for anyone. Set by the round on the host, synced. */
+  onePig: false,
   /** Times a pig got grilled this round. */
   grills: 0,
   /** This round's modifier (game/modifiers.ts): set by the round on the host, from snapshots on players. */
@@ -199,7 +202,7 @@ export function resetG() {
   for (const k of ['localPig', 'farmer', 'nav', 'camRect', 'cage', 'traps', 'sleds', 'gates', 'phones', 'chain', 'jail', 'hammock', 'house', 'porch', 'lunch', 'heist', 'shower', 'mines', 'gulag', 'lounge', 'heldUse', 'litAt', 'iceAt', 'places', 'rec', 'by']) g[k] = null;
   G.cover = new CoverMap(); G.camSkip = new Set();
   G.missionOpen = () => false;
-  G.snowy = false; G.secsPerHour = SECS_PER_HOUR; G.grills = 0; G.mod = 'none'; G.mute = false; G.lobby = false;
+  G.snowy = false; G.secsPerHour = SECS_PER_HOUR; G.grills = 0; G.mod = 'none'; G.onePig = false; G.mute = false; G.lobby = false;
   G.hour = 7; G.day = 1; G.night = 0;
 }
 

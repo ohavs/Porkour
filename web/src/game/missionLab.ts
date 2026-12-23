@@ -10,13 +10,13 @@ import { ADMIN } from './ctx';
  */
 const KEY = 'porkour.missionLab';
 interface Note { text: string; farms: string[]; at: number }
-interface Lab { picks: Record<string, string[]>; mins: number; notes: Record<string, Note> }
+interface Lab { picks: Record<string, string[]>; mins: number; one?: boolean; notes: Record<string, Note> }
 const lab: Lab = { picks: {}, mins: 10, notes: {} };
 /** What's stored now (read again before every change: the game may be open in two tabs, neither may wipe the other's notes). */
 function pull() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Lab> | null;
-    if (s) { lab.picks = s.picks ?? {}; lab.mins = Number(s.mins) || 10; lab.notes = s.notes ?? {}; }
+    if (s) { lab.picks = s.picks ?? {}; lab.mins = Number(s.mins) || 10; lab.one = s.one; lab.notes = s.notes ?? {}; }
   } catch { /* private window */ }
 }
 pull();
@@ -27,6 +27,12 @@ export const MINS_MAX = 120;
 /** At start + whenever the account changes (signed in later): the round length this admin set last time. */
 export function initLab() { ADMIN.roundMins = canAdmin() ? lab.mins : 10; }
 export function setMins(n: number) { pull(); lab.mins = ADMIN.roundMins = n; save(); }
+
+/** (s58) "One pig is enough" in a test round (on unless switched off: with friends the two-pig things can be tested too). */
+export const oneOn = () => lab.one !== false;
+export function setOneOn(v: boolean) { pull(); lab.one = v; save(); }
+/** A test round = this admin picked its missions or changed the round's length. */
+export const testRound = (farm: string) => canAdmin() && lab.one !== false && (!!lab.picks[farm]?.length || ADMIN.roundMins !== 10);
 
 /** The missions picked for a farm (null = nothing picked: the normal random list). */
 export function picksFor(farm: string): string[] | null { const p = canAdmin() ? lab.picks[farm] : null; return p?.length ? p : null; }

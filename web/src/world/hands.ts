@@ -282,10 +282,11 @@ class Hands {
     return best;
   }
   /** While it's tipped over an opening it doesn't bump into what it pours into (it would sit on the rim, not tip). */
-  ghostly(it: Prop, on: boolean) {
-    if (it.ghosted === on) return;
-    it.ghosted = on;
-    it.body.collider(0)?.setCollisionGroups(on ? groups(L.PROP, L.PROP) : groups(L.PROP));
+  ghostly(it: Prop, on: boolean, all = false) {   // (all = also through other loose things and gate leaves)
+    const k = on ? (all ? 2 : 1) : 0;
+    if (it.ghosted === k) return;
+    it.ghosted = k;
+    it.body.collider(0)?.setCollisionGroups(k ? groups(L.PROP, k === 2 ? 0 : L.PROP) : groups(L.PROP));
   }
   /** HUD: where what I hold goes (the nearest place that takes it, any distance) — its icon, or ''. */
   destIcon(p: Pig): IconId | '' {

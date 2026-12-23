@@ -119,7 +119,7 @@ export class Prop implements Holdable {
   /** The socket it was just taken out of (it isn't pulled back in until it's been carried away). */
   outOf: any = null;
   /** Tipped over an opening (pouring): it passes through static things for now (world/hands.ts). */
-  ghosted = false;
+  ghosted = 0;
   /** What it pours now when it has contents that change (a pot of butter, a bowl of dough); else def.pour. */
   pourNow?: () => { stuff: string; color: number } | null;
   /** Its size (the model's box). */
@@ -230,7 +230,7 @@ export class Prop implements Holdable {
 
   /** Heavy loot being dragged: a scrape now and then (loud: Bob hears it). Host, every fixed step. */
   scrape() {
-    if (!this.def.coop || !this.heldBy || this.banked) return;
+    if (!needsTwo(this) || !this.heldBy || this.banked) return;
     const v = this.body.linvel(), sp = Math.hypot(v.x, v.z);
     if (sp < 0.35 || G.time < this.scrapeT) return;
     this.scrapeT = G.time + 0.45 - Math.min(0.2, sp * 0.08);
@@ -261,6 +261,9 @@ export class Prop implements Holdable {
     if (vol > 0.4) G.noise(new THREE.Vector3(p.x, p.y, p.z), 10 * vol, G.time - this.bobT < 2 || (!!bob && Math.hypot(p.x - bob.pos.x, p.z - bob.pos.z) < 2.6 && !this.heldBy));
   }
 }
+
+/** Heavy loot two pigs drag together (Bob's safe, the TV, the clock) — never in a test round (`G.onePig`). */
+export const needsTwo = (h: unknown) => !G.onePig && (h as { def?: { coop?: boolean } } | null)?.def?.coop === true;
 
 export interface Prop { smash(how?: string): void; crack(): void; setBroken(on: boolean): void }
 /** Bob's TV: the screen cracks (host) — glass tinkle, sparks, a puff of smoke; it's worth `cracked` coins from now on. */

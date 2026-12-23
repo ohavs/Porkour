@@ -1,4 +1,4 @@
-import { MINS_MAX, clearNotes, download, missionName, note, noteCount, notesFile, picksFor, setMins, setNote, setPicks } from './missionLab';
+import { MINS_MAX, clearNotes, download, missionName, note, noteCount, notesFile, oneOn, picksFor, setMins, setNote, setOneOn, setPicks } from './missionLab';
 import type { Game } from './game';
 import { G, ADMIN } from './ctx';
 import { SETTINGS, saveSettings } from './settings';
@@ -82,6 +82,7 @@ export class LabCard {
     const btn = (k: string, ic: string, label: Key, cls = '') => `<button class="chip ${cls}" data-lab="${k}">${ic} ${t(label)}</button>`;
     this.el.innerHTML = `<div class="panel labCard"><div class="shead"><h2>${t('lab.title')}</h2><button class="x" data-lab="close" title="${t('pm.close')}">✕</button></div>` + farms +
       (host ? `<label class="labMins"><span>⏳ ${t('a.roundMins')}</span><input type="range" min="1" max="${MINS_MAX}" step="1" value="${ADMIN.roundMins}"><b>${ADMIN.roundMins}</b></label>` +
+        `<div class="labMins labOne"><span>🐷 ${t('lab.one')}</span><button class="sw${oneOn() ? ' on' : ''}" data-one role="switch" aria-checked="${oneOn()}" aria-label="${esc(t('lab.one'))}"><i></i></button></div>` +
         `<div class="labBar">${btn('all', '✅', 'lab.all')}${btn('none', '🎲', 'lab.none')}${btn('go', '▶', 'lab.go', 'go')}</div>` : `<div class="hint">${t('lab.hostOnly')}</div>`) +
       `<div class="hint labN"></div><input class="labQ" type="search" dir="auto" placeholder="${esc(t('lab.search'))}" value="${esc(this.q)}">` +
       `<div class="labList">${row('general')}${row('quota')}${ids.map(row).join('')}</div>` +
@@ -128,6 +129,9 @@ export class LabCard {
     const mins = A.querySelector<HTMLInputElement>('.labMins input');
     mins?.addEventListener('input', () => { A.querySelector('.labMins b')!.textContent = mins.value; setMins(Number(mins.value)); this.onChange?.(); });
     mins?.addEventListener('change', () => g.round.applyMins());   // (a round that's running follows, once I let go)
+    A.querySelector<HTMLElement>('[data-one]')?.addEventListener('click', (e) => {
+      const b = e.currentTarget as HTMLElement, v = !oneOn(); setOneOn(v); b.classList.toggle('on', v); b.setAttribute('aria-checked', String(v));   // (a running round follows at once)
+    });
     const filter = () => { const s = this.q.trim().toLowerCase(); for (const r of q('[data-lm]')) r.style.display = !s || r.dataset.name!.includes(s) ? '' : 'none'; };
     A.querySelector<HTMLInputElement>('.labQ')!.addEventListener('input', (e) => { this.q = (e.target as HTMLInputElement).value; filter(); });
     for (const b of q('[data-lab]')) b.addEventListener('click', () => {
