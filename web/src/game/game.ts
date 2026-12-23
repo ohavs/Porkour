@@ -715,7 +715,8 @@ export class Game {
         // s41, the yard
         case 'dingDong': case 'mailGone': H.emote(bob, 'question', 1.8, 2.4); break;
         case 'bellRung': { const at = this.yard?.bellMark; if (at) H.emote(at.clone(), 'bell', 1.4, 0); break; }
-        case 'flagUp': if (me) { const at = this.yard?.mailMark; if (at) H.emote(at.clone(), 'mail', 1.2, 0); } break;
+        case 'bobCalled': H.emote(e.who, e.why === 'later' ? 'wait' : 'bob', 1.6, 1.7); H.emote(bob, 'alarm', 1.6, 2.4); break;
+        case 'flagUp': { const at = this.yard?.mailMark; if (at) H.emote(at.clone(), 'flag', 1.4, 0); } break;
         case 'sheetBob': H.emote(bob, 'hidden', 1.8, 2.6); break;
         case 'bucketBob': H.emote(bob, 'splash', 1.6, 2.4); break;
         case 'scarecrowDown': { const c = this.yard?.downCrow; if (c) H.emote(c.markPos.clone(), 'scarecrow', 1.4, 0); break; }

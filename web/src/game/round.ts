@@ -1,3 +1,4 @@
+import { ORCHARD } from '../world/orchard';
 import { picksFor, testRound } from './missionLab';
 import { canAdmin } from '../net/auth';
 import * as THREE from 'three';
@@ -139,14 +140,23 @@ const PHASES: Phase[] = ['play', 'escape', 'end'];
  * have the colour of their mission). Line 0 = the loot quota (gold, like the loot arrows).
  */
 export const MISSION_COLORS = ['#ffd166', '#ff6fd0', '#4fd8ff', '#8cf04a', '#ff8a3a', '#b58cff', '#ff4d5e'];
-export const missionColor = (i: number) => (i <= 0 ? MISSION_COLORS[0] : MISSION_COLORS[1 + ((i - 1) % (MISSION_COLORS.length - 1))]);
+// (user s59: "too many missions = arrows in the same colours") more of them first, then — a long list — a number too
+const MORE_COLORS = ['#2f7bff', '#00c9a7', '#ffffff', '#a8683a', '#1f9d46', '#c218a8', '#ffb9cf', '#7a3cff', '#98a2ae', '#d9ec55', '#94123a'];
+const ALL_COLORS = [...MISSION_COLORS, ...MORE_COLORS];
+export const missionColor = (i: number) => (i <= 0 ? ALL_COLORS[0] : ALL_COLORS[1 + ((i - 1) % (ALL_COLORS.length - 1))]);
+/** A list longer than this: every mission has a number, on its line, its arrow, its map pin. */
+const NUMBERED = 7;
 /** Little down arrow in a mission's colour (mission list, waypoints). */
-export const arrowSvg = (c: string, w = 14) => `<svg class="marr" viewBox="0 0 14 14" width="${w}" height="${w}"><path d="M2 2.5h10L7 12z" fill="${c}" stroke="#3b2412" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+/** Dark ink or cream on that colour. */
+export const inkOn = (c: string) => { const v = parseInt(c.slice(1), 16); return ((v >> 16) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11) > 125 ? '#2b180b' : '#fff6e6'; };
+export const arrowSvg = (c: string, w = 14, n = 0) => n ? `<svg class="marr" viewBox="0 0 20 18" width="${Math.round(w * 1.25)}" height="${Math.round(w * 1.13)}"><path d="M1.5 1.5h17v8L10 17 1.5 9.5z" fill="${c}" stroke="#3b2412" stroke-width="1.6" stroke-linejoin="round"/><text x="10" y="10.6" text-anchor="middle" font-family="system-ui,sans-serif" font-style="normal" font-weight="800" font-size="11.5" fill="${inkOn(c)}">${n}</text></svg>` : `<svg class="marr" viewBox="0 0 14 14" width="${w}" height="${w}"><path d="M2 2.5h10L7 12z" fill="${c}" stroke="#3b2412" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
 /** Pranks done to Bob himself: the arrow sits over him. */
 const ON_BOB = new Set<MissionId>(['mineBob', 'knockBob', 'staggerBob', 'fartBob', 'loseBob', 'beeBob', 'hugBob', 'serenade', 'bobSoak', 'danceBob']);
+/** Missions where Bob has to be there (the bubble says how to call him over). */
+const NEEDS_BOB = (id: MissionId) => ON_BOB.has(id) && id !== 'loseBob' && id !== 'serenade' || MDEF[id]?.to === 'bob' || ['catapultBob', 'bobIce', 'milkSlip', 'floodSlip', 'fireballBob', 'sledBob', 'whackBob'].includes(id);
 /** s25: fart next to something burning (the grill is on every farm). */
 const FIRE_MISSIONS: MissionId[] = ['fireball', 'fireballBob'];
-export interface MissionMark { at: THREE.Vector3; top: number; color: string; i: number }
+export interface MissionMark { at: THREE.Vector3; top: number; color: string; i: number; num?: number }
 
 /** Waypoint icons (the place a held thing goes). */
 export const WHERE_IC: Record<Where, IconId> = { pond: 'water', well: 'well', stash: 'stash', porch: 'house', bob: 'bob', press: 'apple', hole: 'water', river: 'water' };
@@ -159,7 +169,7 @@ const CSS = `
   background: rgba(30,16,6,.62); box-shadow: 0 0 0 2px var(--gc, #ffd166), 0 0 14px rgba(0,0,0,.25); opacity:0; transition: opacity .3s; pointer-events:none; }
 #guide.on { opacity:1; } #guide.pop { animation: guidePop .45s cubic-bezier(.3,1.6,.6,1); }
 #guide .ic { width:32px; height:32px; } #guide .nx { display:flex; align-items:center; }
-#guide svg.arr { width:22px; height:22px; }
+#guide .call { display:inline-flex; align-items:center; margin-inline-start:8px; padding-inline-start:8px; border-inline-start:2px solid rgba(255,246,230,.25); } #guide svg.arr { width:22px; height:22px; }
 #bobNews { position:absolute; left:50%; top:64px; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:5px 14px 5px 10px; border-radius:16px;
   background: rgba(30,16,6,.7); box-shadow: 0 0 0 2px var(--gc, #ffd166), 0 0 14px rgba(0,0,0,.25); font-size:18px; color:#fff6e6; white-space:nowrap;
   opacity:0; transition: opacity .35s; pointer-events:none; z-index:4; }
@@ -175,13 +185,13 @@ const CSS = `
 #missions .how { display:flex; flex-wrap:wrap; align-items:center; gap: 2px; margin-top: 3px; padding: 2px 6px; border-radius: 9px; background: rgba(255,246,230,.12); width: fit-content; }
 #missions .how .ic { width: 20px; height: 20px; } #missions .how kbd.kc { font-size: 12px; padding: 0 5px; }
 #missions .m { display:flex; gap: 7px; align-items: baseline; margin: 2px 0; opacity: .95; }
-#missions .m i { font-style: normal; width: 16px; flex: none; color: var(--gold); align-self: flex-start; margin-top: 2px; display:flex; }
+#missions .m i { font-style: normal; min-width: 16px; flex: none; color: var(--gold); align-self: flex-start; margin-top: 2px; display:flex; }
 #missions .m > span { flex: 1; min-width: 0; }
 #missions .m .bar { margin: 4px 0 2px; } #missions .m .qn { font-size: 12px; color: var(--gold); }
 #missions .take { display:flex; align-items:center; gap: 6px; margin: 0 0 6px; padding: 3px 8px; border-radius: 10px; background: rgba(255,246,230,.12); box-shadow: inset 0 0 0 2px var(--gc, var(--gold)); font-size: 14px; }
 #missions .take .ic { width: 22px; height: 22px; flex: none; }
 #missions .m s { text-decoration: none; margin-inline-start: auto; color: var(--gold); font-size: 13px; opacity: .8; }
-#missions .m.done { opacity: .55; text-decoration: line-through; }
+#missions .m.trk { opacity:1; color: var(--gold); } #missions .m.done { opacity: .55; text-decoration: line-through; }
 #missions .m em { font-style: normal; font-size: 11px; color: #b6e36a; margin-inline-start: auto; }
 #missions .m.hid { display:none; } #missions.many { font-size: 12px; } #missions.many .m { margin: 0; gap: 4px; } #missions.many .m .bar { display:none; } #missions .more { opacity:.75; font-size: 12px; text-align: start; }
 #missions .goal { color:#b6e36a; font-size: 14px; margin-top: 4px; }
@@ -437,13 +447,13 @@ export class Round {
     if (type === 'carHeist') this.done('carHeist');
     if (type === 'coldShower') this.done('coldShower');
     if (type === 'dingDong') this.done('dingDong');
-    if (type === 'mailGone') this.done('mailLure');
+    if (type === 'mailTrap') this.done('mailLure');   // (s59, user: done the moment it's set up, not when he finds out)
     if (type === 'sheetBob') this.done('sheetBob');
     if (type === 'bucketBob') this.done('bucketBob');
     if (type === 'scarecrowDown') this.done('scarecrowDown');
     if (type === 'towelGone') this.done('towelSteal');
     if (type === 'lunchGone') this.done('lunchSteal');
-    if (type === 'lunchSpit') this.done('lunchSpike');
+    if (type === 'lunchSpiked') this.done('lunchSpike');
     if (type === 'bath') this.done('bubbleBath');
     if (type === 'treeShaken') this.count('shakeTrees');
     if (type === 'pressLoaded') this.count('ciderPress');
@@ -477,7 +487,7 @@ export class Round {
     if (type === 'prankCall') this.done('prankCall');
     if (type === 'hammockFlip') this.done('hammockFlip');
     if (type === 'mudFace') this.done('mudFace');
-    if (type === 'coffeeSpit') this.done('coffeeSpike');
+    if (type === 'coffeeSpiked') this.done('coffeeSpike');
     if (type === 'mineBob') this.done('mineBob');
     if (type === 'fridge') this.count('fridgeRaid');
     if (type === 'flush') this.count('toiletFlush');
@@ -795,7 +805,7 @@ export class Round {
     if (x.id === 'chairPull') return IC.rmb + IC.chair + IC.bob;
     // s41: the yard
     if (x.id === 'dingDong') return kc('F') + IC.bell + IC.hidden;
-    if (x.id === 'mailLure') return kc('F') + IC.mail + IC.bob;
+    if (x.id === 'mailLure') return (this.game.yard?.mailTaken ? kc('F') + IC.flag : IC.rmb + IC.mail);
     if (x.id === 'sheetBob') return L.held?.kind === 'prop' && (L.held as Prop).def?.id === 'sheet' ? IC.lmb + IC.throw + IC.bob : IC.rmb + IC.shirt;
     if (x.id === 'bucketBob') return L.held === this.game.yard?.bucket ? IC.lmb + IC.pour + IC.bob : IC.rmb + IC.bucket;
     if (x.id === 'scarecrowDown') return IC.fist + IC.scarecrow;
@@ -803,13 +813,11 @@ export class Round {
     if (x.id === 'lunchSteal') return IC.rmb + IC.plate + IC.stash;
     if (x.id === 'lunchSpike') {
       const lu = this.game.lunch;
-      if (lu?.spiked) return IC.wait + IC.plate;
       if (lu && L.held === lu.sauce) return IC.lmb + IC.pour + IC.plate;
       return L.muddy > 0 ? kc('F') + IC.mud + IC.plate : IC.rmb + IC.chili + IC.plate;
     }
     if (x.id === 'coffeeSpike') {
       const pc = this.game.porch;
-      if (pc?.full && pc.spiked) return IC.wait + IC.mug;   // spiked: wait for his sip
       if (pc?.sauce && L.held === pc.sauce) return IC.lmb + IC.pour + IC.mug;
       if (L.muddy > 0) return kc('F') + IC.mud + IC.mug;
       return IC.rmb + IC.chili + IC.mug;
@@ -828,6 +836,7 @@ export class Round {
     const ch = g.farm.chain;
     if (ch && ['hugBob', 'cloudGaze', 'munchies', 'visions', 'tableDance', 'serenade', 'everyoneHigh'].includes(id) && !(L.high > 0.3 || L.drunk > 0.3))
       return I(ch.kind === 1 ? 'joint' : 'beer');
+    if (id !== 'shakeTrees' && !mine && this.treeToShake(id, L.pos)) return I('fist', 'apple');
     switch (id) {
       case 'hugBob': return I('F', 'heart', 'bob');
       case 'carHeist': {   // key (his bedroom) → F at the jeep → everyone in → the rings
@@ -902,6 +911,18 @@ export class Round {
    * (the nearest one, not all of them) → once someone holds it, where it goes. Animals that live in a pen (hens,
    * sheep, cows…) get one arrow at their pen's gate, not one each. Pranks on Bob: over Bob.
    */
+  /** Orchard missions: the nearest tree still full (the golden one for the golden apple); null = an apple lies about: take that. */
+  private treeToShake(id: MissionId, at: THREE.Vector3) {
+    const o = this.game.farm.orchard; if (!o || !['shakeTrees', 'appleBob', 'ciderPress', 'goldApple'].includes(id)) return null;
+    const kind = id === 'goldApple' ? 'goldApple' : 'apple';
+    if (id !== 'shakeTrees' && this.game.farm.props.some((p) => p.def.id === kind && !p.banked && !p.smashed)) return null;
+    let best: { x: number; y: number; z: number } | null = null, bd = Infinity;
+    for (const t of o.trees) {
+      if (t.gold !== (id === 'goldApple') || t.fruit < (t.gold ? 1 : ORCHARD.fruit)) continue;
+      const d = (t.x - at.x) ** 2 + (t.z - at.z) ** 2; if (d < bd) { bd = d; best = t; }
+    }
+    return best && new THREE.Vector3(best.x, best.y + 1.4, best.z);
+  }
   missionMarks(): MissionMark[] {
     const out: MissionMark[] = [];
     if (this.phase === 'end') return out;
@@ -1003,7 +1024,6 @@ export class Round {
         case 'towelSteal': { const tw = g.shower?.towel; if (tw && !tw.banked && !tw.heldBy) mark(i, tw.obj.position, 0.3); return; }
         case 'lunchSpike': {   // hot sauce in hand (or a muddy pig): his plate; else the bottle on his table
           const lu = g.lunch; if (!lu) return;
-          if (lu.spiked) { atBob(i); return; }   // done my part: now he has to take a bite
           const sauce = !lu.sauce.banked && lu.sauce.left > 0.01 ? lu.sauce : null;
           if (L.held === sauce || L.muddy > 0 || !sauce) { if (!lu.plate.banked) mark(i, lu.plate.obj.position, 0.4); return; }
           mark(i, sauce.obj.position, sauce.half);
@@ -1012,7 +1032,6 @@ export class Round {
         case 'coffeeSpike': {   // hot sauce in hand (or a muddy pig): his mug; else the bottle by the grill
           const pc = g.porch; if (!pc) return;
           const sauce = pc.sauce && !pc.sauce.banked && pc.sauce.left > 0.01 ? pc.sauce : null;
-          if (pc.full && pc.spiked) { atBob(i); return; }   // done my part: now he has to drink it
           if (L.held === sauce || L.muddy > 0 || g.pigs.some((p) => p.held === sauce) || !sauce) { if (pc.full && !pc.spiked) mark(i, pc.mugPos, 0.5); return; }
           mark(i, sauce.obj.position, sauce.half);
           return;
@@ -1033,7 +1052,10 @@ export class Round {
         }
       }
       if (ON_BOB.has(m.id)) { atBob(i); return; }
+      if (m.id === 'shakeTrees') { mark(i, this.treeToShake(m.id, L.pos)); return; }
       if (!d) return;
+      // farm 2: no apple about yet → the tree to shake (s59: these had no arrow at all until one lay on the ground)
+      const tr = this.treeToShake(m.id, L.pos); if (tr) { mark(i, tr); return; }
       // 2) the thing to take / smash / tip: the nearest one
       const pr = d.props ? near(props.filter((p) => !p.banked && !p.heldBy && d.props!.includes(p.def.id ?? '') && p.worth === null), (p) => p.obj.position) : null;
       if (pr && !d.critters) { mark(i, pr.obj.position, pr.half); return; }
@@ -1055,9 +1077,19 @@ export class Round {
         else mark(i, c.visual.root.position, c.height * 0.5);
       }
     });
+    // following one mission (picked on the Tab map): only its arrow
+    const ti = this.trackAt(); if (ti >= 0) for (let k = out.length - 1; k >= 0; k--) if (out[k].i !== ti) out.splice(k, 1);
+    for (const k of out) k.num = this.num(k.i);
     this.lastMarks = out;
     return out;
   }
+  /** The mission's number (long lists only: 0 = none). */
+  num(i: number) { return this.missions.length > NUMBERED && i > 0 ? i : 0; }
+  arrow(i: number, w: number) { return arrowSvg(missionColor(i), this.num(i) ? Math.max(w, 20) : w, this.num(i)); }
+  /** The one mission I follow (Tab map, click its line): only its arrow shows; mine alone, over when it's done. */
+  track: MissionId | null = null;
+  trackAt() { return this.track ? this.missions.findIndex((m) => m.id === this.track && !m.done) : -1; }
+  follow(id: string) { this.track = this.track === id || !this.missions.some((m) => m.id === id && !m.done && m.id !== 'quota') ? null : id as MissionId; this.panelKey = ''; }
   /** (s43) The open mission a thing is for (any mission about it, not only the take-it-somewhere ones). */
   missionOf(h: unknown): MissionId | null {
     const tg = this.targetFor(h); if (tg) return tg.id;
@@ -1118,7 +1150,7 @@ export class Round {
     const tg = held ? this.targetFor(held) : null;
     const where = tg ? tg.where : held && (held as Prop).value > 0 && !this.keeps(held as Prop) ? 'stash' : null;
     const take = held && where && held.label ? `<div class="take"${tg ? ` style="--gc:${missionColor(this.missions.findIndex((m) => m.id === tg.id))}"` : ''}>${IC[WHERE_IC[where]]}<span>${t('take.to', { item: t(held.label as Key), where: t(('where.' + where) as Key) })}</span></div>` : '';
-    const key = [take, left, this.banked, this.quota, this.phase, this.mod, this.missions.map((m) => m.id + m.done + m.n).join(), hows.join('#')].join('|');
+    const key = [this.trackAt(), take, left, this.banked, this.quota, this.phase, this.mod, this.missions.map((m) => m.id + m.done + m.n).join(), hows.join('#')].join('|');
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (!this.missions.length) { this.panel.style.display = 'none'; return; }
@@ -1130,17 +1162,20 @@ export class Round {
     const many = this.missions.length > 9; this.panel.classList.toggle('many', many);
     const fit = many ? Math.max(6, Math.floor((innerHeight - 420) / 21)) : Infinity;
     let shown = 0, hidden = 0;
+    const ti = this.trackAt();
     const rows = this.missions.map((x, i) => {
-      const hid = many && (x.done || shown >= fit);
+      const hid = many && i !== ti && (x.done || shown >= fit - (ti > i ? 1 : 0));
       if (!hid) shown++; else if (!x.done) hidden++;
       const txt = this.mText(x);
       // (user s35: a mission's progress bar sits under that mission, not at the top of the list)
       const bar = x.id === 'quota' && !x.done ? `<div class="bar"><div style="width:${Math.min(100, (this.banked / Math.max(1, this.quota)) * 100)}%"></div></div><span class="qn"><i class="coin"></i>${this.banked} / ${this.quota}</span>`
         : !x.done && (NEED[x.id] ?? 1) > 1 ? `<div class="bar"><div style="width:${Math.min(100, x.n / NEED[x.id]! * 100)}%"></div></div>` : '';
-      return `<div class="m${x.done ? ' done' : ''}${hid ? ' hid' : ''}" data-m="${x.id}"><i>${x.done ? "✔" : arrowSvg(missionColor(i), 16)}</i><span>${txt}${bar}${hows[i] && i === howAt ? `<span class="how">${hows[i]}</span>` : ''}</span>${x.req || x.done ? '' : '<s>★</s>'}</div>`;
-    }).join('') + (canAdmin() ? `<div class="labCue"><kbd class="kc">Tab</kbd> 📝</div>` : '') + (many ? `<div class="more">${hidden ? `+${hidden} · ` : ''}✔ ${this.missions.filter((m) => m.done).length}/${this.missions.length}</div>` : '');
+      return `<div class="m${x.done ? ' done' : ''}${hid ? ' hid' : ''}${i === ti ? ' trk' : ''}" data-m="${x.id}"><i>${x.done ? "✔" : this.arrow(i, 16)}</i><span>${txt}${bar}${hows[i] && i === howAt ? `<span class="how">${hows[i]}</span>` : ''}</span>${x.req || x.done ? '' : '<s>★</s>'}</div>`;
+    });
+    if (ti > 1) rows.splice(1, 0, ...rows.splice(ti, 1));   // the one I follow: right under the loot
+    const list = rows.join('') + (canAdmin() ? `<div class="labCue"><kbd class="kc">Tab</kbd> 📝</div>` : '') + (many ? `<div class="more">${hidden ? `+${hidden} · ` : ''}✔ ${this.missions.filter((m) => m.done).length}/${this.missions.length}</div>` : '');
     this.pHead.innerHTML = `<span class="tm${left < 60 ? ' low' : ''}">⏱ ${mm}:${ss}</span>${G.onePig ? `<span class="one" title="${t('lab.one')}">🧪🐷×1</span>` : ''}`;
-    this.pBody.innerHTML = `${this.modLine()}${take}${rows}` + (this.phase === 'escape' ? `<div class="goal">${t('m.escape')}${this.finishN ? ` 🏁 ${this.finishN}` : this.missions.some((m) => !m.req && !m.done) ? ` · ★ ${t('m.bonusLeft')}` : ''}</div>` : '');
+    this.pBody.innerHTML = `${this.modLine()}${take}${list}` + (this.phase === 'escape' ? `<div class="goal">${t('m.escape')}${this.finishN ? ` 🏁 ${this.finishN}` : this.missions.some((m) => !m.req && !m.done) ? ` · ★ ${t('m.bonusLeft')}` : ''}</div>` : '');
     if (this.finishN !== this.shownN) { this.shownN = this.finishN; if (this.finishN) this.game.hud.toast(`🏁 ${this.finishN}`, 0.9); }
   }
 
@@ -1172,12 +1207,13 @@ export class Round {
       if (key && txt) {
         this.newsUntil = now + 5;
         this.news.style.setProperty('--gc', missionColor(i));
-        this.news.innerHTML = `${arrowSvg(missionColor(i), 20).replace('<svg', '<svg class="arr"')}${IC[ic]}<span>${t(txt)}</span>`;
+        this.news.innerHTML = `${this.arrow(i, 20).replace('<svg', '<svg class="arr"')}${IC[ic]}<span>${t(txt)}</span>`;
         this.news.classList.remove('on'); void this.news.offsetWidth; this.news.classList.add('on');
       }
     }
     if (this.news.classList.contains('on') && (now > this.newsUntil || !key)) this.news.classList.remove('on');
   }
+  private farBob = false;
   private heldWas: unknown = null;
   private renderGuide() {
     const now = performance.now() / 1000, L = this.game.local;
@@ -1209,7 +1245,14 @@ export class Round {
     const i = this.focus ? this.missions.findIndex((m) => m.id === this.focus!.id) : -1;
     const m = i >= 0 ? this.missions[i] : null;
     const show = !!m && !m.done && now < this.focus!.until && this.phase !== 'end' && !L?.out;
-    const how = show ? this.mHow(m!) : '';
+    let how = show ? this.mHow(m!) : '';
+    // a mission that needs Bob and he's far off: three oinks bring him (s59)
+    const bob = G.farmer;
+    if (how && L && bob && ADMIN.bob && NEEDS_BOB(m!.id)) {
+      const d = Math.hypot(bob.pos.x - L.pos.x, bob.pos.z - L.pos.z);
+      this.farBob = d > (this.farBob ? 16 : 22);
+      if (this.farBob) how += `<span class="call">${kc('T')}<b>×3</b>${IC.bob}</span>`;
+    }
     const key = how ? m!.id + '|' + how : '';
     if (key === this.guideKey) return;
     const changed = !!key && this.guideKey.split('|')[0] !== m!.id;
@@ -1217,7 +1260,7 @@ export class Round {
     this.guide.classList.toggle('on', !!key);
     if (!key) return;
     this.guide.style.setProperty('--gc', missionColor(i));
-    this.guide.innerHTML = `${arrowSvg(missionColor(i), 22).replace('<svg', '<svg class="arr"')}<span class="nx">${how}</span>`;
+    this.guide.innerHTML = `${this.arrow(i, 22).replace('<svg', '<svg class="arr"')}<span class="nx">${how}</span>`;
     this.guide.title = this.mText(m!).replace(/<[^>]+>/g, '');
     if (changed) { this.guide.classList.remove('pop'); void this.guide.offsetWidth; this.guide.classList.add('pop'); }
   }

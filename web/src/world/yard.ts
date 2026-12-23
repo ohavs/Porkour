@@ -33,9 +33,11 @@ export const YARD = {
   /** Bell: Bob hears it this far (m), rings this often at most (s), a second ring within … s of his last answer = wise. */
   bellHear: 70, bellCd: 6, wiseFor: 45, doorLook: 3.2, doorSee: 10,
   /** Mailbox: letters per round, Bob comes this many s after the flag goes up, then not again for … s. */
-  letters: 2, mailDelay: 2.5, mailCd: 35, mailLook: 2.4,
+  letters: 2, mailDelay: 1.2, mailCd: 12, mailLook: 2.4,
   /** Laundry: he notices it from (m) once ≥ … pieces are off the line; rehanging takes … s. */
   laundrySee: 24, laundryMissing: 2, laundryFix: 4,
+  /** The sheet left on the ground while its mission is open: back on the line after … s (… s with no pig near). */
+  sheetBack: 30, sheetAlone: 12,
   /** Scarecrow: knocked over by a hit this hard (headbutt k ≈ 0.6); a thrown thing this fast (m/s); Bob sees it ≤ … m. */
   crowHit: 0.5, crowThrow: 5, crowSee: 28, crowFixAfter: 5, crowFix: 4,
   /** The bucket refills this fast on its spot by the well (per s). */
@@ -52,6 +54,7 @@ function add(g: THREE.BufferGeometry, c: number | THREE.Material, p: V, parent: 
   o.position.set(...p); if (r) o.rotation.set(...r); if (s) o.scale.set(...s);
   o.castShadow = true; o.receiveShadow = true; parent.add(o); return o;
 }
+const FLAG_DOWN = -Math.PI / 2 - 0.35;
 const WOOD = 0x9a6a3c, DARK = 0x6e4524, BRASS = 0xe0b040;
 
 // ====================================================================== props
@@ -123,7 +126,7 @@ export interface YardSpots {
 
 interface Crow { x: number; z: number; y: number; yaw: number; up: boolean; fallYaw: number; downAt: number; tilt: number;
   g: THREE.Group; bird: THREE.Group; body: RAPIER.RigidBody; birdT: number; markPos: THREE.Vector3 }
-interface Cloth { pr: Prop; sock: Socket; hang: THREE.Vector3; i: number }
+interface Cloth { pr: Prop; sock: Socket; hang: THREE.Vector3; i: number; at?: THREE.Vector3; heap?: THREE.Group; flat?: THREE.Object3D[] }
 
 /** Bob as the yard sees him (farmer.ts). */
 interface BobLike {
@@ -145,7 +148,7 @@ export class Yard {
   // ---- the mailbox
   mail: { base: THREE.Vector3; yaw: number; front: THREE.Vector3; lid: THREE.Group; flag: THREE.Group; door: THREE.Vector3 } | null = null;
   flag = false; letters = YARD.letters; lidOpen = false;
-  private flagT = 0; private lidT = 0; private mailNext = 0; private letterPool: Prop[] = []; private lidA = 0; private flagA = 0;
+  private flagT = 0; private lidT = 0; private mailNext = 0; private letterPool: Prop[] = []; private lidA = 0; private flagA = -Math.PI / 2; private flagV = 0;
   // ---- laundry, scarecrows, the bucket
   cloths: Cloth[] = []; line: { a: THREE.Vector3; b: THREE.Vector3; mid: THREE.Vector3 } | null = null;
   crows: Crow[] = [];
@@ -168,7 +171,7 @@ export class Yard {
     if (well) this.buildBucket(well, stash, props);
     // (online players: the hoof on the rope + the bell at once, on their side)
     if (this.bell) G.uses.push({ near: (p: Pig) => this.canRing(p), icon: () => 'bell', at: (_p: Pig, o: THREE.Vector3) => o.copy(this.bell!.rope), fx: () => { this.ringT = this.myRingT = G.time; this.swingT = 0; this.bellSound(); } });
-    if (this.mail) G.uses.push({ near: (p: Pig) => this.canFlag(p), icon: () => 'mail', at: (_p: Pig, o: THREE.Vector3) => o.copy(this.mail!.door) });
+    if (this.mail) G.uses.push({ near: (p: Pig) => this.canFlag(p), icon: () => 'flag', at: (_p: Pig, o: THREE.Vector3) => o.copy(this.mail!.door), fx: () => { this.flagT = G.time; this.flagSound(); } });
     G.hittables.push({ hit: (x, yy, z, reach, dir, k) => this.hit(x, yy, z, reach, dir, k) });
     G.jobs.push({ spot: (bob: BobLike) => this.jobFor(bob) });
     this.reset();
@@ -202,8 +205,8 @@ export class Yard {
     add(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 16), 0xb8322a, [0, 0.16, 0], lid, [Math.PI / 2, 0, 0]);
     add(new THREE.BoxGeometry(0.06, 0.03, 0.04), BRASS, [0, 0.28, 0.02], lid);
     const flag = new THREE.Group(); flag.position.set(0.19, 1.14, -0.12); g.add(flag);   // up = straight up, down = along the box
-    add(new THREE.BoxGeometry(0.025, 0.32, 0.025), 0x2b2b2b, [0, 0.16, 0], flag);
-    add(new THREE.BoxGeometry(0.02, 0.12, 0.16), 0xffd23a, [0, 0.27, 0.08], flag);
+    add(new THREE.BoxGeometry(0.035, 0.5, 0.035), 0x2b2b2b, [0, 0.25, 0], flag);
+    add(new THREE.BoxGeometry(0.025, 0.2, 0.28), 0xffd23a, [0, 0.42, 0.14], flag);
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, y + 0.75, z));
     const c = world.createCollider(RAPIER.ColliderDesc.cylinder(0.75, 0.2).setCollisionGroups(groups(L.STATIC)), body);
     owners.set(c.handle, { kind: 'mailbox', onRam: (by: Pig) => this.raiseFlag(by, true), onImpact: (pr: Prop) => { if (pr.synced.preVel.length() > 4) this.raiseFlag(null, true); } });
@@ -213,7 +216,8 @@ export class Yard {
     for (let i = 0; i < YARD.letters; i++) {
       const pr = new Prop(this.scene, PROPS.letter, new THREE.Vector3(x, -60 - i, z), yaw); pr.pooled = true; pr.bank(); props.push(pr); this.letterPool.push(pr);
     }
-    // RMB at its door: a letter straight into the hooves (the flag goes up as you take it)
+    // RMB at its door: a letter straight into the hooves (s59, user: the flag went up by itself with it → it was "always
+    // up" and raising it did nothing — now only a pig / a knock raises it)
     HANDS.dispenser({ at: door, r: 0.3, icon: 'mail',
       ready: (p) => this.letters > 0 && !p.held && !p.out,
       peek: () => this.letterPool.find((k) => k.banked && !(G.pigs as Pig[]).some((pg) => pg.pockets.includes(k))) ?? null,
@@ -221,7 +225,7 @@ export class Yard {
         const pr = this.letterPool.find((k) => k.banked && !(G.pigs as Pig[]).some((pg) => pg.pockets.includes(k)));
         if (!pr || this.letters <= 0) return null;
         this.letters--; pr.unbank(at, this.mail!.yaw);
-        this.lidT = G.time + 2.5; this.raiseFlag(p, false);
+        this.lidT = G.time + 2.5; this.mailTrap(p);
         G.audio.play('clunk', { pos: at, vol: 0.5, pitch: 1.6 });
         return pr;
       } });
@@ -300,6 +304,8 @@ export class Yard {
   /** The bell rope / mailbox / laundry / bucket / scarecrow spots (arrows, admin teleports). */
   get bellMark() { return this.bell ? v2.copy(this.bell.rope).setY(this.bell.rope.y + 1.6) : null; }
   get mailMark() { return this.mail ? v2.copy(this.mail.base).setY(this.mail.base.y + 1.9) : null; }
+  /** A letter's gone from the box. */
+  get mailTaken() { return this.letters < YARD.letters; }
   get lineMark() { return this.line ? v2.copy(this.line.mid).setY(this.line.mid.y + 1.4) : null; }
   get downCrow() { return this.crows.find((c) => !c.up) ?? null; }
   private free(p: Pig) { return !p.out && !p.cage && !p.heldBy && p.mode === 'normal' && !p.gulag; }
@@ -307,12 +313,13 @@ export class Yard {
     const b = this.bell; if (!b || p.held || !this.free(p) || G.time - this.ringT < 1.2) return false;
     return Math.hypot(p.pos.x - b.rope.x, p.pos.z - b.rope.z) < 1.25 && Math.abs(p.pos.y - (b.rope.y - 0.9)) < 1.6;
   }
-  /** RMB at an empty mailbox (no letters to take): just the flag. */
+  /** F at the mailbox: the flag goes up (again = it rattles and calls Bob once more). */
   private canFlag(p: Pig) {
-    const m = this.mail; if (!m || this.flag || this.letters > 0 || p.held || !this.free(p)) return false;
-    return Math.hypot(p.pos.x - m.base.x, p.pos.z - m.base.z) < 1.4;
+    const m = this.mail; if (!m || G.time - this.flagT < 0.8 || !this.free(p)) return false;
+    if (p.held && (p.held as Prop).def?.id !== 'letter') return false;   // (a letter in the hooves is fine: that's when you raise it)
+    return Math.hypot(p.pos.x - m.base.x, p.pos.z - m.base.z) < 1.5;
   }
-  private bob() { return G.farmer as (BobLike & { sheetUntil?: number; wetUntil?: number; visual?: { headPos(o: THREE.Vector3): THREE.Vector3; root: THREE.Object3D; rig: { hat: THREE.Object3D } } }) | null; }
+  private bob() { return G.farmer as (BobLike & { comeTo?(j: BobJob): boolean; sheetUntil?: number; wetUntil?: number; visual?: { headPos(o: THREE.Vector3): THREE.Vector3; root: THREE.Object3D; rig: { hat: THREE.Object3D } } }) | null; }
 
   // ================================================================== host
   ring(by: Pig | null) {
@@ -334,10 +341,38 @@ export class Yard {
   raiseFlag(by: Pig | null, rattle: boolean) {
     if (!this.mail || G.net === 'client') return;
     if (rattle) { G.audio.play('metal', { pos: this.mail.door, vol: 0.7, pitch: 1.3, minGap: 0.2 }); G.noise(this.mail.door, 8); }
-    if (this.flag) return;
+    const was = this.flag;
+    if (was && G.time - this.flagT < 0.8) return;
     this.flag = true; this.flagT = G.time;
-    G.audio.play('clunk', { pos: this.mail.door, vol: 0.6, pitch: 1.9 });
+    if (by && !rattle) by.mine(() => this.flagSound()); else if (!was) this.flagSound();
+    this.mailNext = G.time + YARD.mailDelay;   // he comes for it now (again, if he was called away)
     if (by) G.events.push({ type: 'flagUp', who: by });
+    this.mailTrap(by);
+  }
+  private flagSound() {
+    G.audio.play('clunk', { pos: this.mail!.door, vol: 0.9, pitch: 1.7 });
+    G.audio.play('ding', { pos: this.mail!.door, vol: 0.8, pitch: 1.35, ref: 6 });
+  }
+  /** His letters taken + the flag up (whichever came last) = the trap is set: that's the mission, done on the spot. */
+  private mailTrap(by: Pig | null) {
+    if (this.flag && this.letters < YARD.letters) G.events.push({ type: 'mailTrap', who: by ?? undefined });
+  }
+  /** The bed sheet lay flat in the grass where nobody found it again (user s59): left lying while "throw it at Bob" is
+   *  open, lost or stashed, it's back on the line. */
+  private sheetIdle = 0;
+  private sheetHome(dt: number) {
+    const c = this.cloths.find((k) => k.pr.def.id === 'sheet'); if (!c) return;
+    const pr = c.pr, bob = this.bob();
+    if (c.pr.dockedIn === c.sock || pr.heldBy || !G.missionOpen('sheetBob') || (bob?.sheetUntil ?? 0) > G.time - 1 || (G.pigs as Pig[]).some((p) => p.pockets.includes(pr))) { this.sheetIdle = 0; return; }
+    const t = pr.body.translation(), lost = pr.banked || t.y < G.terrain.height(t.x, t.z) - 2 || this.inWater(t.x, t.z);
+    const near = (G.pigs as Pig[]).some((p) => !p.absent && !p.out && Math.hypot(p.pos.x - t.x, p.pos.z - t.z) < 7);
+    this.sheetIdle += dt * (lost ? YARD.sheetBack / 3 : near ? 1 : YARD.sheetBack / YARD.sheetAlone);
+    if (this.sheetIdle < YARD.sheetBack) return;
+    this.sheetIdle = 0;
+    if (pr.banked) pr.unbank(c.hang);
+    HANDS.dock(c.sock, pr);
+    G.audio.play('whoosh', { pos: this.line!.mid, vol: 0.6, pitch: 1.3 });
+    G.fx.puff(v1.copy(c.hang).setY(c.hang.y - 0.6), { count: 8, color: 0xffffff, speed: 1, up: 0.5, life: 0.7, size: 0.4, alpha: 0.6 });
   }
   topple(c: Crow, dir: THREE.Vector3, by: Pig | null) {
     if (G.net === 'client' || !c.up) return;
@@ -365,11 +400,12 @@ export class Yard {
   /** Host, every fixed step. */
   step(dt: number) {
     const now = G.time;
-    for (const p of G.pigs as Pig[]) if (p.input.useP && !p.held) {
+    for (const p of G.pigs as Pig[]) if (p.input.useP) {   // (canRing: empty hooves; canFlag: a letter in them is fine)
       if (this.canRing(p)) this.ring(p);
       else if (this.canFlag(p)) { p.touch(this.mail!.door); this.raiseFlag(p, false); this.lidT = now + 1.5; }
     }
     this.lidOpen = now < this.lidT;
+    this.sheetHome(dt);
     // laundry on the line sways in the breeze (it rides there, kinematic, until a hoof takes it off)
     const bobB = (G.farmer as { body?: RAPIER.RigidBody } | null)?.body;
     for (const c of this.cloths) {
@@ -400,7 +436,12 @@ export class Yard {
       }
     }
     if (now - this.bobWaterT > 1.5) this.bobWater = 0;
-    if (this.flag && !this.mailNext) this.mailNext = now + YARD.mailDelay;
+    // the flag's up: he drops what can wait and hurries over (s59: he only came between chores, on foot, and turned back
+    // half-way after 35 s — "it takes him an hour")
+    if (this.flag && now > this.mailNext && now > this.mailTry) {
+      this.mailTry = now + 0.4;
+      const bob = this.bob(); if (bob?.comeTo?.(this.mailJob(bob))) this.mailNext = now + YARD.mailCd;
+    }
   }
   /** Bob's jobs here: answer the door, fetch his mail, rehang the laundry, stand the scarecrow up. */
   private jobFor(bob: BobLike): BobJob | null {
@@ -408,16 +449,6 @@ export class Yard {
     if (this.bell && this.bellWanted) {
       this.bellWanted = false;
       if (now - this.ringT < 8 && bob.pos.distanceTo(this.bell.door) < YARD.bellHear) return this.bellJob(bob);
-    }
-    const m = this.mail;
-    if (m && this.flag && this.mailNext && now > this.mailNext) {
-      this.mailNext = now + YARD.mailCd;
-      const at = v1.copy(m.base).addScaledVector(m.front, 0.95).clone();
-      let gone = false;
-      return { at, look: m.door.clone(), dur: YARD.mailLook, activity: 'bob.mail',
-        still: () => this.flag,
-        done: () => { gone = this.mailChecked(); },
-        then: () => { if (gone) bob.searchAround?.(m.base.clone(), 3); else bob.resume?.(); } };
     }
     if (this.line) {
       const fixable = this.cloths.filter((c) => c.pr.dockedIn !== c.sock && !c.pr.heldBy && !c.pr.banked);
@@ -436,11 +467,21 @@ export class Yard {
     }
     return null;
   }
+  private mailTry = 0;
+  /** His mail: over to the box in a hurry, a look inside. */
+  private mailJob(bob: BobLike): BobJob {
+    const m = this.mail!;
+    let gone = false;
+    return { at: m.base.clone().addScaledVector(m.front, 0.95), look: m.door.clone(), dur: YARD.mailLook, activity: 'bob.mail', hurry: true,
+      still: () => this.flag,
+      done: () => { gone = this.mailChecked(); },
+      then: () => { if (gone) bob.searchAround?.(m.base.clone(), 3); else bob.resume?.(); } };
+  }
   /** Answering the door: to the stoop, a look round, then whoever he sees (or a grumble: ding-dong-ditched). */
   private bellJob(bob: BobLike): BobJob | null {
     const b = this.bell; if (!b) return null;
     const wise = G.time - this.answeredT < YARD.wiseFor;
-    return { at: b.door.clone(), look: b.look.clone(), dur: YARD.doorLook, activity: 'bob.door',
+    return { at: b.door.clone(), look: b.look.clone(), dur: YARD.doorLook, activity: 'bob.door', hurry: true,
       still: () => true,
       done: () => { this.answeredT = G.time; },
       then: () => bob.doorAnswered?.(b.door, wise) };
@@ -468,7 +509,7 @@ export class Yard {
 
   /** New round (host): letters back, flag down, laundry on the line, the bucket full by the well, scarecrows up. */
   reset() {
-    this.flag = false; this.letters = YARD.letters; this.lidT = 0; this.mailNext = 0; this.bellWanted = false; this.answeredT = -99;
+    this.flag = false; this.letters = YARD.letters; this.lidT = 0; this.mailNext = 0; this.flagT = -9; this.sheetIdle = 0; this.bellWanted = false; this.answeredT = -99;
     if (G.net === 'client') return;
     for (const c of this.cloths) { if (c.pr.heldBy?.release) c.pr.heldBy.release(false); if (c.pr.banked) continue; HANDS.dock(c.sock, c.pr); }
     if (this.bucket && this.bucketSock && !this.bucket.banked) { this.bucket.setLeft(1); HANDS.dock(this.bucketSock, this.bucket); }
@@ -504,9 +545,11 @@ export class Yard {
     const m = this.mail;
     if (m) {
       this.lidA += ((this.lidOpen ? 1.45 : 0) - this.lidA) * Math.min(1, dt * 10);
-      this.flagA += ((this.flag ? 0 : -Math.PI / 2) - this.flagA) * Math.min(1, dt * 9);
+      this.flagV += (((this.flag ? 0 : FLAG_DOWN) - this.flagA) * 260 - this.flagV * 11) * Math.min(dt, 0.03);   // springs up and wobbles
+      this.flagA += this.flagV * Math.min(dt, 0.03);
       m.lid.rotation.x = this.lidA; m.flag.rotation.x = this.flagA;
     }
+    for (const c of this.cloths) this.heap(c, dt);
     for (const c of this.crows) {
       c.tilt += ((c.up ? 0 : 1.42) - c.tilt) * Math.min(1, dt * (c.up ? 4 : 7));
       // tip over about the foot, toward the fall direction
@@ -540,6 +583,27 @@ export class Yard {
         G.fx.bits(v1, { count: 1, color: 0x9fd8ff, spread: 0.05, speed: 0.2, up: -0.5, grav: 9, life: 0.5, size: 0.05, grow: 0, alpha: 1 });
       }
     }
+  }
+  /** A piece lying on the ground = a crumpled heap you can see over the grass (flat it was 2 cm thick: gone). */
+  private heap(c: Cloth, dt: number) {
+    const o = c.pr.obj, was = (c.at ??= o.position.clone()), sp = was.distanceTo(o.position) / Math.max(dt, 0.001);
+    was.copy(o.position);
+    const lying = o.visible && !c.pr.heldBy && o.position.distanceTo(v1.copy(c.hang).setY(c.hang.y - c.pr.half)) > 0.4 && o.position.y - G.terrain.height(o.position.x, o.position.z) < 1.4 && sp < 2;
+    if (lying && !c.heap) {
+      const r = Math.max(c.pr.size.x, c.pr.size.y) * 0.4, g = c.heap = new THREE.Group();
+      for (const [k, col, dy] of [[1, CLOTHES[c.i].col, 0], [0.72, CLOTHES[c.i].id === 'sheet' ? 0xff8fb8 : CLOTHES[c.i].col, 0.16], [0.52, CLOTHES[c.i].col, 0.27]] as const) {
+        const geo = new THREE.SphereGeometry(r * k, 18, 10), p = geo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < p.count; i++) {   // folds
+          const a = Math.atan2(p.getZ(i), p.getX(i)), w = 1 + Math.sin(a * 5 + dy * 20) * 0.13 + Math.sin(a * 9 + 1) * 0.05;
+          p.setXYZ(i, p.getX(i) * w, p.getY(i) * 0.55 + dy * r * 1.5, p.getZ(i) * w * 0.85);
+        }
+        geo.computeVertexNormals(); add(geo, col, [0, 0, 0], g);
+      }
+      c.flat = o.children.slice(); o.add(g);
+    }
+    if (!c.heap) return;
+    if (c.heap.visible !== lying || c.flat![0]?.visible === lying) { c.heap.visible = lying; for (const m of c.flat!) m.visible = !lying; }
+    if (lying) { c.heap.quaternion.copy(o.quaternion).invert(); c.heap.position.set(0, 0, 0); }
   }
   /** Bob in the bed sheet: a draped cone with two eye holes. */
   private buildGhost() {

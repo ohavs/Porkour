@@ -174,6 +174,7 @@ export const IC = {
   plate: svg(`<ellipse cx="12" cy="14" rx="10" ry="6.5" fill="#fff6e6" ${O}/><ellipse cx="12" cy="14" rx="7" ry="4.2" fill="none" stroke="#7fb3e0" stroke-width="1.2"/><circle cx="15" cy="13.2" r="2.8" fill="#ffffff" ${O}/><circle cx="15" cy="13.2" r="1.2" fill="#ffc21a"/><rect x="5.5" y="11.2" width="7" height="2.4" rx="1.2" fill="#b5532c" ${O}/><rect x="6.5" y="14.4" width="7" height="2.4" rx="1.2" fill="#b5532c" ${O}/>`),
   chili: svg(`<path d="M10 2h4v4l2 3v11a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V9l2-3z" fill="#e2352b" ${O}/><rect x="9.6" y="1.5" width="4.8" height="3" rx=".8" fill="#3f9a3a" ${O}/><path d="M9.5 13.5c1.2 2.4 4 2.8 5 .5" fill="none" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round"/>`),
   /** s41, the yard: Bob's door bell (a brass bell on its rope). */
+  flag: svg(`<path d="M6 22V2.5" stroke="#3b2412" stroke-width="3" stroke-linecap="round"/><path d="M6 3.5h14l-3.4 4.6L20 13H6z" fill="#ffd23a" ${O}/>`),
   bell: svg(`<path d="M12 3.5a1.4 1.4 0 0 1 1.4 1.4c3 .8 4.6 3.4 4.6 6.6v3.5l2 2.5H4l2-2.5v-3.5c0-3.2 1.6-5.8 4.6-6.6A1.4 1.4 0 0 1 12 3.5z" fill="#ffc83a" ${O}/><circle cx="12" cy="20" r="2" fill="#b5793d" ${O}/><path d="M8 11c.3-1.6 1-2.6 2-3.2" fill="none" stroke="#fff6c8" stroke-width="1.6" stroke-linecap="round"/>`),
   /** A letter (his mail). */
   /** s50: Bob's car key, his jeep, a ring of the course. */

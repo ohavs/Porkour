@@ -1139,7 +1139,11 @@ export class Pig implements Holdable {
     if (this.buzz > 0.2) G.chain?.oinked(this);
     this.mine(() => this.oinkFx());
     G.noise(this.pos, 15);
+    // three quick ones = "Bob, come here!" (farmer.ts callOver)
+    this.oinkAt = this.oinkAt.filter((t) => this.now - t < 2.5); this.oinkAt.push(this.now);
+    if (this.oinkAt.length >= 3 && !this.out && !this.cage && !this.gulag && this.mode === 'normal' && G.net !== 'client') { this.oinkAt = []; G.farmer?.callOver?.(this); }
   }
+  private oinkAt: number[] = [];
 
   // ------------------------------------------------------------------ ragdoll
   knock(impulse: THREE.Vector3, ragdoll: boolean) {
