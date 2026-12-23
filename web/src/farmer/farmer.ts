@@ -30,6 +30,8 @@ import { SHOWER, type Shower } from '../world/shower';
 
 /** Tuning. */
 export const BOB = {
+  /** Called over (the bell, his mail, a pig's three oinks): at a jog. */
+  hurry: 4.6, callCd: 6, callKeep: 45,
   mass: 95, walk: 2.5, run: 5.7, carry: 3.6, mow: 2.2, accel: 22,
   /** After a pig wriggles / is knocked free of his hands: seconds he can't grab that pig again (a head start). */
   freeGrace: 4,
@@ -132,8 +134,14 @@ export interface BobJob {
   then?: () => void;
   /** How close counts as there (m, default 0.7): music he can dance to from the doorway. */
   near?: number;
+  /** He was called: at a jog, and he doesn't give up half-way. */
+  hurry?: boolean;
 }
 
+/** Called over while on a break: the missions that need him left in it; the ones he can walk out of on the spot. */
+const CALL_BREAKS: Partial<Record<State, string[]>> = { shower: ['coldShower', 'towelSteal'], inShower: ['coldShower', 'towelSteal'], loo: ['looLock', 'looTip'], inLoo: ['looLock', 'looTip'],
+  toHammock: ['hammockFlip', 'mudFace'], hammock: ['hammockFlip', 'mudFace'], onPhone: ['hangUp', 'prankCall'], meal: ['chairPull', 'lunchSteal', 'lunchSpike'] };
+const CALL_NOW = new Set<State>(['shower', 'loo', 'toHammock', 'meal']);
 /** In his bed: how far he hears (m), how long he lies groggy after a noise (s), the bed moved this far = he tumbles out. */
 const BED_HEAR = 16, BED_GROGGY = 1.1, BED_SHOVE = 0.8;
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q0 = new THREE.Quaternion();
@@ -408,7 +416,7 @@ export class Farmer {
     this.stopRiding();
     if (this.lying) this.getUp();
     this.leaveMeal(); this.mealDone = false; this.mealHour = -1; this.mealTries = 0;
-    this.sheetUntil = 0; this.wetUntil = 0; this.sheetProp = null;
+    this.sheetUntil = 0; this.wetUntil = 0; this.sheetProp = null; this.callQ = null; this.calledAt = -99;
     this.body.setTranslation({ x: at.x, y: at.y + CENTER + 0.05, z: at.z }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.vel.set(0, 0, 0);
     this.sus.clear(); this.target = null; this.hunt = null; this.path = []; this.doing = false;
@@ -494,6 +502,10 @@ export class Farmer {
     this.moveVel.set(0, 0, 0);
     if (this.debugAnim) { this.body.setLinvel({ x: 0, y: lv.y, z: 0 }, true); this.vel.set(0, lv.y, 0); return; }
 
+    if (this.callQ && this.now > this.callTry) {   // three oinks while he was busy: he comes the moment he can
+      this.callTry = this.now + 0.4;
+      if (this.now > this.callQ.until || this.answerCall(this.callQ.p)) this.callQ = null;
+    }
     // the bed sheet he had over his head (s41) drops at his feet once he's pulled it off
     if (this.sheetProp && this.now > this.sheetUntil) {
       const sp = this.sheetProp; this.sheetProp = null;
@@ -1260,8 +1272,8 @@ export class Farmer {
   private routine(dt: number) {
     if (marketHours() && !this.marketDone && !this.carrying) { this.stopRiding(); this.doing = false; this.path = []; this.go('market'); this.voice('mutter', 0.6); return 0; }
     if (this.wantTrap()) { this.stopRiding(); this.doing = false; this.path = []; this.go('setTrap'); this.voice('mutter'); return 0; }
-    if (this.showerWanted()) { this.stopRiding(); this.doing = false; this.path = []; this.showerAgainAt = this.now + BREAKS.showerAgain; this.go('shower'); this.voice('mutter', 0.6); G.events.push({ type: 'bobShower' }); return 0; }
     if ((this.coffeeCall || this.lunchCall) && this.callFor()) return 0;
+    if (this.showerWanted()) { this.stopRiding(); this.doing = false; this.path = []; this.showerAgainAt = this.now + BREAKS.showerAgain; this.go('shower'); this.voice('mutter', 0.6); G.events.push({ type: 'bobShower' }); return 0; }
     if (this.doing) { this.resumeIdx = this.choreIdx; this.resumeLeft = this.choreUntil - this.now; }
     else if (!this.riding && this.now > this.breakT && this.resumeIdx < 0) { this.breakT = this.now + 1; if (this.takeBreak()) return 0; }   // walking between chores: a break that's due
     const phase = this.phaseNow();
@@ -1803,12 +1815,12 @@ export class Farmer {
   /** Walk over, fiddle with it for a while (fix pose), done. */
   private jobStep(dt: number) {
     const j = this.job;
-    if (!j || this.now - this.stateT > 35 || (!this.doing && !j.still())) { this.job = null; this.backToWork(); return 0; }
+    if (!j || this.now - this.stateT > (j.hurry ? 60 : 35) || (!this.doing && !j.still())) { this.job = null; this.backToWork(); return 0; }
     this.activity = j.activity;
     if (!this.doing) {
-      const d = this.moveTo(j.at, BOB.walk * 1.1, dt);
+      const sp = j.hurry ? BOB.hurry : BOB.walk * 1.1, d = this.moveTo(j.at, sp, dt);
       if (d < (j.near ?? 0.7) || (d < 2.4 && this.stuck >= 2)) { this.stuck = 0; this.doing = true; this.choreUntil = this.now + j.dur; }
-      return BOB.walk * 1.1;
+      return sp;
     }
     this.face(j.look, dt, 6);
     if (this.now > this.choreUntil) {
@@ -3007,16 +3019,50 @@ export class Farmer {
   }
   /** The yard's door bell (s42 audit): he comes from anything that can wait, or wakes up in his bed for it. */
   hearBell(j: BobJob, door: THREE.Vector3) {
-    if (this.carrying || this.pos.distanceTo(door) > YARD.bellHear) return false;
+    return this.pos.distanceTo(door) <= YARD.bellHear && this.comeTo(j);
+  }
+  /** Come here now: from anything that can wait; asleep in his bed = he wakes up for it. */
+  comeTo(j: BobJob) {
+    if (this.carrying) return false;
     if (this.state === 'sleep') {
       if (!this.bedRest) return false;
       if (!this.bedWake) { this.bedWake = this.now + BED_GROGGY + 0.8; this.voice('huh', 0.6); }
       this.bellJob = j; return true;
     }
-    if (!this.phoneFree() || this.state === 'tidy') return false;
+    const st = this.state, brk = CALL_BREAKS[st];
+    if (brk) {   // one of his breaks: he cuts it short — unless an open mission needs him right there (then he comes after)
+      if (brk.some((id) => G.missionOpen(id))) return false;
+      if (st === 'inShower') this.showerUntil = Math.min(this.showerUntil, this.now + 1);
+      else if (st === 'inLoo') { if (!this.looBanging && !this.looStuck) this.looUntil = this.looCut(1); }
+      else if (st === 'hammock') { if (!this.napWake) { this.napWake = this.now + 0.8; this.voice('huh', 0.6); } }
+      else if (st === 'onPhone') this.phoneUntil = Math.min(this.phoneUntil, this.now + 1);
+      if (!CALL_NOW.has(st)) return false;   // (out in a moment: whoever called asks again)
+    } else if (!this.phoneFree() && !(!this.stunUntil && (st === 'gate' || st === 'setTrap' || (st === 'job' && !this.job?.hurry)))) return false;
     this.jobNow(j); return this.state === 'job';
   }
   private bellJob: BobJob | null = null;
+  private calledAt = -99;
+  /**
+   * (user s59: "it takes him an hour to come — maybe a button that makes him come") a pig oinks three times quickly =
+   * Bob comes to see what's wrong with it: at a jog to that spot, then a look round.
+   */
+  callOver(p: Pig) {
+    if (this.now - this.calledAt < BOB.callCd || this.pos.distanceTo(p.pos) < 4) return;   // (just called / he's here)
+    this.calledAt = this.now;
+    // busy (in the shower, on the phone, carrying a pig…): he heard it, and comes the moment he's free
+    const now = this.answerCall(p);
+    this.callQ = now ? null : { p, until: this.now + BOB.callKeep };
+    G.events.push({ type: 'bobCalled', who: p, why: now ? '' : 'later' });
+  }
+  private callTry = 0;
+  private callQ: { p: Pig; until: number } | null = null;
+  private answerCall(p: Pig) {
+    if (p.out || p.cage || p.absent) return false;
+    const at = p.pos.clone();
+    if (!this.comeTo({ at, look: at.clone(), dur: 0.6, near: 2.2, hurry: true, activity: 'bob.called', still: () => true, done: () => {}, then: () => this.startSearch(at.clone(), null, 1) })) return false;
+    this.voice('huh', 1);
+    return true;
+  }
   /** The yard: he looks round a spot (his mail gone…). */
   searchAround(at: THREE.Vector3, n = 2) { this.voice('grr', 1); this.raise('prank'); this.startSearch(at, null, n); }
   /** The yard: back to work (a job with nothing more to it). */

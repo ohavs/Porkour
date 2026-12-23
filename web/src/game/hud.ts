@@ -487,6 +487,7 @@ export class Hud {
     const gate = G.gates?.latchOf(pig) as { state: string; padHp: number; label: string } | null | undefined;
     const use = G.uses.find((u) => u.near(pig));
     const coop = needsTwo;
+    const heldUse = pig.held ? G.heldUse?.(pig) || (use && (pig.held as { def?: { id?: string } }).def?.id === 'letter' ? use.icon(pig) : '') : '';   // (a letter in the hooves: the mailbox flag)
     const weapon = !!(pig.held as { def?: { weapon?: number } } | null)?.def?.weapon;
     const snack = pig.held as { def?: { snack?: string; smokes?: boolean }; left?: number } | null;
     const chainIc = pig.held && G.chain ? G.chain.itemIcon(pig) : '';
@@ -511,13 +512,13 @@ export class Hud {
     else if (pig.riding) p = row(P(kc('Q'), IC.cloud, IC.sled), P(kc(t('key.space')), IC.feet));   // on a sled: the stick steers, Q = a boost, Space = off
     else if (pig.held && useIc && !chainIc && snack?.left && !pig.out) p = row(`<span class="pp go">${IC.lmb}${useIc}</span>`, P(IC.rmb, IC.drop), passIc, P(IC.lmb, IC.hold, IC.throw));   // a snack: the click comes first
     // (user s35: holding something = the two mouse buttons and what each does; where it goes is the line on the side)
-    else if (pig.held) p = row(P(IC.rmb, IC.drop), weapon ? P(IC.lmb, IC.whack) : useIc ? P(IC.lmb, useIc) : P(IC.lmb, IC.throw), pours(pig.held) ? P(kc('R'), IC.pour) : '', G.heldUse?.(pig) ? P(kc('F'), IC[G.heldUse(pig) as IconId]) : '', passIc,
+    else if (pig.held) p = row(P(IC.rmb, IC.drop), weapon ? P(IC.lmb, IC.whack) : useIc ? P(IC.lmb, useIc) : P(IC.lmb, IC.throw), pours(pig.held) ? P(kc('R'), IC.pour) : '', heldUse ? P(kc('F'), IC[heldUse as IconId]) : '', passIc,
       coop(pig.held) && !(pig.held as { helper?: unknown }).helper ? P(IC.two) : '',
       pocketable(pig.held) && pig.pockets.length < POCKETS ? P(kc('X'), IC.pocket) : '',
       gate?.state === 'locked' && weapon ? P(IC.lmb, IC.whack, IC.lock, `<b>${gate.padHp}</b>`) : gate?.state === 'shut' ? P(IC.rmb, IC.gate) : '');
     else if (G.cage?.canPick(pig) && G.cage.pigs.length) p = row(P(IC.lmb, IC.lock, mashBar(G.cage.rescue, CAGE_CLICKS)));   // (user s37: two LMB icons read as "both buttons")
     else if (gate) p = gate.state === 'locked' ? row(P(IC.rmb, IC.lock), P(kc(t('key.shift')), ICONS.sprint)) : row(P(IC.rmb, IC.gate));
-    else if (use) p = row(P(kc('F'), IC[use.icon(pig) as IconId] ?? ''));   // (user s50: uses have their own key, never the grab button)
+    else if (use) { const ds = HANDS.target(pig)?.disp; p = row(ds ? P(IC.rmb, IC[ds.icon]) : '', P(kc('F'), IC[use.icon(pig) as IconId] ?? '')); }   // (user s50: uses have their own key, never the grab button)
     else {
       const pk = HANDS.target(pig), tg = pk?.h;
       if (pk?.handle) p = row(P(IC.rmb, IC[pk.handle.icon]));

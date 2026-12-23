@@ -9,6 +9,7 @@ import type { Game } from './game';
 import { canAdmin } from '../net/auth';
 import { note } from './missionLab';
 import { noteBox } from './labCard';
+import { inkOn } from './round';
 import { Waypoint, WP_COLOR, flagSvg } from './waypoint';
 
 /**
@@ -25,7 +26,7 @@ const INK = [59, 36, 18];
 const MINI = 172, MINI_R = 42;   // minimap: css px, metres from the centre to the edge
 
 /** A map pin in a mission's colour. */
-const pinSvg = (c: string) => `<svg viewBox="0 0 24 30" width="26" height="32"><path d="M12 29C12 29 3 17.5 3 11a9 9 0 0 1 18 0c0 6.5-9 18-9 18z" fill="${c}" stroke="#3b2412" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="11" r="3.6" fill="#fff6e6"/></svg>`;
+const pinSvg = (c: string, n = 0) => `<svg viewBox="0 0 24 30" width="26" height="32"><path d="M12 29C12 29 3 17.5 3 11a9 9 0 0 1 18 0c0 6.5-9 18-9 18z" fill="${c}" stroke="#3b2412" stroke-width="2" stroke-linejoin="round"/>${n ? `<text x="12" y="15.2" text-anchor="middle" font-family="system-ui,sans-serif" font-style="normal" font-weight="800" font-size="12" fill="${inkOn(c)}">${n}</text>` : '<circle cx="12" cy="11" r="3.6" fill="#fff6e6"/>'}</svg>`;
 
 const svgImg = (svg: string) => {
   const im = new Image();
@@ -33,7 +34,7 @@ const svgImg = (svg: string) => {
   return im;
 };
 
-interface Pin { x: number; z: number; kind: 'me' | 'pig' | 'bob' | 'stash' | 'cage' | 'mission' | 'wp' | 'thing'; color?: string; yaw?: number; label?: string; ic?: 'wolf' | 'bee' }
+interface Pin { x: number; z: number; kind: 'me' | 'pig' | 'bob' | 'stash' | 'cage' | 'mission' | 'wp' | 'thing'; color?: string; num?: number; yaw?: number; label?: string; ic?: 'wolf' | 'bee' }
 
 export class FarmMap {
   img: HTMLCanvasElement | null = null;
@@ -48,7 +49,7 @@ export class FarmMap {
   // the minimap
   mini: HTMLCanvasElement;
   private mctx: CanvasRenderingContext2D;
-  private nextMarks = 0; private marks: { x: number; z: number; color: string }[] = [];
+  private nextMarks = 0; private marks: { x: number; z: number; color: string; num?: number }[] = [];
   /** My own marker (click the Tab map). */
   wp: Waypoint;
   private icons = { bob: svgImg(IC.bob), stash: svgImg(IC.stash), cage: svgImg(IC.lock), pig: svgImg(IC.pig), wolf: svgImg(IC.wolf), bee: svgImg(IC.bee), flag: svgImg(flagSvg(30)) };
@@ -81,6 +82,8 @@ export class FarmMap {
       const nb = (e.target as HTMLElement).closest<HTMLElement>('[data-note]');
       if (nb) { const id = nb.dataset.note!; if (this.notes.has(id)) this.notes.delete(id); else this.notes.add(id); this.sideKey = ''; this.renderSide(id); return; }
       if ((e.target as HTMLElement).closest('[data-lab]')) { this.game.menu.lab.open(); return; }
+      const ln = (e.target as HTMLElement).closest<HTMLElement>('.fmList .m[data-m]');   // (s59) a mission's line = follow only that one (again = all)
+      if (ln) { this.game.round.follow(ln.dataset.m!); this.nextMarks = this.nextPins = 0; return; }
       if ((e.target as HTMLElement).closest('[data-close]') || (e.target === this.el && this.downOn === this.el)) this.close();
     });
     this.el.addEventListener('mousedown', (e) => { this.downOn = e.target; });   // (selecting a note's text out of the panel must not close it)
@@ -167,10 +170,10 @@ export class FarmMap {
     out.push({ x: f.places.stash.x, z: f.places.stash.z, kind: 'stash' });
     out.push({ x: f.cage.center.x, z: f.cage.center.z, kind: 'cage' });
     const now = performance.now();
-    if (now >= this.nextMarks) { this.nextMarks = now + 250; this.marks = g.round.missionMarks().map((mk) => ({ x: mk.at.x, z: mk.at.z, color: mk.color })); }
+    if (now >= this.nextMarks) { this.nextMarks = now + 250; this.marks = g.round.missionMarks().map((mk) => ({ x: mk.at.x, z: mk.at.z, color: mk.color, num: mk.num })); }
     const bob = G.farmer, bobOn = !!bob && bob.visual.root.visible && bob.state !== 'off';
     // a mission about Bob = his own icon says it (user s37: no pin on top of him)
-    for (const mk of this.marks) if (!bobOn || Math.hypot(mk.x - bob.pos.x, mk.z - bob.pos.z) > 2.5) out.push({ x: mk.x, z: mk.z, kind: 'mission', color: mk.color });
+    for (const mk of this.marks) if (!bobOn || Math.hypot(mk.x - bob.pos.x, mk.z - bob.pos.z) > 2.5) out.push({ x: mk.x, z: mk.z, kind: 'mission', color: mk.color, num: mk.num });
     if (bobOn) out.push({ x: bob.pos.x, z: bob.pos.z, kind: 'bob' });
     // (user s50) the dangers: wolves at night, the apiary + angry swarms
     for (const w of (G.wolves as { pos: THREE.Vector3; state: string }[])) if (w.state !== 'gone' && w.state !== 'enter') out.push({ x: w.pos.x, z: w.pos.z, kind: 'thing', ic: 'wolf' });
@@ -245,6 +248,7 @@ export class FarmMap {
       r.appendChild(b);
       if (this.notes.has(id)) { const w = noteBox(id, mark); r.after(w); if (id === focus) w.querySelector('textarea')!.focus(); }
     }
+    for (const r of this.side.querySelectorAll<HTMLElement>('.fmList .m:not(.done)')) if (r.dataset.m !== 'quota') r.title = t('map.follow' as Key);
     this.side.querySelector('.fmList')!.scrollTop = top;
   }
 
@@ -262,7 +266,7 @@ export class FarmMap {
           if (+l < -2 || +l > 102 || +tp < -2 || +tp > 102) continue;
           const at = `style="left:${l}%;top:${tp}%`;
           if (p.kind === 'wp') h += `<i class="pm pw" ${at}">${flagSvg(34)}</i>`;
-          else if (p.kind === 'mission') h += `<i class="pm" ${at}">${pinSvg(p.color!)}</i>`;
+          else if (p.kind === 'mission') h += `<i class="pm" ${at}">${pinSvg(p.color!, p.num)}</i>`;
           else if (p.kind === 'stash') h += `<i class="pi" ${at}">${IC.stash}</i>`;
           else if (p.kind === 'cage') h += `<i class="pi" ${at}">${IC.lock}</i>`;
           else if (p.kind === 'bob') h += `<i class="pi pb" ${at}">${IC.bob}</i>`;
@@ -324,9 +328,10 @@ export class FarmMap {
       const [x, y] = q;
       if (kind === 'wp') { const z = 24 * dpr; if (this.icons.flag.complete) c.drawImage(this.icons.flag, x - z * 0.2, y - z * 1.2, z, z * 1.25); }
       else if (kind === 'mission') {   // a map pin (players are round pig faces: never mixed up — user s35)
-        const r = 6 * dpr; c.fillStyle = p.color!; c.strokeStyle = ink; c.lineWidth = 2 * dpr; c.lineJoin = 'round';
+        const r = (p.num ? 8 : 6) * dpr; c.fillStyle = p.color!; c.strokeStyle = ink; c.lineWidth = 2 * dpr; c.lineJoin = 'round';
         c.beginPath(); c.moveTo(x, y); c.arc(x, y - r * 1.9, r, Math.PI * 0.78, Math.PI * 2.22); c.closePath(); c.fill(); c.stroke();
-        c.fillStyle = '#fff6e6'; c.beginPath(); c.arc(x, y - r * 1.9, r * 0.38, 0, 7); c.fill();
+        if (p.num) { c.fillStyle = inkOn(p.color!); c.font = `800 ${r * 1.35}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(p.num), x, y - r * 1.82); }
+        else { c.fillStyle = '#fff6e6'; c.beginPath(); c.arc(x, y - r * 1.9, r * 0.38, 0, 7); c.fill(); }
       } else if (kind === 'pig') {
         const r = 10 * dpr; c.fillStyle = p.color!; c.strokeStyle = ink; c.lineWidth = 2.2 * dpr; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
         if (this.icons.pig.complete) c.drawImage(this.icons.pig, x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6);
@@ -373,8 +378,9 @@ const CSS = `
 #farmMap .fmSide { width: 270px; display: flex; flex-direction: column; gap: 8px; overflow: auto; font-size: 15px; }
 #farmMap .fmSide h3 { margin: 0; font-family: Title; font-weight: normal; color: var(--gold); font-size: 26px; text-shadow: 0 3px 0 #2a170b; }
 #farmMap .fmList { flex: 1; overflow: auto; padding-inline-end: 4px; }
+#farmMap .fmList .m { border-radius: 8px; padding: 1px 4px; cursor: pointer; } #farmMap .fmList .m:hover { background: rgba(255,246,230,.12); } #farmMap .fmList .m.trk { box-shadow: inset 0 0 0 2px var(--gold); color: var(--gold); }
 #farmMap .fmList .m { display: flex; gap: 7px; align-items: baseline; margin: 4px 0; }
-#farmMap .fmList .m i { font-style: normal; width: 16px; flex: none; color: var(--gold); align-self: flex-start; margin-top: 2px; display: flex; }
+#farmMap .fmList .m i { font-style: normal; min-width: 16px; flex: none; color: var(--gold); align-self: flex-start; margin-top: 2px; display: flex; }
 #farmMap .fmList .m > span { flex: 1; min-width: 0; } #farmMap .fmList .m.done { opacity: .55; text-decoration: line-through; }
 #farmMap .fmList .m s { text-decoration: none; color: var(--gold); font-size: 13px; }
 #farmMap .fmList .bar { height: 7px; border-radius: 5px; background: rgba(255,246,230,.15); margin: 4px 0 2px; overflow: hidden; }
