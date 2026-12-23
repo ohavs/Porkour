@@ -372,13 +372,24 @@
   #admin .prow { background: rgba(0,0,0,.22); border-radius: 14px; padding: 8px; margin: 6px 0; }
   #admin .prow > span { display:flex; align-items:center; gap: 6px; font-weight: bold; font-size: 14px; margin-bottom: 4px; }
   #admin .prow i { width: 14px; height: 14px; border-radius: 50%; display:inline-block; border: 2px solid #2a170b; }
-  /* 🧪 mission test bench (s56) */
-  #admin .lm { background: rgba(0,0,0,.22); border-radius: 12px; padding: 5px 8px; margin: 4px 0; } #admin .lm.on { background: rgba(255,209,102,.2); box-shadow: inset 0 0 0 2px #ffd166; }
-  #admin .lr { display:flex; align-items:center; gap: 8px; font-size: 13px; } #admin .lr > span { flex: 1; min-width: 0; } #admin .lr .sw { flex: none; } #admin .gen { font-size: 20px; font-weight: normal; }
-  #admin .nb { flex: none; width: 32px; height: 30px; border-radius: 10px; border: 2px solid #2a170b; background: #fff6e6; font-size: 15px; filter: grayscale(1); opacity: .7; } #admin .lm.has .nb { background: #b6e36a; filter: none; opacity: 1; }
-  #admin .lm textarea, #labQ { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 7px 9px; border-radius: 10px; border: 2px solid #2a170b; background: #fff6e6; color: #3b2412; font: inherit; font-size: 14px; resize: vertical; user-select: text; }
-  #admin .sv { font-size: 12px; color: #b6e36a; text-align: end; margin-top: 2px; } #admin .sv.bad { color: #ff8a6a; }
-  #admin .lfile { position: sticky; bottom: -12px; margin-bottom: -12px; display:flex; gap: 6px; padding: 8px 0 14px; background: linear-gradient(transparent, #4a2c14 25%); } #admin .lfile .chip { padding: 8px 12px; } #admin .lfile .chip:first-child { flex: 1; }
+  /* the missions card (admins, s57) + the notes next to the Tab map's missions */
+  #lab { z-index: 13; } .labCard { width: min(620px, 94vw); max-height: 94vh; box-sizing: border-box; display:flex; flex-direction:column; gap: 8px; }
+  .labCard .shead { display:flex; align-items:center; } .labCard .shead h2 { margin: 0; }
+  .labCard .x { margin-inline-start:auto; width: 34px; height: 34px; border-radius: 50%; background: #c0453a; border: 3px solid #2a170b; color:#fff6e6; font-weight: bold; box-shadow: 0 3px 0 #2a170b; }
+  .labFarms { display:flex; flex-wrap:wrap; gap: 6px; } .labFarms b { color: var(--gold); }
+  .labFarms button { background: #fff6e6; color: #3b2412; border: 2px solid #2a170b; border-radius: 12px; padding: 4px 10px; font-size: 14px; box-shadow: 0 3px 0 #2a170b; }
+  .labFarms button.on { background: #ffd166; } .labFarms em { font-style: normal; margin-inline-start: 5px; padding: 0 6px; border-radius: 9px; background: #5fb33a; color: #fff6e6; font-size: 12px; }
+  .labMins { display:flex; align-items:center; gap: 10px; } .labMins input[type=range] { flex: 1; width: auto; } .labMins b { min-width: 34px; text-align: end; color: var(--gold); font-size: 20px; }
+  .labBar { display:flex; flex-wrap:wrap; gap: 8px; } .labBar .chip { font-size: 15px; padding: 5px 12px; } .labBar .go { margin-inline-start:auto; background: linear-gradient(180deg, #9be06a, #5fb33a); } .labBar .grow { flex: 1; }
+  .labCard .hint { font-size: 13px; opacity: .8; } .labCard .hint:empty { display:none; }
+  .labList { flex: 1 1 auto; min-height: 120px; overflow:auto; padding-inline-end: 4px; }
+  .lm { background: rgba(0,0,0,.22); border-radius: 12px; padding: 5px 8px; margin: 4px 0; } .lm.on { background: rgba(255,209,102,.2); box-shadow: inset 0 0 0 2px #ffd166; }
+  .lr { display:flex; align-items:center; gap: 8px; font-size: 15px; } .lr > span { flex: 1; min-width: 0; } .lr .sw { flex: none; } .lr .sw:disabled { opacity: .4; cursor: default; } .lr .gen { width: 44px; text-align: center; font-size: 20px; font-weight: normal; }
+  .nb { flex: none; width: 34px; height: 30px; padding: 0; border-radius: 10px; border: 2px solid #2a170b; background: #fff6e6; font-size: 15px; filter: grayscale(1); opacity: .75; } .nb:hover { opacity: 1; } .lm.has .nb, .nb.has { background: #b6e36a; filter: none; opacity: 1; }
+  .nbox textarea, .labQ { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 10px; border: 2px solid #2a170b; background: #fff6e6; color: #3b2412; font: inherit; font-size: 14px; resize: vertical; user-select: text; } .nbox textarea { margin-top: 6px; }
+  .sv { font-size: 12px; color: #b6e36a; text-align: end; margin-top: 2px; } .sv.bad { color: #ff8a6a; }
+  #missions .labCue { display:flex; justify-content:right; align-items:center; gap: 4px; opacity: .8; } #missions .labCue kbd { font-size: 11px; padding: 0 5px; }
+  .farmCard .fpick small { opacity: 1; } #lLab span, #lLab i { white-space: nowrap; } #lLab { padding: 5px 10px; font-size: 15px; gap: 4px; }
   #admin .grid.g3 { grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 2px 0; } #admin .grid.g3 button { min-height: 44px; font-size: 10px; }
   /* online lobby */
   #menu { z-index: 11; } /* over the lobby screen (inside #title, z 10) */

@@ -8,6 +8,8 @@ import { ICONS, SVG } from './hud';
 import { fullIcon, toggleFull, onFull } from './fullscreen';
 import { farmId, FARM_IDS, gotoFarm, randomFarm, STORY, MODES, stageOf, type FarmId } from '../world/farms';
 import { canAdmin } from '../net/auth';
+import { picksFor } from './missionLab';
+import { ADMIN, G } from './ctx';
 import { ui, type UiIcon } from './uiIcons';
 import { saves, slot, storyWon, newGame, loadGame, deleteSave, saveLabel, SLOTS } from './saves';
 /** A story stage is open once the one before is won in the save in use (the owner / admins: all). */
@@ -33,6 +35,8 @@ const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export interface LobbyHooks {
+  /** Admins: the missions card (which missions, how long, notes). */
+  lab(): void;
   play(): void; wardrobe(): void; shop(): void;
   /** The top bar's Play tab: back from the wardrobe / shop page to the stage. */
   home?(): void; online(): void; settings(): void; sound(): void; muted(): boolean;
@@ -84,6 +88,10 @@ export class LobbyUI {
       gotoFarm(f === 'random' ? randomFarm() : f, f === 'random');   // (s40: in place, no reload)
       this.render();
     });
+    // admins (s57, user: "picking missions belongs in the map picker"): the missions card, right under the farm card
+    this.labBtn.id = 'lLab'; this.labBtn.className = 'saveChip';
+    document.getElementById('lFarm')!.after(this.labBtn);
+    this.labBtn.addEventListener('click', (e) => { e.stopPropagation(); h.lab(); });
     // story saves (💾 above the farm card): solo / the room's host load one or start a new game; players see the host's
     this.saveBtn.id = 'lSave'; this.saveBtn.className = 'saveChip';
     document.getElementById('lPlayBox')!.prepend(this.saveBtn);
@@ -109,6 +117,13 @@ export class LobbyUI {
     this.render();
   }
   private saveBtn = document.createElement('button');
+  private labBtn = document.createElement('button');
+  /** The missions button: how many are picked for this farm (🎲 = random) + the round's minutes. */
+  labLabel() {
+    this.labBtn.style.display = canAdmin() ? '' : 'none';
+    const n = picksFor(farmId())?.length;
+    this.labBtn.innerHTML = `<span>📝 ${t('lab.title')}</span><i>${G.net === 'client' ? '' : `${n ? `✅${n}` : '🎲'} ⏳${ADMIN.roundMins} `}${isRtl() ? '◂' : '▸'}</i>`;
+  }
   private savesEl = document.createElement('div');
   private confirm = '';
   private sentSave: string | null = null;
@@ -151,6 +166,8 @@ export class LobbyUI {
     this.savesEl.innerHTML = `<div class="panel savesCard"><div class="shead"><h2>💾 ${t('save.title')}</h2><button class="x" data-s="close">✕</button></div>${rows}</div>`;
   }
 
+  /** Redrawn (a farm built, the room changed): what's open over the lobby follows. */
+  onRender?: () => void;
   show() { this.el.classList.add('show'); this.render(); }
   /** Light the top bar's tab of the page that's showing (s54: the wardrobe / shop are pages, Fortnite style). */
   setTab(k: string) { this.el.querySelectorAll<HTMLElement>('#lTabs [data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === (k === 'online' ? 'play' : k))); }
@@ -165,7 +182,7 @@ export class LobbyUI {
 
   /** Everything that can change: wallet, party, farm card, the big button. */
   render() {
-    this.icons();
+    this.icons(); this.labLabel();
     document.getElementById('tWallet')!.innerHTML = walletHtml();
     // farm card (click: pick another farm)
     const cur = SETTINGS.farm === 'random' ? 'random' : farmId(), inRoom = this.h.party() !== null, locked = inRoom && !this.roomHost();
@@ -174,7 +191,7 @@ export class LobbyUI {
     // story stages (numbered, locked until the one before is won) + the separate modes
     const st = stageOf(farmId());
     const pickBtn = (k: FarmId) => { const ok = unlocked(k), n = stageOf(k);
-      return `<button data-f="${k}" class="${k === cur ? 'on' : ''}${ok ? '' : ' lock'}" title="${ok ? '' : t('lobby.locked')}">${n ? `<em>${n}</em>` : ''}${FARM_ICON[k]}<span>${t(('farm.' + k) as Key)}</span>${ok ? (n && n <= storyWon() ? '<u>★</u>' : '') : '<u>🔒</u>'}</button>`; };
+      return `<button data-f="${k}" class="${k === cur ? 'on' : ''}${ok ? '' : ' lock'}" title="${ok ? '' : t('lobby.locked')}">${n ? `<em>${n}</em>` : ''}${FARM_ICON[k]}<span>${t(('farm.' + k) as Key)}</span>${picksFor(k) ? `<small>✅${picksFor(k)!.length}</small>` : ''}${ok ? (n && n <= storyWon() ? '<u>★</u>' : '') : '<u>🔒</u>'}</button>`; };
     document.getElementById('lFarm')!.innerHTML = `<div class="fcur" data-pad>${FARM_ICON[farmId()]}<span><small>${st ? t('lobby.stage', { n: st }) : t('lobby.modes')}</small><b>${t(('farm.' + farmId()) as Key)}</b></span><i>${this.farmPick ? '▾' : isRtl() ? '◂' : '▸'}</i></div>` +
       (this.farmPick ? `<div class="fpick"><div class="fgrp">📖 ${t('lobby.story')}</div>${STORY.map(pickBtn).join('')}` +
         `<button data-f="random" class="${cur === 'random' ? 'on' : ''}">${FARM_ICON.random}<span>${t('farm.random')}</span></button>` +
@@ -203,6 +220,7 @@ export class LobbyUI {
         [1, 2, 3].map((i) => `<button class="pslot add" data-inv="1"><i class="dot" style="background:${hex(PLAYER_COLORS[i])}"></i>+</button>`).join('');
       this.party.querySelectorAll('[data-inv]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.h.online(); }));
     }
+    this.onRender?.();
     // controls as icons (no sentences)
     const P = (...xs: string[]) => `<span class="pp">${xs.join('')}</span>`;
     document.getElementById('lKeys')!.innerHTML = PADDEV.on

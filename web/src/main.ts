@@ -118,6 +118,7 @@ async function boot() {
     if (started) return;
     if (lobby.isOpen) return;
     started = true;
+    game.menu.lab.close(false);
     ui.hide();
     title.style.opacity = '0'; setTimeout(() => (title.style.display = 'none'), 400);
     audio.unlock(); audio.playMusic('music_level');
@@ -166,6 +167,7 @@ async function boot() {
     wardrobe: () => { audio.unlock(); wardrobe.open(undefined, 'wardrobe', true); },
     shop: () => { audio.unlock(); wardrobe.open(undefined, 'shop', true); },
     home: () => { if (wardrobe.isOpen) wardrobe.close(); },
+    lab: () => { audio.unlock(); game.menu.lab.open(); },
     // (the wardrobe page lies over the stage: the friends card / settings close it first, like another tab)
     online: () => { audio.unlock(); if (wardrobe.isOpen) wardrobe.close(); if (online.me || lobby.always) friends.open(); else lobby.open(); },
     settings: () => { if (wardrobe.isOpen) wardrobe.close(); game.menu.open(); },
@@ -178,7 +180,10 @@ async function boot() {
   (window as any).__lobbyUI = ui;
   wardrobe.onTab = (k) => ui.setTab(k ?? 'play');
   import('./game/saves').then((m) => ((window as any).__saves = m));
-  onProfile(() => { if (isOwner() && ownerPerks()) ui.render(); });
+  onProfile(() => { initLab(); if (isOwner()) ownerPerks(); ui.render(); });   // (signed in as an admin: the missions button shows up)
+  online.on('welcome', () => { initLab(); ui.render(); });
+  game.menu.lab.onChange = () => ui.labLabel();
+  ui.onRender = () => game.menu.lab.sync();
   wardrobe.onShop = () => { ui.render(); sendOutfit(); };
   // (s44) coins / items on the Google account: another device's change, or this browser meeting the account
   initProgSync(() => { if (isOwner()) ownerPerks(); ui.render(); if (wardrobe.isOpen) wardrobe.refresh(); game.menu.onShopChanged?.(); });
@@ -208,6 +213,7 @@ async function boot() {
       const lost = shown('gfxLost'); if (lost) return { el: lost };
       if (game.lockpick.isOpen || game.wheel.isOpen) return null;   // the game's own buttons drive these
       if (wardrobe.isOpen) return { el: document.getElementById('wardrobe')!, def: '#wItems .on, #wItems button, #wItems .gd' };
+      if (game.menu.lab.isOpen) return { el: document.getElementById('lab')!, back: () => game.menu.lab.close(), def: '[data-pick]' };
       if (ADMIN.open) return { el: document.getElementById('admin')! };
       if (game.menu.menuOpen) return { el: document.getElementById('menu')!, def: '[data-b=resume]' };
       if (game.map.isOpen) return { el: document.getElementById('farmMap')!, back: () => game.map.close(), def: '[data-sw]' };
@@ -245,6 +251,7 @@ async function boot() {
     if (e.code !== 'Escape' || e.repeat || performance.now() < escUntil) return;
     if (e.target instanceof HTMLTextAreaElement) { e.target.blur(); return; }   // (writing a mission note: Esc = done writing)
     if (game.lockpick.isOpen) game.lockpick.close();
+    else if (game.menu.lab.isOpen) game.menu.lab.close();
     else if (game.map.isOpen) game.map.close();
     else if (wardrobe.isOpen) wardrobe.close();
     else if (ADMIN.open) { game.menu.toggleAdmin(); input.lock(); }

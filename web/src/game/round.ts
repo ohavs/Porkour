@@ -1,4 +1,5 @@
 import { picksFor } from './missionLab';
+import { canAdmin } from '../net/auth';
 import * as THREE from 'three';
 import { G, ADMIN } from './ctx';
 import { t, type Key } from '../i18n';
@@ -343,6 +344,8 @@ export class Round {
     this.missions = this.withQuota(lab.filter((id) => ok.includes(id as MissionId)) as MissionId[], []).map((m) => { const w = was.get(m.id); return w ? { ...w, req: true } : m; });
     if (this.phase === 'escape' && this.missions.some((m) => !m.done)) this.phase = 'play';
   }
+  /** Admin: another round length while a round runs (never ends it on the spot). */
+  applyMins() { if (G.net !== 'client' && this.missions.length && this.phase !== 'end') this.secs = Math.max(ADMIN.roundMins * 60, Math.ceil(this.elapsed) + 60); }
   need(id: string) { return NEED[id as MissionId] ?? 0; }
   start() {
     this.couchT = 0; this.napT = 0; this.danceT = 0; this.highT = 0; this.lvl.clear();
@@ -1124,8 +1127,8 @@ export class Round {
       // (user s35: a mission's progress bar sits under that mission, not at the top of the list)
       const bar = x.id === 'quota' && !x.done ? `<div class="bar"><div style="width:${Math.min(100, (this.banked / Math.max(1, this.quota)) * 100)}%"></div></div><span class="qn"><i class="coin"></i>${this.banked} / ${this.quota}</span>`
         : !x.done && (NEED[x.id] ?? 1) > 1 ? `<div class="bar"><div style="width:${Math.min(100, x.n / NEED[x.id]! * 100)}%"></div></div>` : '';
-      return `<div class="m${x.done ? ' done' : ''}${hid ? ' hid' : ''}"><i>${x.done ? "✔" : arrowSvg(missionColor(i), 16)}</i><span>${txt}${bar}${hows[i] && i === howAt ? `<span class="how">${hows[i]}</span>` : ''}</span>${x.req || x.done ? '' : '<s>★</s>'}</div>`;
-    }).join('') + (many ? `<div class="more">${hidden ? `+${hidden} · ` : ''}✔ ${this.missions.filter((m) => m.done).length}/${this.missions.length}</div>` : '');
+      return `<div class="m${x.done ? ' done' : ''}${hid ? ' hid' : ''}" data-m="${x.id}"><i>${x.done ? "✔" : arrowSvg(missionColor(i), 16)}</i><span>${txt}${bar}${hows[i] && i === howAt ? `<span class="how">${hows[i]}</span>` : ''}</span>${x.req || x.done ? '' : '<s>★</s>'}</div>`;
+    }).join('') + (canAdmin() ? `<div class="labCue"><kbd class="kc">Tab</kbd> 📝</div>` : '') + (many ? `<div class="more">${hidden ? `+${hidden} · ` : ''}✔ ${this.missions.filter((m) => m.done).length}/${this.missions.length}</div>` : '');
     this.pHead.innerHTML = `<span class="tm${left < 60 ? ' low' : ''}">⏱ ${mm}:${ss}</span>`;
     this.pBody.innerHTML = `${this.modLine()}${take}${rows}` + (this.phase === 'escape' ? `<div class="goal">${t('m.escape')}${this.finishN ? ` 🏁 ${this.finishN}` : this.missions.some((m) => !m.req && !m.done) ? ` · ★ ${t('m.bonusLeft')}` : ''}</div>` : '');
     if (this.finishN !== this.shownN) { this.shownN = this.finishN; if (this.finishN) this.game.hud.toast(`🏁 ${this.finishN}`, 0.9); }

@@ -6,6 +6,9 @@ import { ui } from './uiIcons';
 import { t, type Key } from '../i18n';
 import { SETTINGS, saveSettings } from './settings';
 import type { Game } from './game';
+import { canAdmin } from '../net/auth';
+import { note } from './missionLab';
+import { noteBox } from './labCard';
 import { Waypoint, WP_COLOR, flagSvg } from './waypoint';
 
 /**
@@ -74,12 +77,18 @@ export class FarmMap {
         saveSettings(); this.sideKey = ''; this.applyHud(); this.renderSide();
         return;
       }
-      if ((e.target as HTMLElement).closest('[data-close]') || e.target === this.el) this.close();
+      // admins (s57): a note next to each mission, and the missions card
+      const nb = (e.target as HTMLElement).closest<HTMLElement>('[data-note]');
+      if (nb) { const id = nb.dataset.note!; if (this.notes.has(id)) this.notes.delete(id); else this.notes.add(id); this.sideKey = ''; this.renderSide(id); return; }
+      if ((e.target as HTMLElement).closest('[data-lab]')) { this.game.menu.lab.open(); return; }
+      if ((e.target as HTMLElement).closest('[data-close]') || (e.target === this.el && this.downOn === this.el)) this.close();
     });
+    this.el.addEventListener('mousedown', (e) => { this.downOn = e.target; });   // (selecting a note's text out of the panel must not close it)
     this.mini = document.createElement('canvas'); this.mini.id = 'miniMap';
     this.mctx = this.mini.getContext('2d')!;
   }
 
+  private notes = new Set<string>(); private downOn: EventTarget | null = null;
   private css: HTMLStyleElement;
   /** Another farm in this page (s40): the map's DOM goes (the new farm's map makes its own). */
   dispose() { this.css.remove(); this.el.remove(); this.mini.remove(); this.wp.dispose(); }
@@ -206,8 +215,10 @@ export class FarmMap {
     if (lock && this.game.mode === 'play') this.game.input.lock();
   }
 
-  private renderSide() {
+  private renderSide(focus = '') {
     if (!this.side) return;
+    if (!focus && document.activeElement instanceof HTMLTextAreaElement && this.side.contains(document.activeElement)) return;   // (writing a note)
+    const adm = canAdmin();
     const list = document.getElementById('missions');
     const rows = list ? [...list.querySelectorAll('.m')].map((m) => m.outerHTML).join('') : '';
     const sw = (k: string, on: boolean, icon: string, label: string) =>
@@ -221,11 +232,20 @@ export class FarmMap {
       return `<div class="pk" title="${nm.replace(/"/g, '&quot;')}">${img ? `<img src="${img}" alt="">` : IC.pocket}<span>${nm}</span>${pr.value > 0 ? `<s>🪙${pr.value}</s>` : ''}</div>`;
     }).join('');
     const pockets = `<h3 class="fmPh">${IC.pocket}${t('map.pockets')} <small>${kc('X')}</small></h3><div class="fmPk">${slots}</div>`;
-    const html = `<h3>${t('map.missions')}</h3><div class="fmList">${rows}</div>` + pockets +
+    const html = `<h3>${t('map.missions')}</h3><div class="fmList">${rows}</div>` + (adm ? `<button class="chip small" data-lab>📝 ${t('lab.title')}</button>` : '') + pockets +
       sw('list', SETTINGS.hudList, IC.paper, t('map.list')) + sw('mini', SETTINGS.minimap, ui('map', 24), t('map.mini'));
     if (html === this.sideKey) return;
     this.sideKey = html;
+    const top = this.side.querySelector('.fmList')?.scrollTop ?? 0;
     this.side.innerHTML = html;
+    if (adm) for (const r of this.side.querySelectorAll<HTMLElement>('.fmList .m')) {
+      const id = r.dataset.m; if (!id) continue;
+      const b = document.createElement('button'); b.className = 'nb'; b.dataset.note = id; b.title = t('lab.note'); b.textContent = '📝';
+      const mark = () => b.classList.toggle('has', !!note(id)); mark();
+      r.appendChild(b);
+      if (this.notes.has(id)) { const w = noteBox(id, mark); r.after(w); if (id === focus) w.querySelector('textarea')!.focus(); }
+    }
+    this.side.querySelector('.fmList')!.scrollTop = top;
   }
 
   /** Per frame (cheap: pins move 6 times a second). */

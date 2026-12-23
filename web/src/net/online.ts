@@ -1,7 +1,7 @@
 import { farmId } from '../world/farms';
 import { ICE_SERVERS, nextServer, serverUrl } from './config';
 import { accessCode } from './access';
-import { profile, setPass, tokenFresh } from './auth';
+import { profile, setPass, setServerAdmin, tokenFresh } from './auth';
 import { ADMIN } from '../game/ctx';
 
 export interface Peer { id: number; uid: string; name: string; picture: string; google: boolean; slot: number; outfit: string; away?: boolean }
@@ -134,7 +134,7 @@ export class Online {
           return;
         }
         let m: any; try { m = JSON.parse(ev.data); } catch { return; }
-        if (m.op === 'welcome') { done = true; clearTimeout(timer); this.me = m.you; if (m.pass) setPass(m.pass); else if (m.authError) setPass(null); this.googleOnServer = !!m.googleEnabled; if (Array.isArray(m.ice)) this.ice = m.ice; resolve(); }
+        if (m.op === 'welcome') { done = true; clearTimeout(timer); this.me = m.you; setServerAdmin(!!m.you?.admin); if (m.pass) setPass(m.pass); else if (m.authError) setPass(null); this.googleOnServer = !!m.googleEnabled; if (Array.isArray(m.ice)) this.ice = m.ice; resolve(); }
         if (m.op === 'error' && m.code === 'version') { fail('version'); }
         if (m.op === 'error' && m.code === 'access') {   // early access: no valid code (off = the owner blocked mine)
           this.leaving = true; this.accessOff = !!m.off;
