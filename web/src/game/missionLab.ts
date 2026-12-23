@@ -6,7 +6,7 @@ import { ADMIN } from './ctx';
  * The mission test bench (s56, user: "let my admin account pick the missions of every stage — no limit — set how long a
  * round lasts, and give me a place to write each mission's problems + one button that downloads it all"). Admin mode only
  * (`canAdmin`), kept in this browser: per farm the chosen missions (none chosen = the game's normal random pick), the
- * round length, a note per mission. UI: the admin panel's 🧪 tab (`menu.ts`); the picks are used by `Round.start`.
+ * round length, a note per mission. UI: the missions card (`labCard.ts`: lobby farm card, Tab map, pause menu); the picks are used by `Round.start`.
  */
 const KEY = 'porkour.missionLab';
 interface Note { text: string; farms: string[]; at: number }
@@ -24,8 +24,8 @@ pull();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(lab)); return true; } catch { return false; } }
 
 export const MINS_MAX = 120;
-/** At start: the round length this admin set last time. */
-export function initLab() { if (canAdmin()) ADMIN.roundMins = lab.mins; }
+/** At start + whenever the account changes (signed in later): the round length this admin set last time. */
+export function initLab() { ADMIN.roundMins = canAdmin() ? lab.mins : 10; }
 export function setMins(n: number) { pull(); lab.mins = ADMIN.roundMins = n; save(); }
 
 /** The missions picked for a farm (null = nothing picked: the normal random list). */

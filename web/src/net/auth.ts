@@ -23,7 +23,10 @@ export interface Profile {
 const OWNER_HASH = '6b8626b254d97cb0dc01f56029abc7abdef3970048c91128372a16eb24910923';
 /** Accounts the owner gave the admin mode for good (not the owner's 👑 tab) — the same list as hub.js `ADMIN_HASHES`. */
 const ADMIN_HASHES = ['d00a7fb1d63ac3d7eb392e8d20a7f3da3ea5542dc38ebb3fa29b81a44492421d'];
-export const isAdminAccount = () => profile.google && !!profile.emailHash && ADMIN_HASHES.includes(profile.emailHash);
+/** The server's own word on it (the welcome): covers a browser that signed in without keeping the hash. */
+let srvAdmin = false;
+export function setServerAdmin(on: boolean) { srvAdmin = on; }
+export const isAdminAccount = () => profile.google && (srvAdmin || (!!profile.emailHash && ADMIN_HASHES.includes(profile.emailHash)));
 export const isOwner = () => profile.google && profile.emailHash === OWNER_HASH;
 /** The admin mode: the owner, and whoever the owner gave it to (kept in this browser); local test builds too. */
 export const canAdmin = () => isOwner() || isAdminAccount() || adminGranted() ||
@@ -157,6 +160,7 @@ export async function refreshToken(timeoutMs = 4000): Promise<boolean> {
 }
 
 export function signOut() {
+  srvAdmin = false;
   (window as any).google?.accounts?.id?.disableAutoSelect?.();
   profile.google = false; profile.token = undefined; profile.exp = undefined; profile.picture = ''; profile.emailHash = undefined; profile.pass = undefined;
   changed();

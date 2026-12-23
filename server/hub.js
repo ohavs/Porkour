@@ -294,7 +294,7 @@ async function control(ws, m) {
     }
     const ice = await turnServers();
     friends.hello(ws);
-    send(ws, { op: 'welcome', you: { uid: ws.user.uid, name: ws.user.name, picture: ws.user.picture, google: ws.user.google, owner: !!ws.user.owner, num: ws.user.num ?? '' }, authError: ws.user.error, ...(ws.user.google ? { pass: makePass(ws.user) } : {}), googleEnabled: !!GOOGLE_CLIENT_ID, ...(ice ? { ice } : {}) });
+    send(ws, { op: 'welcome', you: { uid: ws.user.uid, name: ws.user.name, picture: ws.user.picture, google: ws.user.google, owner: !!ws.user.owner, admin: !!ws.user.admin, num: ws.user.num ?? '' }, authError: ws.user.error, ...(ws.user.google ? { pass: makePass(ws.user) } : {}), googleEnabled: !!GOOGLE_CLIENT_ID, ...(ice ? { ice } : {}) });
     send(ws, friends.listFor(ws));
     friends.progHello(ws);
     return;
