@@ -1651,7 +1651,7 @@ export class Pig implements Holdable {
       // being pulled into its place (or tipped over an opening): it slides in without catching on edges
       const pull = this.charge() <= 0 && !this.eating && this.tiltK < 0.3 ? HANDS.magnet(this, h as Prop, goal, qT) : 0;
       // (a test round's big thing caught on a door post / a fence: it slips through until it has caught up with the pig)
-      if (this.strong(h)) this.squeeze = this.grip.strain > (this.squeeze ? 0.35 : 0.8) && this.now - this.pickedAt > 1.2; else this.squeeze = false;
+      if (this.strong(h)) this.squeeze = this.grip.strain > (this.squeeze ? 0.35 : 0.8) && this.now - this.pickedAt > 0.6; else this.squeeze = false;
       HANDS.ghostly(h as Prop, this.squeeze || pull > 0.3 || (this.tiltK > 0.05 && !!HANDS.pourMagnet(this, h as Prop, goal)), this.squeeze);
     }
     this.grip.drive(goal, this.body, h.mass, dt, {
@@ -1667,8 +1667,8 @@ export class Pig implements Holdable {
       const hv = h.body.linvel(), pulling = this.input.mx * this.input.mx + this.input.mz * this.input.mz > 0.09;
       this.stuckT = pulling && Math.hypot(hv.x, hv.z) < 0.2 ? this.stuckT + dt : 0;
     } else this.stuckT = 0;
-    const big = this.strong(h), st = this.grip.strain, most = big ? 3.4 : coop ? 2.6 : 2, some = big ? 1.8 : coop ? 1.4 : 1.1;   // (a big thing swings round wider and slower)
-    const lost = st > most || (st > some && (this.strainT += dt) > (big ? 1.2 : coop ? 0.7 : 0.4)) || this.stuckT > 1;
+    const big = this.strong(h), st = this.grip.strain, most = big ? 3.4 + h.radius : coop ? 2.6 : 2, some = big ? 1.8 : coop ? 1.4 : 1.1;   // (a big thing swings round wider and slower)
+    const lost = st > most || (st > some && (this.strainT += dt) > (big ? 2.5 : coop ? 0.7 : 0.4)) || this.stuckT > 1;
     if (st <= some) this.strainT = 0;
     if (lost) {
       this.release(false);

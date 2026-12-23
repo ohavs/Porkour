@@ -744,7 +744,7 @@ The Unity project (`Assets/`, `ProjectSettings/`, …) is kept untouched as refe
    like a light thing (no helper, no push-back, no wobble; caught on a door post / fence = slips through, `squeeze`), the
    jeep starts with just its driver (W), "everyone high / a mug" counts for anyone. **Every new two-pig thing must ask
    `needsTwo()` (props.ts) / `G.onePig`.** Also fixed: sheep (45 kg) could never be grabbed (`lambStash`). Checked headless:
-   safe / TV / clock / pumpkin / present carried from the house into the stash on farms 1, 3, 4, 5; normal rounds unchanged
+   safe / TV / clock / couch / bed / bathtub / pumpkin / present / prize cheese carried into the stash on farms 1, 3, 4, 5; normal rounds unchanged
    (the safe doesn't move alone); 2 browsers (the player carries the safe, the switch mid-round, jeep with 1 of 2).
    **NEXT**: (C) only with the user: Render cleanup, a real controller, the font, the PC app on real Windows, Tripo key,
    missing sounds, GPL sounds / signing before a commercial release. Otherwise: wait for the user's next list.
@@ -1277,6 +1277,9 @@ Screenshots for most of these: https://claude.ai/artifact/PbUifXakfmhnc7YtchB6xX
   as the default OK, or should the title remember one farm?
 
 ## Known issues / TODO
+- s58: headless, a farm's first second of play sometimes takes 10–20 s with one 4–7 s main-thread block (physics steps),
+  the same in the build before s58; later steps ≈ 4 ms. Cause unknown (maybe only the slow software machine): look into it
+  if the user reports a freeze at the start of a round. Compare two builds: scratchpad `ab.cjs`.
 - s50/s51 heist: Bob's pickup can still get pushed into a corner (it backs up / is set down after a while); the course
   test (scratchpad `heist.cjs`, an autopilot) finishes every farm in 46–70 s, with Bob it ends with little HP.
 - s36 desktop: release v1.0.0 has no `latest.yml` (its publish step failed half-way; the workflow now makes the release with
