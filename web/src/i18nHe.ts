@@ -851,7 +851,7 @@ export const HE: Record<Key, string> = {
   'at.world': 'עולם',
   'at.farm': 'חווה',
   // s56: the admin's mission test bench
-  'at.lab': 'משימות', 'lab.title': 'משימות והערות', 'lab.pick': 'המשימות בסיבוב', 'lab.all': 'הכול', 'lab.none': 'אקראי', 'lab.go': 'התחלת סיבוב', 'lab.search': 'חיפוש משימה', 'lab.saved': 'נשמר ✓', 'lab.notSaved': 'לא נשמר! תוריד את הקובץ עכשיו', 'lab.note': 'מה הבעיות במשימה הזאת?', 'lab.n': 'נבחרו {n} מתוך {of}', 'lab.random': 'לא נבחר כלום: משימות אקראיות כרגיל', 'lab.file': 'הורדת הפידבק', 'lab.copy': 'העתקת הכול', 'lab.wipe': 'מחיקת כל ההערות', 'lab.wipeSure': 'למחוק את כל {n} ההערות?', 'lab.empty': 'עדיין אין הערות', 'lab.general': 'הערות כלליות', 'lab.hostOnly': 'רק המארח בוחר משימות וזמן',
+  'at.lab': 'משימות', 'lab.title': 'משימות והערות', 'lab.pick': 'המשימות בסיבוב', 'lab.one': 'חזיר אחד מספיק להכול (בסיבוב בדיקה)', 'lab.all': 'הכול', 'lab.none': 'אקראי', 'lab.go': 'התחלת סיבוב', 'lab.search': 'חיפוש משימה', 'lab.saved': 'נשמר ✓', 'lab.notSaved': 'לא נשמר! תוריד את הקובץ עכשיו', 'lab.note': 'מה הבעיות במשימה הזאת?', 'lab.n': 'נבחרו {n} מתוך {of}', 'lab.random': 'לא נבחר כלום: משימות אקראיות כרגיל', 'lab.file': 'הורדת הפידבק', 'lab.copy': 'העתקת הכול', 'lab.wipe': 'מחיקת כל ההערות', 'lab.wipeSure': 'למחוק את כל {n} ההערות?', 'lab.empty': 'עדיין אין הערות', 'lab.general': 'הערות כלליות', 'lab.hostOnly': 'רק המארח בוחר משימות וזמן',
   'at.items': 'פריטים',
   'a.fp': 'גוף ראשון (U)',
   'a.powers': 'כוחות',

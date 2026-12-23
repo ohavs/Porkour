@@ -13,7 +13,7 @@ import { Grip } from '../core/grip';
 import type { Tone } from '../core/ragdoll';
 import { PIVOT, STAND_POS, STAND_ANGLE } from './pigModel';
 import { SNACK, SNACK_IDS, type SnackId } from '../world/snacks';
-import type { Prop } from '../world/props';
+import { needsTwo as coopOf, type Prop } from '../world/props';
 import { POCKETS, pocketable } from '../game/pockets';
 import { Wheelbarrow } from '../world/barrow';
 import { SEATS } from '../world/seats';
@@ -101,8 +101,6 @@ const MOUTH_T = 0.6;
 /** Eating: where the food goes (the mouth), per stance. */
 const MOUTH = { four: new THREE.Vector3(0, 0.72, 0.82), two: new THREE.Vector3(0, 1.3, 0.34) };
 /** A snack in the hooves that a click uses (eat it / light a cigarette), not a hit. */
-/** Heavy loot two pigs can hold together (Bob's safe). */
-const coopOf = (h: Holdable | null) => (h as { def?: { coop?: boolean } } | null)?.def?.coop === true;
 /** Pushed by its handles (the wheelbarrow): where it's held (body space), else null. */
 const pushOf = (h: Holdable | null) => (h as Prop | null)?.kind === 'prop' ? (h as Prop).pushAt : null;
 const snackOf = (h: Holdable | null) => { const p = h as Prop | null; return p?.kind === 'prop' && (p.def.snack || p.def.smokes) && p.left > 0 ? p : null; };
@@ -177,6 +175,8 @@ export class Pig implements Holdable {
   grip: Grip;
   /** Throw swing in progress (time since release, -1 = none) and its charge. */
   private swingT = -1; private swingC = 0; private strainT = 0; private heavyTold = -10;
+  /** Test round: the big thing I carry is squeezing past something / when I took it. */
+  private squeeze = false; private pickedAt = -10;
   /** Heavy loot: how far its centre was when it was grabbed (the leash). */
   private leash = 1; private stuckT = 0;
   /** Pushing a wheelbarrow: how far the handles go sideways to turn it (−1..1 rad-ish; + = turn left). */
@@ -218,7 +218,7 @@ export class Pig implements Holdable {
   predictHold(out: THREE.Vector3, host: THREE.Vector3): boolean {
     const h = this.held;
     if (!h || !this.netHasHand || h.kind !== 'prop' || h.mass > this.liftMax || pushOf(h) || coopOf(h) || this.swingT >= 0 || this.charge() > 0 || this.tiltK > 0.05 || this.input.tilt) return false;
-    HANDS.aimGoal(this, out);
+    HANDS.aimGoal(this, out); this.roomFor(h, out);
     // (eating / a lick / a puff: to my mouth and back; a weapon's whack: thrust out — on my side at once)
     const e = this.eating ? (this.now - this.eatAt) / SNACK.eat : this.now - this.mouthAt < MOUTH_T ? (this.now - this.mouthAt) / MOUTH_T : -1;
     if (e >= 0) { const k = clamp(Math.min(e / 0.22, (1 - e) / 0.18), 0, 1); out.lerp(this.gripTarget(v4.copy(MOUTH[this.standing ? 'two' : 'four']), v4), k * k * (3 - 2 * k)); }
@@ -494,7 +494,17 @@ export class Pig implements Holdable {
   get forward() { return v3.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   /** How hard the hooves can drag (heavy loot); spinach helps. */
   get dragMax() { return PIG.dragMax * (this.boosted('spinach') ? SNACK.lift : 1); }
-  get liftMax() { return (this.standing ? PIG.liftMaxStand : PIG.liftMax) * (this.boosted('spinach') ? SNACK.lift : 1); }
+  private get liftBase() { return (this.standing ? PIG.liftMaxStand : PIG.liftMax) * (this.boosted('spinach') ? SNACK.lift : 1); }
+  get liftMax() { return this.held && this.strong(this.held) ? this.held.mass * 1.3 : this.liftBase; }
+  /** (s58) A test round: this one is too heavy for a pig alone — here it carries it like a light thing. */
+  strong(h: Holdable) { return G.onePig && h.kind !== 'pig' && h.mass > PIG.liftMax && !pushOf(h); }
+  /** A big thing in the hooves (test round): off the ground and in front of the pig, not inside it. */
+  private roomFor(h: Holdable, out: THREE.Vector3) {
+    if (!this.strong(h)) return;
+    const half = (h as Prop).half ?? h.radius, f = this.forward, d = (out.x - this.pos.x) * f.x + (out.z - this.pos.z) * f.z, need = 0.45 + h.radius;
+    if (d < need) out.addScaledVector(f, need - d);
+    out.y = Math.max(out.y, this.pos.y - CENTER[this.standing ? 'two' : 'four'] + half + 0.14);
+  }
   /** 0..1 jab progress (visual). */
   /** Snacks (world/snacks.ts): boost end times; eating since; smoking until; last puff. */
   boostUntil: Record<SnackId, number> = { beans: 0, spinach: 0, energy: 0, dogfood: 0 };
@@ -781,7 +791,7 @@ export class Pig implements Holdable {
     const dYaw = wrapAngle(this.yaw - this.lastYaw); this.lastYaw = this.yaw;
     const sp = Math.hypot(this.vel.x, this.vel.z);
     // (a wheelbarrow: the wheel takes the weight and the two handles steady you, like a walking frame)
-    const pushing = !!pushOf(this.held), heavy = this.held ? clamp(this.held.mass * (pushing ? 0.12 : 1) / 50, 0, 1) : 0;
+    const pushing = !!pushOf(this.held), heavy = this.held ? (this.strong(this.held) ? 0.1 : clamp(this.held.mass * (pushing ? 0.12 : 1) / 50, 0, 1)) : 0;   // (a test round: what one pig carries for two doesn't tip it over)
     // slow, smooth random teeter (fixed frequencies per pig: no phase jumps)
     const t = this.now + this.seed * 37;
     const bz = this.buzz, dr = this.buzzKind === 2 ? bz : 0;
@@ -1409,7 +1419,7 @@ export class Pig implements Holdable {
     const coop = coopOf(h);
     // heavy loot another pig is dragging: a second pig can take hold too
     if (h.heldBy && !(coop && h.heldBy.kind === 'pig' && h.heldBy !== this && !(h as { helper?: unknown }).helper)) return false;
-    if (h.mass > PIG.dragMax && !coop) return false;
+    if (h.mass > PIG.dragMax && !coop && !this.strong(h)) return false;
     if (h.kind === 'pig' && this.now < (h as Pig).pigFreeAt) return false;   // (user s35: no picking the same pig up again and again)
     if ((h as Prop).noGrab?.()) return false;
     return true;
@@ -1492,7 +1502,7 @@ export class Pig implements Holdable {
     ignorePair(this.body, h.body, true);
     if (!join) h.onGrabbed?.(this);
     if (h.kind === 'pig') (h as Pig).grabbedByPig();
-    this.swingT = -1; this.strainT = 0;
+    this.swingT = -1; this.strainT = 0; this.squeeze = false; this.pickedAt = this.now;
     // pigs by the scruff; light things at their middle (they stick to the hooves: upright, aimed, tipped to pour —
     // no swinging about the grab point); heavy ones by the edge nearest the snout (dragged along)
     // (a wheelbarrow: by its handles)
@@ -1619,7 +1629,7 @@ export class Pig implements Holdable {
     } else if (!this.held || this.held.mass > this.liftMax) out.copy(g.hold);   // heavy: dragged along in front
     else {
       // light: it goes where I aim (the crosshair, within reach); pulled back while winding up; a whack thrusts it out
-      HANDS.aimGoal(this, out);
+      HANDS.aimGoal(this, out); this.roomFor(this.held, out);
       const c = this.charge();
       if (c > 0) out.lerp(this.gripTarget(v4.copy(g.wind), v4), c);
       if (this.punchT > 0) out.addScaledVector(this.forward, Math.sin(this.punchT * Math.PI) * 0.45);
@@ -1640,12 +1650,14 @@ export class Pig implements Holdable {
       qT = qHold.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw).multiply(qTilt.setFromAxisAngle(XAXIS, this.tiltK * 2.0));
       // being pulled into its place (or tipped over an opening): it slides in without catching on edges
       const pull = this.charge() <= 0 && !this.eating && this.tiltK < 0.3 ? HANDS.magnet(this, h as Prop, goal, qT) : 0;
-      HANDS.ghostly(h as Prop, pull > 0.3 || (this.tiltK > 0.05 && !!HANDS.pourMagnet(this, h as Prop, goal)));
+      // (a test round's big thing caught on a door post / a fence: it slips through until it has caught up with the pig)
+      if (this.strong(h)) this.squeeze = this.grip.strain > (this.squeeze ? 0.35 : 0.8) && this.now - this.pickedAt > 0.6; else this.squeeze = false;
+      HANDS.ghostly(h as Prop, this.squeeze || pull > 0.3 || (this.tiltK > 0.05 && !!HANDS.pourMagnet(this, h as Prop, goal)), this.squeeze);
     }
     this.grip.drive(goal, this.body, h.mass, dt, {
       up: (this.liftMax * PIG.gripLift + Grip.MASS) * g * (swing ? 2.5 : 1),
-      side: this.dragMax * g * PIG.gripDrag * (swing ? 1.6 : 1),
-      kp: swing ? 24 : 12, react: this.grounded ? 0.25 : 0.8, g,
+      side: Math.max(this.dragMax, this.strong(h) ? h.mass * 1.3 : 0) * g * PIG.gripDrag * (swing ? 1.6 : 1),
+      kp: swing ? 24 : 12, react: (this.grounded ? 0.25 : 0.8) * (this.strong(h) ? 0 : 1), g,   // (a test round's 150 kg would push its pig over)
     });
     if (qT) this.grip.orient(qT, h.mass < 8 ? 0.4 : 0.15);
     // lost grip: snagged on something / yanked away
@@ -1655,8 +1667,9 @@ export class Pig implements Holdable {
       const hv = h.body.linvel(), pulling = this.input.mx * this.input.mx + this.input.mz * this.input.mz > 0.09;
       this.stuckT = pulling && Math.hypot(hv.x, hv.z) < 0.2 ? this.stuckT + dt : 0;
     } else this.stuckT = 0;
-    const lost = this.grip.strain > (coop ? 2.6 : 2) || (this.grip.strain > (coop ? 1.4 : 1.1) && (this.strainT += dt) > (coop ? 0.7 : 0.4)) || this.stuckT > 1;
-    if (this.grip.strain <= (coop ? 1.4 : 1.1)) this.strainT = 0;
+    const big = this.strong(h), st = this.grip.strain, most = big ? 3.4 + h.radius : coop ? 2.6 : 2, some = big ? 1.8 : coop ? 1.4 : 1.1;   // (a big thing swings round wider and slower)
+    const lost = st > most || (st > some && (this.strainT += dt) > (big ? 2.5 : coop ? 0.7 : 0.4)) || this.stuckT > 1;
+    if (st <= some) this.strainT = 0;
     if (lost) {
       this.release(false);
       // heavy loot alone: it won't budge (a friend, or spinach)
@@ -1942,7 +1955,7 @@ export class Pig implements Holdable {
     });
   }
   /** A light thing the hooves carry freely (what the player's side may grab / drop / throw by itself). */
-  light(h: Holdable) { return h.kind === 'prop' && h.mass <= this.liftMax && !pushOf(h) && !coopOf(h); }
+  light(h: Holdable) { return h.kind === 'prop' && (h.mass <= this.liftBase || this.strong(h)) && !pushOf(h) && !coopOf(h); }
   private predictGrab() {
     if (this.predSwing) return;
     if (this.handle) { this.predLetGo(); return; }

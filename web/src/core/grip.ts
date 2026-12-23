@@ -74,7 +74,7 @@ export class Grip {
 
   /**
    * Pull the hand toward `T` (world). Forces: `up` (N) lifting, `side` (N) dragging. `mass` = held mass.
-   * The reaction pushes the pig back (`react`: share felt, the rest goes into the ground).
+   * The reaction pushes the pig back (`react`: share felt, the rest goes into the ground; 0 = none at all, also not its weight).
    */
   drive(T: THREE.Vector3, torso: RAPIER.RigidBody, mass: number, dt: number, o: { up: number; side: number; kp: number; react: number; g: number }) {
     const hp = this.hand.translation(), hv = this.hand.linvel();
@@ -91,6 +91,6 @@ export class Grip {
     if (hl > side) { jx *= side / hl; jz *= side / hl; }
     jy = Math.max(-side * 0.5, Math.min(o.up * dt, jy));
     this.hand.applyImpulse({ x: jx, y: jy, z: jz }, true);
-    torso.applyImpulse({ x: -jx * o.react, y: -jy * 0.5, z: -jz * o.react }, true);
+    torso.applyImpulse({ x: -jx * o.react, y: -jy * 0.5 * Math.min(1, o.react * 100), z: -jz * o.react }, true);
   }
 }

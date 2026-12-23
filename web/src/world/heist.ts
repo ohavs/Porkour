@@ -523,7 +523,9 @@ export class Heist {
     // all aboard: the engine starts — and Bob hears it
     if (this.phase === 1) {
       const need = this.needed(), rid = this.riders();
-      if (need.length && need.every((p) => rid.includes(p)) && this.driver()) {
+      // (a test round: the driver alone may set off — W — without waiting for the others)
+      const d0 = this.driver(), go = G.onePig && !!d0 && Math.hypot(d0.input.mx, d0.input.mz) > 0.3;
+      if (d0 && need.length && (go || need.every((p) => rid.includes(p)))) {
         this.phase = 2; this.ring = 0; this.emptyT = 0;
         G.audio.play('clunk', { pos: this.jeep.pos, vol: 1, pitch: 0.7 });
         G.noise(this.jeep.pos, 45);

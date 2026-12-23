@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ui } from './uiIcons';
 import { PickGlow } from './pickGlow';
 import { PIG, HP, type Pig } from '../pig/pig';
+import { needsTwo } from '../world/props';
 import { clamp } from '../core/util';
 import { ALERT, type Farmer } from '../farmer/farmer';
 import { G, ADMIN } from './ctx';
@@ -485,7 +486,7 @@ export class Hud {
     let p = '';
     const gate = G.gates?.latchOf(pig) as { state: string; padHp: number; label: string } | null | undefined;
     const use = G.uses.find((u) => u.near(pig));
-    const coop = (h: unknown) => (h as { def?: { coop?: boolean } } | null)?.def?.coop === true;
+    const coop = needsTwo;
     const weapon = !!(pig.held as { def?: { weapon?: number } } | null)?.def?.weapon;
     const snack = pig.held as { def?: { snack?: string; smokes?: boolean }; left?: number } | null;
     const chainIc = pig.held && G.chain ? G.chain.itemIcon(pig) : '';

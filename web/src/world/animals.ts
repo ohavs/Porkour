@@ -152,7 +152,7 @@ export class Critter implements Holdable {
     this.parts.toneK.ragdoll = 0.03; this.parts.flailK.ragdoll = 0.8; this.parts.flailK.carried = 1.3;
     this.target.copy(at);
     this.spawnAt = at.clone();
-    if (def.mass <= 40) G.holdables.push(this);
+    if (def.mass <= 45) G.holdables.push(this);
   }
   private spawnAt: THREE.Vector3;
   /** New round: back home on its feet. */
